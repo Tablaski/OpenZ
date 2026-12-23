@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>Soft pulsing amber ring on the ground under a pickup (grenade crates: a soft pickup glow),
-    /// depth-tested so units walking over it cover it, HDR so bloom catches it.</summary>
+                                                                                                                   
+                                                                                          
     public class PickupGlow : MonoBehaviour
     {
         public float radius = 1.3f;
-        /// <summary></summary>
+        /// <summary>task_grenade_crate_v2: 1 = full glow, 0 = gone (the crate's pop fades it out over 0.15 s). Per instance (property block).</summary>
         [System.NonSerialized] public float fade = 1f;
-        static Mesh ring; static Material mat;
+        static Mesh ring, contrast; static Material mat;
         static readonly int ColorId = Shader.PropertyToID("_Color");
         MaterialPropertyBlock mpb;
         float phase;
@@ -26,11 +26,48 @@ namespace OpenZ
             }
             float k = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.4f + phase);
             if (fade <= 0.001f) return;
-            var c = new Color(2.2f, 1.45f, 0.45f, (0.35f + 0.3f * k) * Mathf.Clamp01(fade));
+            var c = OzSnowMarks.Crate ? OzSnowMarks.CrateRing(k, fade) : new Color(2.2f, 1.45f, 0.45f, (0.35f + 0.3f * k) * Mathf.Clamp01(fade));                                                                  
+                                                                                          
+                                                                                           
+            bool pale=(OzCaldera.Active && OzCaldera.Active.level=="L06")||
+                      (OzFrontier.Active && (OzFrontier.Polar(OzFrontier.Active.level)||OzFrontier.Active.level=="L10"));
+            if(pale)
+            {
+                if(!contrast)contrast=Contact();
+                c=new Color(2.84f,1.08f,.098f,(.73f+.22f*k)*Mathf.Clamp01(fade));
+            }
             if (mpb == null) mpb = new MaterialPropertyBlock();
             mpb.SetColor(ColorId, c);                                                                  // per crate (was one shared colour for all)
             var p = transform.position; var gy = ZGame.I ? ZGame.I.GroundY(p.x, p.z) : p.y;
-            Graphics.DrawMesh(ring, Matrix4x4.TRS(new Vector3(p.x, gy + 0.25f, p.z), Quaternion.identity, Vector3.one * radius * (1f + 0.06f * k)), mat, 0, null, 0, mpb);
+            Graphics.DrawMesh(pale ? contrast : ring, Matrix4x4.TRS(new Vector3(p.x, gy + 0.25f, p.z), Quaternion.identity, Vector3.one * radius * (1f + 0.06f * k)), mat, 0, null, 0, mpb);
+        }
+
+        static Mesh Contact()
+        {
+            const int count=56;
+            var rr=new float[]{.18f,.73f,.84f,.87f,.95f,1.006f,1.014f,1.14f,1.21f};
+            var tone=new float[]{.007f,.007f,.007f,.014f,1,1,.005f,.005f,.005f};
+            var alpha=new float[]{.65f,.73f,.91f,.86f,1,1,.84f,.25f,0f};
+            int n=rr.Length;
+            var v=new Vector3[(count+1)*n];
+            var col=new Color[v.Length];var tri=new int[count*6*(n-1)];
+            int at=0;
+            for(int i=0;i<=count;i++)
+            {
+                float a=i*Mathf.PI*2/count;
+                var d=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                for(int j=0;j<n;j++)
+                {
+                    int h=n*i+j;
+                    v[h]=d*rr[j];
+                    col[h]=new Color(tone[j],tone[j],tone[j],alpha[j]);
+                    if(i==count||j==n-1)continue;
+                    tri[at++]=h;tri[at++]=h+1;tri[at++]=h+n+1;
+                    tri[at++]=h;tri[at++]=h+n+1;tri[at++]=h+n;
+                }
+            }
+            var m=new Mesh{name="Amber pickup",vertices=v,colors=col,triangles=tri};
+            m.RecalculateBounds();return m;
         }
 
         static Mesh Annulus(float rIn, float rOut, int seg)

@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Every piece of the shuttle's break-up gets its own small share of the blast (rule DV118, view only: the kill, the damage and the
-    /// crew's deaths are the rules' as before). The pieces used to leave the blast in the same frame with the same factors on every side,
-    /// so they flew out like one shell opening. Now, for every break (the air bursts, splits and cracks, the ground death and the drop):
-    /// <list type="bullet">
-    /// <item>each piece's outward throw x<see cref="VaryOut0"/>..<see cref="VaryOut1"/>, its upward throw x<see cref="VaryUp0"/>..<see cref="VaryUp1"/>,
-    /// its way out turned by up to <see cref="VaryTurnDeg"/> degrees (about an axis across its throw: a little left, right, up or down);</item>
-    /// <item>its spin x<see cref="VarySpin0"/>..<see cref="VarySpin1"/> about its own random axis (the 14 rad/s cap kept);</item>
-    /// <item>the pieces leave the blast over <see cref="VaryStaggerSec"/> s, the heaviest first: a piece still waiting rides on with the
-    /// ship's own way (and falls with it) and gets its throw at its moment (on the physics steps: 0 / 20 / 40 / 60 ms);</item>
-    /// <item>the crew's bodies are thrown x<see cref="VaryCrew0"/>..<see cref="VaryCrew1"/> each (BoardingView.ShuttleCrewLost's hook).</item>
-    /// </list>
-    /// All of it is drawn from one seed per death (the ship's id and the break count, as the launch's own scatter), so the same kill
-    /// breaks the same way every time. A piece is never slowed below the slower of its own throw and <see cref="VaryFloorBurst"/> /
-    /// <see cref="VaryFloorCrack"/> m/s (the slowest piece keeps the big blast's floor). The big blast's factors (K396, OzShuttleBreakup.BigBlast.cs),
-    /// the killing round's push, the pieces' look, their rest and solid rules (K256h2, K331b / K331d) are not touched; the landing field
-    /// stays within the big blast's range (the kit's twin). No garbage per frame: the tables are made once per death.
-    /// Switch: <see cref="ThrowVaryOn"/> (off = every piece leaves at once with the old factors).
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                         
+                            
+                                                                                                                                                         
+                                                                                                                                                
+                                                                                                                                  
+                                                                                                                                         
+                                                                                                                               
+                                                                                                                                               
+               
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                                       
+                                                                                                                                         
+                                                                                                                      
+                                                                                                  
+                  
     public sealed partial class OzShuttleBreakup
     {
         /// <summary>Switch: each piece its own throw and moment (on).</summary>
@@ -33,9 +33,9 @@ namespace OpenZ
         /// (m/s): air bursts and splits, the crack. The ground death and the drop: its own launch only.</summary>
         public static float VaryFloorBurst = 2.0f, VaryFloorCrack = 1.2f;
 
-        // ------------------------------------------------------------------ the proof reads these
-        /// <summary>One piece's draw in the last break: its factors, its planned moment and the moment it really left (ms after the break;
-        /// -1 = not yet), its launch out of the blast before / after the variation (m/s), its spin (rad/s), its rank by mass (0 = heaviest).</summary>
+                                                                                                   
+                                                                                                                                           
+                                                                                                                                                       
         public struct VaryRow
         {
             public string name, kind; public float mass, outK, upK, turnDeg, spinK, delayMs, leftMs, speed0, speed, spin; public int rank; public bool floored;
@@ -131,11 +131,11 @@ namespace OpenZ
             return k;
         }
 
-        // ------------------------------------------------------------------ the pieces leaving one after another
-        /// <summary>On the break's holder: holds the pieces whose moment has not come (they ride on with the ship's way, no throw, no spin)
-        /// and gives each its throw on the physics step of its moment. It runs on the physics steps after the break frame (the launch
-        /// itself, as the big blast's proof reads it, is the full one). A piece the falling trees' rule steered onto a trunk after the
-        /// launch (OzTreeCrush.ShuttleBurst: its way differs from the others' common shift) leaves at once on that way.</summary>
+                                                                                                                  
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                  
         sealed class VaryRunner : MonoBehaviour
         {
             Rigidbody[] rbs; Vector3[] dv, w, sent; float[] at, tx, ty, tz; int[] row; bool[] held; int n, serial, ship, waiting; float t; bool started; float firstMs = -1f, lastMs = -1f;

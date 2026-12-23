@@ -6,25 +6,26 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// <list type="bullet">
-    /// <item><b>Ruin, not a silhouette</b>: the old collapse squashed the whole model to 24 % height and charred it 90 % (a black
-    /// fort-shaped slab). Now the model is swapped for its RUIN (BuildingRuins: broken walls on a jagged cut, corner towers
-    /// taller, double-sided), lightly scorched (TeamPaint-style charring 45 %, never black), with a rubble pile of chunks settled
-    /// in the footprint, fire and a smoke column. Without a ruin mesh the model sinks half into the ground instead of squashing.</item>
-    /// <item><b>Big parts</b>: the cut-off upper model (wall sections, tower tops, roof) flies as 4-12 heavy rigid parts,
-    /// thrown up by the blast, tumbling, crashing down with dust, a heavy crash sound and a camera kick (map 13).</item>
-    /// <item><b>Chunks game-style</b> (the project rules): the baked rounded low-poly chunks (OpenZFracture) are no longer replaced by the
-    /// Unity cube with a quarter of the building texture on every face (noisy grey square chips): they keep their rounded
-    /// shape, flat-shaded, one clean colour each from the building's own palette (light walls, some trim, a few scorched, one in
-    /// eight in the owner's team accent), sizes varied, thrown high, bounce, settle, pop out.</item>
-    /// <item><b>No hitch</b>: everything is prepared at level load (OpenZEnding prewarm): the fracture set is instantiated
-    /// inactive with its colliders, bodies and colours, the palette GPU read-back and the debris materials are done, the ruin and
-    /// parts are built. The death only activates and launches (the old path loaded, instantiated, added ~60 colliders +
-    /// continuous bodies and did a ReadPixels GPU stall in the death frame).</item>
-    /// </list>
-    /// Visual only: the sim keeps its ruin. Restore (auto-repair, crane) clears everything and prepares a fresh set.
-    /// </summary>
+                 
+                                                      
+                            
+                                                                                                                                  
+                                                                                                                            
+                                                                                                                                  
+                                                                                                                                        
+                                                                                                                          
+                                                                                                                         
+                                                                                                                                           
+                                                                                                                                
+                                                                                                                                 
+                                                                                                     
+                                                                                                                           
+                                                                                                                                  
+                                                                                                                        
+                                                                                    
+               
+                                                                                                                     
+                  
     public partial class BuildingBreaker
     {
         public static bool RuinV1 = true, RuinAllBuildings = true;
@@ -61,7 +62,7 @@ namespace OpenZ
             return poolRoot;
         }
 
-        /// <summary>Level-load work for this building (OpenZEnding prewarm, one building per frame). Safe to call twice.</summary>
+                                                                                                                                   
         public void Prepare()
         {
             if (prepared || collapsed || obj == null) return;
@@ -83,7 +84,7 @@ namespace OpenZ
             var tp = fracture.GetComponent<TeamPaint>(); if (tp) { tp.enabled = false; Destroy(tp); }
             int layer = GetDebrisLayer(), i = 0; bool fort = obj.IsFort;
             pieces.Clear(); rubble.Clear();
-            bool useLib = LibReady(); int heapsUsed = 0; if (useLib) ResetLibStats();
+            bool useLib = LibReady(); int heapsUsed = 0; if (useLib) ResetLibStats();                                             // task_fort_debris_v2: every cell becomes a library chunk
             foreach (Transform c in fracture.transform)
             {
                 var go = c.gameObject; go.layer = layer;
@@ -130,7 +131,11 @@ namespace OpenZ
             rr.shadowCastingMode = mainR.shadowCastingMode; rr.receiveShadows = mainR.receiveShadows;
             ruinGo.SetActive(false);
             AttachShell(set, mt, mats.Length > 0 ? mats[0] : null);                              // the ruin's inside: wall thickness and a floor (BuildingBreaker.Shell.cs)
-            if (ConcreteParts && (obj.IsFort || ConcreteAllBuildings) && LibReady()) { BuildLibraryChunks(set, mt); return; }
+            if (ConcreteParts && (obj.IsFort || ConcreteAllBuildings) && LibReady()) {
+                if (obj.IsFort) PrepareUpperFort(set, mt, mats);
+                BuildLibraryChunks(set, mt);
+                return;
+            }   // task_fort_debris_v2
             int layer = GetDebrisLayer(); var s = mt.lossyScale;
             foreach (var pm in set.parts)
             {
@@ -147,9 +152,10 @@ namespace OpenZ
                 r.shadowCastingMode = ShadowCastingMode.On; r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
                 var size = Vector3.Scale(pm.bounds.size, new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)));
                 bool concrete = ConcreteParts && (obj.IsFort || ConcreteAllBuildings);
-                if (concrete) size = MakeConcretePart(root, vis, size, obj.Id * 131 + bigParts.Count * 17 + 5, mats.Length > 0 ? mats[0] : null);
-                var bc = root.AddComponent<BoxCollider>(); bc.size = Vector3.Max(size * (concrete ? 0.92f : 0.82f), Vector3.one * 0.3f); bc.sharedMaterial = Concrete();
+                if (concrete) size = MakeConcretePart(root, vis, size, obj.Id * 131 + bigParts.Count * 17 + 5, mats.Length > 0 ? mats[0] : null);   // bundle_ending_bugs (6): a thick concrete block, not the torn shell
+                var bc = root.AddComponent<BoxCollider>(); bc.size = Vector3.Max(size * (concrete ? 0.92f : 0.82f), Vector3.one * 0.3f); bc.sharedMaterial = Concrete();   // bundle_ending_bugs (6)
                 var rb = root.AddComponent<Rigidbody>();
+                // bundle_ending_bugs (6): heavy concrete (x3 mass, little air drag), quick settle (angular damping 0.7 -> 2.2, spin cap 6 -> 3)
                 rb.mass = Mathf.Clamp(size.x * size.y * size.z * 9f, 150f, 3000f);
                 rb.linearDamping = 0.05f; rb.angularDamping = 2.2f; rb.maxAngularVelocity = 3f;
                 rb.interpolation = RigidbodyInterpolation.Interpolate;
@@ -160,13 +166,13 @@ namespace OpenZ
             }
         }
 
-        /// <summary>endings_v1 chunk look: the baked rounded chunk keeps its shape (never the Unity cube), one clean flat colour
-        /// from the building's own palette, varied size; one in eight in the owner's team accent (set at the death).</summary>
+                                                                                                                                 
+                                                                                                                               
         void ChunkLook(GameObject go, int i, List<Color> pal, bool fort)
         {
             var mr = go.GetComponent<MeshRenderer>(); var t = go.transform;
             float f1 = (i * 0.7548776f) % 1f, f2 = (i * 0.5698403f + 0.31f) % 1f;
-            float s = 0.6f + 0.45f * f1;
+            float s = 0.6f + 0.45f * f1;                                                                                                                                              
             if (i % 5 == 1) s *= 0.7f;                                                                  // some small bits between them
             if (fort && i % 7 == 3) s *= 1.35f;                                                         // a few big boulders (was 1.55)
             t.localScale = Vector3.Scale(t.localScale, new Vector3(s, s * (0.82f + 0.3f * f2), s * (0.9f + 0.2f * f1)));
@@ -221,9 +227,9 @@ namespace OpenZ
             {
                 if (!p) continue;
                 var go = p.gameObject;
-                if (p.lib != null) { if (p.lib.band) ConcreteChunkLib.SetTrim(go.GetComponent<MeshRenderer>(), p.lib, owned ? accent : TeamColors.Neutral, new System.Random(obj.Id * 31 + i)); }
+                if (p.lib != null) { if (p.lib.band) ConcreteChunkLib.SetTrim(go.GetComponent<MeshRenderer>(), p.lib, owned ? accent : TeamColors.Neutral, new System.Random(obj.Id * 31 + i)); }   // task_fort_debris_v2: the band's Trim submesh only
                 else if (owned && i % 8 == 3)
-                {   // team accent chunk (owner colour, a touch scorched)
+                {                                                        
                     var mr = go.GetComponent<MeshRenderer>(); mpbV1 ??= new MaterialPropertyBlock();
                     mr.GetPropertyBlock(mpbV1); mpbV1.SetColor(BaseColorIdV1, Color.Lerp(accent, Color.black, 0.18f)); mr.SetPropertyBlock(mpbV1);
                 }
@@ -233,7 +239,7 @@ namespace OpenZ
                 if (away.sqrMagnitude < 0.01f) away = Random.insideUnitSphere; away.y = 0; away.Normalize();
                 float kick = power * (0.6f + 0.4f * size / 10f);
                 if (fort)
-                {
+                {   // task_endings_record_final EXTRA (a): the fort's cells land in and around the courtyard (they flew 60-80 m onto the L02 cliff tops)
                     kick = Mathf.Min(kick, 1.3f);
                     rb.linearVelocity = away * Random.Range(1.5f, 4f) * kick * (0.4f + 0.6f * up01) + Vector3.up * Random.Range(4f, 8f) * kick * (0.4f + 0.6f * up01);
                 }
@@ -251,13 +257,13 @@ namespace OpenZ
                 float z = Mathf.Lerp(bounds.min.z, bounds.max.z, 0.14f + 0.72f * (float)rnd.NextDouble());
                 float gy = game ? game.GroundY(x, z) : t.position.y;
                 if (p.lib != null)
-                {
+                {   // task_fort_debris_v2: a library chunk / heap rests in its own pose, random yaw, a little sunk
                     float yaw = (float)rnd.NextDouble() * 360f, ly = Mathf.Abs(tr.lossyScale.y);
                     float sink = p.lib.cls == "HEAP" ? 0.03f : 0.25f * (p.lib.size_xyz != null && p.lib.size_xyz.Length > 1 ? p.lib.size_xyz[1] : 0.3f) * ly;
                     tr.SetPositionAndRotation(new Vector3(x, gy - p.lib.rest_bottom_y * ly - sink, z), Quaternion.Euler(0f, yaw, 0f));
                     continue;
                 }
-                tr.localScale *= 1.0f + 0.4f * (float)rnd.NextDouble();
+                tr.localScale *= 1.0f + 0.4f * (float)rnd.NextDouble();                                                                 
                 var mf = tr.GetComponent<MeshFilter>(); float half = mf && mf.sharedMesh ? mf.sharedMesh.bounds.extents.y * Mathf.Abs(tr.lossyScale.y) : 0.5f;
                 tr.SetPositionAndRotation(new Vector3(x, gy + half * 0.35f, z), Quaternion.Euler((float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f));
             }
@@ -279,39 +285,173 @@ namespace OpenZ
             fireSpan = fort ? 28f : 14f; fireUntil = Time.time + fireSpan; smokeUntil = Time.time + (fort ? 45f : 16f);
             RuinFireBegin(bounds);                                                                  // ground fires and smoke in the ruin for a while (BuildingBreaker.RuinFire.cs)
             if (fort) StartCoroutine(CookOff(bounds));
-            if (fort) OzFortInferno.Spawn(bounds.center, Mathf.Max(bounds.extents.x, bounds.extents.z) * 0.4f);
+            if (fort) OzFortInferno.Spawn(bounds.center, Mathf.Max(bounds.extents.x, bounds.extents.z) * 0.4f);   // bundle_ending_bugs (11): the ruin centre roars
             return true;
+        }
+
+                                                                                                                                          
+                                                                                                                                                 
+        static bool LightSkip(Rigidbody rb, ref int smallSeen)
+        {
+            var bp = rb.GetComponent<BigPart>();
+            if (!bp || bp.lib == null || (bp.lib.cls != "S" && bp.lib.cls != "XS")) return false;
+            if ((smallSeen++ & 1) == 1) return true;
+            rb.interpolation = RigidbodyInterpolation.None;
+            foreach (var r in rb.GetComponentsInChildren<MeshRenderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return false;
         }
 
         void LaunchBigParts(Vector3 center, float power, bool fort)
         {
             if (bigParts.Count == 0) return;
             RocksBigParts(center, fort);                                                                           // items 331 + 332: the big ones meet the rocks (BuildingBreaker.Rocks.cs)
-            float k = Mathf.Clamp(power, 0.8f, fort ? 1.1f : 1.8f);
+            float k = Mathf.Clamp(power, 0.8f, fort ? 1.1f : 1.8f);                                       // task_endings_record_final: a fort's big parts stay in and around the courtyard
+            bool lightDebris = OzEndingDebris.Light && OpenZEnding.Running; int smallSeen = 0;               // v1.3 ENDING DEBRIS: LIGHT (Options, default FULL = this is false and nothing below changes)
             foreach (var rb in bigParts)
             {
                 if (!rb) continue;
+                if (lightDebris && LightSkip(rb, ref smallSeen)) continue;                                   // v1.3: every second small chunk stays in its holder, unthrown
                 var go = rb.gameObject; go.SetActive(true);
                 var bp = go.GetComponent<BigPart>(); if (bp) bp.Arm(Random.Range(BigPartLifeMin, BigPartLifeMax), fort);
-                if (bp && bp.lib != null) { LaunchLibChunk(rb, bp, center, k); continue; }
+                if (bp && bp.lib != null) { LaunchLibChunk(rb, bp, center, k); continue; }                  // task_fort_debris_v2
                 if (!bp || !bp.concrete) PaintLike(go.GetComponentInChildren<MeshRenderer>(), RuinCharred * 0.6f);   // the building's own paint, scorched (concrete blocks keep their own tone)
                 var away = go.transform.position - center; away.y = 0;
                 if (away.sqrMagnitude < 0.01f) away = Random.insideUnitSphere; away.y = 0; away.Normalize();
                 float up01 = Mathf.Clamp01((go.transform.position.y - transform.position.y) / 8f);
+                // bundle_ending_bugs (6): heavy slabs heave and topple (lower, slower spin), they do not flutter
                 rb.linearVelocity = away * Random.Range(1.4f, 3.6f) * k + Vector3.up * Random.Range(3.5f, 6.5f) * k * (0.6f + 0.6f * up01);
                 rb.angularVelocity = Random.insideUnitSphere * Random.Range(0.3f, 1.1f);
             }
         }
 
-        /// <summary>Under the dust (0.9 s): the ruin replaces the model (or the model sinks when there is no ruin mesh).</summary>
+        // The large concrete pieces represent ejected material. Keep the
+        // matching sections of roof and tower on the actual cut for the
+        // first part of the blast, then let them buckle into the courtyard.
+        // These are pre-cut render meshes only, no extra physics or AI bodies.
+        struct FortPanel
+        {
+            public MeshFilter filter;
+            public Mesh withoutPedestal;
+            public int removed;
+            public MeshRenderer renderer;
+            public Vector3 start, pivot, axis, radial;
+            public Quaternion rotation;
+            public float delay, kick, depth, spin;
+        }
+        FortPanel[] upperFort;
+        void PrepareUpperFort(BuildingRuins.Set set, Transform model, Material[] materials)
+        {
+            upperFort = new FortPanel[set.parts.Count];
+            var centre = mainR.bounds.center;
+            for (int i=0;i<upperFort.Length;i++)
+            {
+                var part = set.parts[i];
+                if (!part) continue;
+                var go = new GameObject(part.name + "_buckling");
+                go.SetActive(false);
+                go.layer = mainR.gameObject.layer;
+                var tr = go.transform;
+                tr.SetParent(holder.transform,false);
+                tr.SetPositionAndRotation(model.position,model.rotation);
+                tr.localScale = model.lossyScale;
+                var filter = go.AddComponent<MeshFilter>();
+                filter.sharedMesh = part;
+                // Parts stay in FortBase space. Cache the same cut used by the
+                // live mount now, before we know whether the gun will come off.
+                var cut = FortGunMount.CutPedestal(part, out int removed);
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterials = materials;
+                r.shadowCastingMode = mainR.shadowCastingMode;
+                var joint = model.TransformPoint(part.bounds.center);
+                var radial = Vector3.ProjectOnPlane(joint-centre,Vector3.up).normalized;
+                if (radial.sqrMagnitude<.5f) radial=Vector3.forward;
+                float high = Mathf.InverseLerp(mainR.bounds.min.y,mainR.bounds.max.y,joint.y);
+                upperFort[i] = new FortPanel {
+                    filter=filter, withoutPedestal=cut, removed=removed,
+                    renderer=r, start=tr.position, rotation=tr.rotation, pivot=joint,
+                    radial=radial, axis=Vector3.Cross(Vector3.up,radial),
+                    delay=.017f*((i*5)%7), kick=1.6f+high*2.7f,
+                    depth=joint.y-mainR.bounds.min.y+part.bounds.extents.magnitude*model.lossyScale.magnitude,
+                    spin=(i%2==0?1f:-1f)*(35f+4f*(i%5))
+                };
+            }
+        }
+
+        Material fallingWreckPaint;
+        void CarryFortSocket()
+        {
+            foreach (var mount in FortGunMount.All)
+            {
+                if (!mount || mount.Fort != obj || !mount.isActiveAndEnabled) continue;
+                int removed=0, best=0;
+                Transform support=null;
+                foreach (var p in upperFort)
+                {
+                    if (!p.filter || !p.withoutPedestal) return;
+                    removed += p.removed;
+                    if (p.removed>best) { best=p.removed; support=p.filter.transform; }
+                }
+                // BuildingRuins doubles the front and back faces. Never change
+                // the shared panels or partially cut an incompatible model.
+                if (removed != FortGunMount.ExpectedCut*2 || !support) return;
+                fallingWreckPaint = mount.CarryWreck(mainR,support);
+                if (!fallingWreckPaint) return;
+                foreach (var p in upperFort)
+                    if (p.removed>0) p.filter.sharedMesh=p.withoutPedestal;
+#if UNITY_EDITOR
+                Debug.Log($"[OpenZ] fort #{obj.Id} broken mount follows {support.name}, {removed} panel faces removed");
+#endif
+                return;
+            }
+        }
+
+        void ReleaseWreckPaint()
+        {
+            if (fallingWreckPaint) Destroy(fallingWreckPaint);
+            fallingWreckPaint=null;
+        }
+
+        IEnumerator BuckleFort()
+        {
+            CarryFortSocket();
+            foreach (var panel in upperFort)
+            {
+                if (!panel.renderer) continue;
+                PaintLike(panel.renderer,.14f);
+                panel.renderer.gameObject.SetActive(true);
+            }
+            float start=Time.time;
+            while (collapsed)
+            {
+                yield return null;
+                bool any=false;
+                foreach (var p in upperFort)
+                {
+                    if (!p.renderer || !p.renderer.gameObject.activeSelf) continue;
+                    float t = Mathf.Max(0f,Time.time-start-p.delay);
+                    float altitude = t*(p.kick-11.8f*t);
+                    if (altitude < -p.depth) { p.renderer.gameObject.SetActive(false); continue; }
+                    var q = Quaternion.AngleAxis(p.spin*t,p.axis);
+                    var centre = p.pivot + p.radial*(1.9f*t) + Vector3.up*altitude;
+                    p.renderer.transform.SetPositionAndRotation(centre+q*(p.start-p.pivot),q*p.rotation);
+                    any=true;
+                }
+                if (!any) { ReleaseWreckPaint(); yield break; }
+            }
+        }
+
+
+        // A struck fort always has a base. Other buildings still settle under dust.
         IEnumerator SettleV1(Transform t, float h, Bounds b)
         {
-            yield return new WaitForSeconds(0.9f);
+            bool fort = obj.IsFort;
+            if (!fort) yield return new WaitForSeconds(0.9f);
             if (!collapsed) yield break;
             if (ruinGo)
             {
                 ruinGo.SetActive(true);
                 PaintLike(ruinGo.GetComponent<MeshRenderer>(), RuinCharred);
+                if (fort && upperFort != null) StartCoroutine(BuckleFort());
             }
             else
             {   // no ruin mesh: the model sinks half into the ground, tilted a little, lightly charred (never the black squashed slab)
@@ -321,6 +461,8 @@ namespace OpenZ
                 var tp = GetComponent<TeamPaint>(); if (tp) tp.Charred = RuinCharred;
                 foreach (var r in intact) if (r) r.enabled = true;
             }
+            if (fort) yield return new WaitForSeconds(0.9f);
+            if (!collapsed) yield break;
             FxManager.I?.DemolitionDust(t.position, b.size.x * 0.8f, b.size.z * 0.8f, 0.6f, 0.35f, 1.4f);
             yield return new WaitForSeconds(1.2f);
             CombatAudio.I?.Play("settle", t.position, 0.8f, 0, obj.Id, "building-settle-20260909");
@@ -359,7 +501,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Smoke column over the ruin (fort 45 s, others 16 s) on top of BuildingBreaker's fire on the pieces.</summary>
+                                                                                                                                  
         float nextSmoke;
         void LateUpdate()
         {
@@ -382,13 +524,19 @@ namespace OpenZ
             foreach (var r in intact) if (r) r.enabled = true;
             var tp = GetComponent<TeamPaint>(); if (tp) tp.Charred = 0f;
             if (ruinGo) ruinGo.SetActive(false);
+            if (upperFort != null)
+            {
+                foreach (var panel in upperFort) if (panel.renderer) panel.renderer.gameObject.SetActive(false);
+                ReleaseWreckPaint();
+                upperFort = null;
+            }
             foreach (var pc in pieces) if (pc && pc.gameObject.activeInHierarchy) PopOut.Begin(pc.transform, PopOut.Style.Debris, null, false, false);
             foreach (var pc in rubble) if (pc && pc.gameObject.activeInHierarchy) PopOut.Begin(pc.transform, PopOut.Style.Debris, null, false, false);
             foreach (var rb in bigParts) if (rb && rb.gameObject.activeInHierarchy) PopOut.Begin(rb.transform, PopOut.Style.Debris, null, false, false);
             if (holder) Destroy(holder, PopOut.Duration + 0.05f);
             holder = null; fracture = null; ruinGo = null; pieces.Clear(); rubble.Clear(); bigParts.Clear();
             prepared = false; fireUntil = 0; smokeUntil = 0;
-            FxManager.I?.DemolitionDust(transform.position, 6f, 6f, 0.6f);
+            if (!OzBuildingRestore.QuietDust(obj)) FxManager.I?.DemolitionDust(transform.position, 6f, 6f, 0.6f);   // 1.5 kit factory_restore_crane_r3: no haze puff, the restore draws it
             StartCoroutine(Reprepare());
         }
 
@@ -398,17 +546,17 @@ namespace OpenZ
             if (!collapsed) Prepare();
         }
 
-        void OnDestroy() { if (holder) Destroy(holder); }
+        void OnDestroy() { ReleaseWreckPaint(); if (holder) Destroy(holder); }
 
         /// <summary>A big model part: first hard landings crash (sound, dust, camera kick); after its life it freezes as part of the
         /// fort's ruin, or sinks into the ground (other buildings, which may be rebuilt).</summary>
         public class BigPart : MonoBehaviour
         {
             public BuildingBreaker owner; public Rigidbody rb; public bool concrete;
-            public ConcreteChunkLib.Entry lib; public Vector3 partCenter;
+            public ConcreteChunkLib.Entry lib; public Vector3 partCenter;                              // task_fort_debris_v2: a library chunk
             float age, life = 16f, contactAt = -10f; int crashes; bool keep, done;
             public void Arm(float lifeSeconds, bool stays) { life = lifeSeconds; keep = stays; age = 0f; crashes = 0; done = false; }
-            bool RockPop() { if (!OzRockBody.OnRockNow(gameObject) || !OzRockBody.PopIfOnRock(gameObject, () => gameObject.SetActive(false))) return false; done = true; return true; }   // items 331 + 332 (asked every sinking frame: nothing made unless it pops)
+            bool RockPop() { if (!OzRockBody.OnRockNow(gameObject) || !OzRockBody.PopIfOnRock(gameObject, () => gameObject.SetActive(false))) return false; done = true; return true; }                                                                              
             void Start() { OzWaterLanding.Watch(transform, "building part", rb); }                  // b27: the shared water landing rule (the part is switched on at the collapse)
 
             void OnCollisionEnter(Collision c)
@@ -423,13 +571,13 @@ namespace OpenZ
                 var fxp = OpenZFxPlayer.I; if (fxp && fxp.Shake != null) fxp.Shake.Impact(p, crashes == 1 ? 1.1f : 0.6f);
                 float vol = Mathf.Clamp01(0.45f + speed * 0.05f);
                 if (crashes == 1 && AudioDirector.Has("dst_collapse_large")) AudioDirector.Fire("dst_collapse_large", p, GetInstanceID(), vol);
-                else if (AudioDirector.Has("dst_debris_concrete")) AudioDirector.Fire("dst_debris_concrete", p, GetInstanceID(), vol);
+                else if (AudioDirector.Has("dst_debris_concrete")) AudioDirector.Fire("dst_debris_concrete", p, GetInstanceID(), vol);   // bundle_ending_bugs (6): a concrete thud / crack (was metal)
                 else if (AudioDirector.Has("dst_debris_metal")) AudioDirector.Fire("dst_debris_metal", p, GetInstanceID(), vol);
                 else CombatAudio.I?.Play("debris", p, vol, 0, GetInstanceID(), "v3-collapse-large-a", "final-metal-land-a");
             }
 
-            /// <summary>
-            /// concrete thud + dust (max 8 / s), S / XS = dust and a quiet small concrete knock through the global debris budget; no shake.</summary>
+                                                                                                                                           
+                                                                                                                                                      
             void LibCrash(Vector3 p, float speed)
             {
                 var fx = FxManager.I; int id = GetInstanceID();
@@ -459,7 +607,7 @@ namespace OpenZ
                 if (done) return;
                 age += Time.deltaTime;
                 if (age > 5f && rb && !rb.isKinematic && rb.IsSleeping()) rb.isKinematic = true;          // settled: no more physics cost
-                if (age < life) return;
+                if (age < life || OzLavaMelt.Busy(transform)) return;                               // level 7, kit LV5: a late landing melts first
                 if (keep) { if (rb) rb.isKinematic = true; done = true; return; }                     // the fort's ruin keeps its parts
                 if (rb) rb.isKinematic = true;
                 if (!done && RockPop()) return;                                                                      // items 331 + 332: on a rock it pops away, never sinks through it

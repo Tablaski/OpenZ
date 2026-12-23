@@ -4,14 +4,15 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// base_props_v2: which military installation stands on which Zod hut tile, its gate side and its ground decor
-    /// and generators next to the forts / factories, fuel where vehicles park, comms relays on the edges, supply compounds on
-    /// the approach roads; neighbours never share a set), plus a safety net: at scene load every ZodObjects/hut_x_y without its
-    /// v2 installation gets it from Resources (e.g. a scene rebuilt by OpenZ Setup after the bake), and the ground decor
-    /// (BasePropDecor: jeep tracks / foot trails toward the nearest road or building, power cables) is built.
-    /// Only the view changes: tile, blocking and health stay Zod's hut (ohut.cpp, ZWorld.SetMapImpassables).
-    /// </summary>
+                 
+                                                                                                                   
+                                                                                                                              
+                                                                                                                              
+                                                                                                                                
+                                                                                                                         
+                                                                                                              
+                                                                                                             
+                  
     public static class BasePropHuts
     {
         public const string ResourceDir = "OpenZ/BaseProps2/";
@@ -29,7 +30,7 @@ namespace OpenZ
         [System.Serializable] public class Level { public string level; public float[] cable_uv; public Hut[] huts; }
         [System.Serializable] public class LayoutFile { public int version; public Level[] levels; }
 
-        // fallback when the layout file is missing (same table as layout_v2.py, gates from its path planner)
+                                                                                                             
         static readonly Dictionary<(int, int), (string, string)> L02 = new Dictionary<(int, int), (string, string)>
         {
             [(5, 10)] = ("Generator", "S"), [(9, 7)] = ("Solar", "E"), [(57, 7)] = ("Fuel", "S"),
@@ -43,8 +44,9 @@ namespace OpenZ
             [(3, 64)] = ("Comms", "E"),
         };
 
+                                                                                                                           
         // geometry cuts into its frame. View only: the hut root, the blocked tile and the sim stay on the tile.
-        // L17 (104,33): the cliffs v3 retaining wall fills the frame's north-east corner -> 0.35 m south (tools/layout_v2.py NUDGE).
+                                                                                                                                     
         static readonly Dictionary<(string, int, int), Vector2> NudgeFallback = new Dictionary<(string, int, int), Vector2>
         {
             [("L17", 104, 33)] = new Vector2(0f, -0.35f),
@@ -86,7 +88,10 @@ namespace OpenZ
         public static string LevelOf(Scene s)
         {
             if (ZGame.I && ZGame.I.gameObject.scene == s && !string.IsNullOrEmpty(ZGame.I.level)) return ZGame.I.level;
-            return s.name.StartsWith("L17") ? "L17" : s.name.StartsWith("L16") ? "L16" : "L02";
+            if (OzDesert.IsNewScene(s.name) || (s.name.Length >= 3 && OzVolcanic.IsCaldera(s.name.Substring(0,3)))) return s.name.Substring(0, 3);
+            if (s.name.StartsWith("L01")) return "L01";
+            if (s.name.StartsWith(OzCity.Finale)) return OzCity.Finale;
+            return s.name.StartsWith(OzWinter.Scene) ? OzWinter.Level : s.name.StartsWith(OzCity.BridgeGame) ? OzCity.BridgeGame : s.name.StartsWith("L17") ? "L17" : s.name.StartsWith("L16") ? "L16" : s.name.StartsWith(OzVolcanic.Level) ? OzVolcanic.Level : "L02";
         }
 
         /// <summary>Installation + gate for a hut tile; unknown tiles (another map) get a stable pick.</summary>
@@ -94,8 +99,20 @@ namespace OpenZ
         {
             var h = HutFor(level, x, y);
             if (h != null && !string.IsNullOrEmpty(h.set)) return (h.set, string.IsNullOrEmpty(h.gate) ? "S" : h.gate);
+            if (OzDesert.IsNew(level))
+            {
+                string key = Sets[Mathf.Abs(x * 7 + y * 13) % Sets.Length];
+                return (key, y < 15 ? "S" : x < 42 ? "E" : "W");
+            }
+            if (level == "L01" || level == "L20")
+            {
+                string key = Sets[Mathf.Abs(x * 7 + y * 13) % Sets.Length];
+                if (level == "L01")
+                    return (key, y < 16 ? "S" : x <= 12 || x == 18 || x == 23 ? "E" : "W");
+                return (key, y < 12 ? "S" : x <= 45 ? "E" : "W");
+            }
             var map = level == "L17" ? L17 : L02;
-            if (map.TryGetValue((x, y), out var k)) return k;
+            if ((level == "L17" || level == "L02") && map.TryGetValue((x, y), out var k)) return k;
             return (Sets[Mathf.Abs(x * 7 + y * 13) % Sets.Length], "S");
         }
 
@@ -115,7 +132,8 @@ namespace OpenZ
             return p.Length >= 3 && int.TryParse(p[1], out x) && int.TryParse(p[2], out y);
         }
 
-        public static string PrefabName(string level, string set) => $"BP2_{level}_{set}";
+        static string ModelLevel(string level) => OzDesert.Is(level) ? "L02" : level == "L20" ? "L17" : level;
+        public static string PrefabName(string level, string set) => $"BP2_{ModelLevel(level)}_{set}";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -141,7 +159,7 @@ namespace OpenZ
             foreach (var g in s.GetRootGameObjects()) if (g.name == "ZodObjects") { root = g.transform; break; }
             if (!root) return 0;
             string level = LevelOf(s);
-            if (level == "L16") return 0;                                                 // level 16: its huts are the jungle huts placed in the scene (L16Hut): no installation, no base decor
+            if (level == "L16" || OzVolcanic.Is(level) || OzL10Life.Igloos && OzWinter.Is(level)) return 0;   // 1.6 kit l10_u7u8: level 10's huts are igloos (OzL10Life)                                                 // level 16: its huts are the jungle huts placed in the scene (L16Hut): no installation, no base decor
             int n = 0;
             foreach (Transform hut in root)
             {
@@ -150,7 +168,7 @@ namespace OpenZ
                 var (want, gate) = SetFor(level, x, y);
                 var nudge = NudgeFor(level, x, y);
                 var have = hut.GetComponentInChildren<BaseProp>(true);
-                if (have && have.setKey == $"{level}_{want}" && have.gameObject.name.StartsWith("BP2_"))
+                if (have && have.setKey == $"{ModelLevel(level)}_{want}" && have.gameObject.name.StartsWith("BP2_"))
                 {
                     if (have.gate != gate) have.SetGate(gate);
                     if ((hut.localScale - Vector3.one).sqrMagnitude > 1e-6f || hut.rotation != Quaternion.identity

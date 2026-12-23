@@ -5,19 +5,19 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// veterancy_v1, deviation DV12 "veteran crews" (Sim/ZVeterancy.cs): everything the player sees and hears of it. The view
-    /// only READS the sim (ZObject.Veteran / Kills / PromotedAt and the Promoted event); nothing here writes sim state, uses sim
-    /// random numbers or changes sim timing, so a lockstep peer's sim is unaffected by what its screen shows.
-    ///  * a golden star right next to Zod's small health bar (selected / hovered / damaged units: OpenZUnitOverlay.Draw calls
-    ///    <see cref="BarStar"/>), popping in with a bounce for 1.2 s after the promotion;
-    ///  * a golden star in the top-right corner of the unit panel's portrait (OpenZHud.RefreshUnitPanel calls <see cref="PortraitStar"/>);
-    ///  * on promotion: a golden star + "VETERAN" chip rises over the unit for 2.6 s (any team, on screen), Alan's promotion line
-    ///    for the player's crews (vo_promoted) and Rachel's "Unit promoted." when that crew is off screen (ann_unit_promoted);
-    ///  * buttoned up: BoardingView never pops a veteran commander out of the hatch (<see cref="ButtonedUp"/>);
-    ///  * quicker aim: UnitAim slews a veteran's turret / torso <see cref="AimBoost"/> x faster (<see cref="AimSlew"/>). View only:
-    ///    Zod's sim has no aim time; UnitAim only holds the DRAWN shot until the gun points at the target.
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                                 
+                                                                                                              
+                                                                                                                              
+                                                                                          
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                
+                                                                                                                                    
+                                                                                                           
+                  
     [DefaultExecutionOrder(40)]                                                          // after ZGame ticked (-50), before CombatView (50) clears the events
     public class VeteranMarks : MonoBehaviour
     {
@@ -25,7 +25,7 @@ namespace OpenZ
         public static readonly Color Gold = new Color(1f, 0.80f, 0.26f, 1f), GoldHi = new Color(1f, 0.93f, 0.62f, 1f), Rim = new Color(0.30f, 0.17f, 0.04f, 1f);
         /// <summary>Turret / torso slew speed factor for veteran crews (view only).</summary>
         public static float AimBoost = 1.35f;
-        /// <summary>Star size next to the health bar (reference px) and in the portrait.</summary>
+                                                                                                   
         public static float BarStarSize = 13f, PortraitStarSize = 34f;
         [Tooltip("Alan's promotion line for the player's crews")] public bool voice = true;
         [Tooltip("Rachel's 'Unit promoted.' when the promoted crew is off screen")] public bool announce = true;
@@ -37,9 +37,12 @@ namespace OpenZ
         readonly List<Pop> pops = new List<Pop>();
 
         // ------------------------------------------------------------------ static hooks (one line each in the patched files)
-        /// <summary>BoardingView guard: a veteran crew stays inside, the hatch commander never pops out (the lid itself still
-        /// follows Zod's rolls in the sim; the veteran perk is the reduced snipe chance, ZObject.SnipeChanceAgainst).</summary>
-        public static bool ButtonedUp(ZObject o) => o != null && o.VeteranActive;
+                                                                                                                              
+                                                                                                                      
+                                                                                                                                  
+                                                                                                                                           
+                                                                                                                                      
+        public static bool ButtonedUp(ZObject o) => o != null && o.VeteranActive && !(ZWorld.VeteranLidRule && o.Kind == ZKind.Vehicle && o.HasLid);
 
         /// <summary>UnitAim.LateUpdate: swap the unit's slew for a faster one while its crew is veteran (and back if the crew
         /// changes). baseSlew / on are two fields of the UnitAim.</summary>
@@ -96,7 +99,31 @@ namespace OpenZ
             else img = t.GetComponent<Image>();
             if (!img) return;
             if (img.enabled != vet) img.enabled = vet;
-            if (vet) img.rectTransform.localScale = Vector3.one * PopScale(u);
+            if (vet) PortraitScale(img, PopScale(u));                                      // u2_followups: the star's mesh is built again at every new bounce scale and on every show of the HUD (PortraitScale below)
+        }
+
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                              
+                                                                                                                                                 
+                                                                                                                                           
+                                                                                                                                                
+                                                                                                                                                  
+                                                                                                                                               
+                                                                                                                                       
+        public static bool PortraitMeshFix = true;
+                                                                                                                       
+        public static int PortraitRebuilds, PortraitShowRebuilds;
+        static bool portraitHidden;
+        static void PortraitScale(Image img, float s)
+        {
+            var rt = img.rectTransform;
+            if (!PortraitMeshFix) { rt.localScale = Vector3.one * s; return; }
+            var h = OpenZHud.I; bool drawn = h && h.Canvas && h.Canvas.enabled && !h.LowerPanelsHidden;
+            bool show = drawn && portraitHidden; portraitHidden = !drawn;
+            if (rt.localScale.x == s && rt.localScale.y == s && !show) return;
+            rt.localScale = Vector3.one * s;
+            img.SetVerticesDirty(); img.SetLayoutDirty(); PortraitRebuilds++; if (show) PortraitShowRebuilds++;
         }
 
         /// <summary>1 normally; a bounce (0 -> 1.35 -> 1) over 1.2 s after the promotion (sim time).</summary>
@@ -210,11 +237,11 @@ namespace OpenZ
             Debug.Log($"[OpenZ] DV12 promoted: {o} after {o.Kills} kills at {game.World.Time:0.0} s{(onScreen ? "" : " (off screen)")}");
             if (o.Owner == game.player)
             {
-                if (voice) AudioDirector.Say("vo_promoted");
+                if (voice && !AudioDirector.EzIs(o)) AudioDirector.Say("vo_promoted");           // DV161: the robot voice's line is not his; the announcer's stays
                 if (announce && !onScreen) AudioDirector.Announce("ann_unit_promoted");
             }
             if (popup && root && onScreen) pops.Add(NewPop(o.Id));
-            Shimmer(o);
+            Shimmer(o);                                                                        // bundle_main_D VT1: gold sweep + sparkles + chime
         }
 
         Pop NewPop(int id)
@@ -224,6 +251,7 @@ namespace OpenZ
             p.cg = p.rt.gameObject.AddComponent<CanvasGroup>(); p.cg.blocksRaycasts = false; p.cg.interactable = false;
             p.img = MakeStar(p.rt, "Star", 30f);
             var srt = p.img.rectTransform; srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 1f); srt.pivot = new Vector2(0.5f, 1f); srt.anchoredPosition = Vector2.zero;
+                                                                                                                                              
             // the chip is sized to its measured text (was a fixed 64 u box with 0.2 em tracking, the word overran it) and centred under the star
             p.chip = Hud.Chip(p.rt, "Chip", new OzRect(0, 34, 64, 20), "VETERAN", OzUi.A(OzUi.GM950, 0.92f), Gold, 11, 0.12f, OzUi.A(Gold, 0.6f), 3);
             float cw = Mathf.Ceil(OzControlsTable.TextWidth(p.chip.text) + 22f), pw = Mathf.Max(84f, cw + 8f);
@@ -233,22 +261,22 @@ namespace OpenZ
             return p;
         }
 
-        /// <summary></summary>
+        /// <summary>Play check (bundle_exe2_ui 12): the last promotion chip's width in u (text + padding).</summary>
         public static float ChipWidth { get; private set; }
 
         void LateUpdate()
         {
-            UpdateChevrons(); UpdateSweeps();
+            UpdateChevrons(); UpdateSweeps();                                                  // bundle_main_D VT1
             if (pops.Count == 0) return;
             var cam = Cam();
-            bool hide = !cam || (hud && hud.Modal);
+            bool hide = !cam || (hud && hud.Modal) || OzFpsView.On;                                     // fps_view_sky (2b): no pop placed through the first-person camera (its point 3.2 m over the unit is by the eye)
             float sf = canvas && canvas.scaleFactor > 0 ? canvas.scaleFactor : 1f;
             for (int i = pops.Count - 1; i >= 0; i--)
             {
                 var p = pops[i]; float age = Time.unscaledTime - p.t0;
                 var o = game && game.World != null ? game.World.GetAny(p.id) : null;
                 if (age > 2.6f || o == null || o.Destroyed) { if (p.rt) Destroy(p.rt.gameObject); pops.RemoveAt(i); continue; }
-                var sp = hide ? Vector3.back : cam.WorldToScreenPoint(Pos(o) + Vector3.up * (o.Kind == ZKind.Robot ? 2.4f : 3.2f));
+                var sp = hide ? Vector3.back : cam.WorldToScreenPoint(Pos(o) + Vector3.up * (o.Kind == ZKind.Robot ? OzRobotScale.Times(2.4f, o) : 3.2f));
                 bool vis = sp.z > 0;
                 p.rt.gameObject.SetActive(vis);
                 if (!vis) continue;
@@ -263,6 +291,7 @@ namespace OpenZ
 
         Camera Cam() => hud && hud.rts ? hud.rts.GetComponent<Camera>() : Camera.main;
 
+                                                                                                                                           
         // on both shoulder pads of every veteran robot (fitted per robot type from its baked shoulder part: the top-outer face of the
         // pad, parented to the upper-arm bone so they ride the animation; subtle metallic gold with a faint glow so they read at RTS
         // zoom and at night; they pop in with a bounce at the promotion and fly off with the pop death), plus the promotion effect: a
@@ -283,7 +312,7 @@ namespace OpenZ
             if ((chevScan -= Time.deltaTime) <= 0f)
             {
                 chevScan = 0.3f;
-                foreach (var kv in game.Views)
+                foreach (var kv in game.LiveViews)
                 {
                     var v = kv.Value; if (!v || v.Obj == null || v.Obj.Kind != ZKind.Robot || v.Dying || !v.gameObject.activeInHierarchy) continue;
                     if (v.Obj.VeteranActive && !chevs.ContainsKey(kv.Key)) Attach(v);
@@ -374,7 +403,7 @@ namespace OpenZ
             return t;
         }
 
-        /// <summary>Two stacked "^" bars (unit width, thin, flat shaded): the sergeant's chevrons.</summary>
+                                                                                                             
         static Mesh ChevMesh()
         {
             if (chevMesh) return chevMesh;

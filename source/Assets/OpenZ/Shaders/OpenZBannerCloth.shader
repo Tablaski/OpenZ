@@ -1,3 +1,4 @@
+// OpenZ/BannerCloth (task_l17_fuel_banner): the printed ROCKET FUEL street banners of L17 (fuel_banner_v1 kit, props C11 / C12).
 //
 // One material per print and side (OpenZDetailsV2 builds them from the FBX slot names M_FuelBanner{A,B}_{D0,D1,Flap,Strips}_{Front,Back}):
 //   * the print is a real cut-out: texture alpha (bullet holes, tears, the torn-off flap, the strip gaps) x the per-banner hole mask
@@ -19,6 +20,7 @@ Shader "OpenZ/BannerCloth"
         _BaseMap ("Print (RGBA: alpha = holes / tears)", 2D) = "white" {}
         _Cutoff ("Alpha clip", Range(0,1)) = 0.5
         _MirrorU ("Back sheet (print mirrored in u)", Float) = 0
+        [Toggle(_OZ_BLUE_INK)] _BlueInk ("Blue service print", Float) = 0
         [NoScaleOffset] _HoleMask ("Run-time hole mask (FuelBanner MPB): a = keep, rgb = scorch multiply", 2D) = "white" {}
         _SwayAmp ("Sway amplitude (m at weight 1)", Range(0,0.6)) = 0.12
         _SwayScale ("Sway on / off (MPB)", Range(0,1)) = 1
@@ -42,7 +44,7 @@ Shader "OpenZ/BannerCloth"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half _Cutoff; half _MirrorU; half _SwayAmp; half _SwayScale; half _Smoothness; half _Translucency;
-            half _SoftFill; half _AmbientBoost; half4 _KeyWarm; half4 _RimColor; half _RimPower; half _Cull;
+            half _SoftFill; half _AmbientBoost; half4 _KeyWarm; half4 _RimColor; half _RimPower; half _Cull; half _BlueInk;
         CBUFFER_END
 
         float4 _OZFlagWind;                                  // global (FlagView): strength 0.25-1.6, gust 0-1, phase (wraps at 2 pi), time
@@ -84,6 +86,7 @@ Shader "OpenZ/BannerCloth"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _ _OZ_BLUE_INK
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -123,6 +126,14 @@ Shader "OpenZ/BannerCloth"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 half3 albedo = BannerCut(i.uv).rgb;
+                #if defined(_OZ_BLUE_INK)
+                    // Re-ink the red print in linear light. Leave warm paper, chrome,
+                    // soot, wear and the cream lettering intact on both sheets.
+                    half red = albedo.r - max(albedo.g, albedo.b);
+                    half ink = smoothstep(0.18h, 0.46h, red / max(albedo.r, 0.002h));
+                    half3 cobalt = half3(albedo.b, albedo.g + 0.20h * red, saturate(albedo.r + 0.14h * red));
+                    albedo = lerp(albedo, cobalt, ink);
+                #endif
                 float3 V = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 float3 N = normalize(i.normalWS);
 

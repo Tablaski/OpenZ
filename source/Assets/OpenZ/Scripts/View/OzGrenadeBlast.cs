@@ -2,22 +2,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// How big the blast of a THROWN grenade is drawn (view only; the rules never read this). The blast table's Grenade row
-    /// (LegacyMatch.Grenade: strength 0.75, glow radius 3.0 m) drew the fire to 1.9 m of a blast that really reaches 3.75 m.
-    /// Here the drawn strength follows the blast's real radius, which the rules send with every blast (ZEvent.radius, px):
-    ///   strength     = DrawScaleAt30 x radius / 30      30 px (Zod's grenade) -> 0.95,  36 px (rule DV104 on) -> 1.14
-    ///   glow radius  = 4 x strength, at most 3.7 m      (the table's own 4 : 1; 3.8 m starts the outer ring of rockets and shells)
-    /// Everything of the blast grows with the strength, as for every other blast: fireballs, hot core, smoke, sparks, the thin
-    /// shock ring on the ground, the ground light, the burn mark. The fire reaches 2.17 m of 3.75 m (58 %; it was 1.90 m,
-    /// 51 %) and 2.43 m of 4.5 m with DV104 (54 %); the shock ring passes the real radius at 19 % of its brightness (it was
-    /// 4 %); the burn mark has a radius of 1.2 m on average (1.5 m with DV104; it was 1.0 m).
-    /// 0.95 = the light tank shell's strength, just under the Tough rocket's 1.0: with Zod's radius a grenade is never drawn
-    /// larger than either. With DV104 on its fire is drawn about a tenth larger than theirs; it stays under 1.2, where the
-    /// game starts to throw big chunks high, and it never gets the outer ring, the hero blast or the second explosion look.
-    /// The sound, the hot colour and the kind are the Grenade row's. A burst grenade crate keeps the Grenade row as it is,
-    /// and so does a grenade blast smaller than Zod's 30 px (only a test tool makes one: Editor/OpenZSandbagsV2.cs, 8 px).
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                             
+                                                                                                                           
+                                                                                                                       
+                                                                                                                                    
+                                                                                                                               
+                                                                                                                          
+                                                                                                                            
+                                                                                              
+                                                                                                                             
+                                                                                                                           
+                                                                                                                            
+                                                                                                                           
+                                                                                                                           
+                                                                                                                              
+                                                                                                                     
+                                                                                                              
+                  
     public static class OzGrenadeBlast
     {
         /// <summary>The drawn strength of a grenade whose blast reaches Zod's 30 px. The one number to turn if the blast reads too
@@ -35,6 +38,22 @@ namespace OpenZ
         public static int Drawn, LastRadiusPx;
         public static float LastStrength, LastGlowRadius;
 
+                                                                                                                                       
+                                                                                                                               
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                                  
+                                                                                                                                                
+        public static bool Bigger = true;
+        /// <summary>1.3 item 32: how much bigger (2.43 m -> 3.16 m). 1 = as 1.2.</summary>
+        public const float BiggerK = 1.30f;
+        /// <summary>For the checks: the size factor of the last grenade blast drawn by its radius.</summary>
+        public static float LastDrawK = 1f;
+
         public static float StrengthOf(int radiusPx) => DrawScaleAt30 * (radiusPx > 0 ? radiusPx : ZodRadiusPx) / ZodRadiusPx;
         public static float GlowRadiusOf(float strength) => Mathf.Min(4f * strength, GlowRadiusCap);
 
@@ -44,7 +63,8 @@ namespace OpenZ
             if (radiusPx < ZodRadiusPx) return LegacyMatch.Grenade;                     // smaller than Zod's grenade (a test tool's 8 px blast): the table row, as before
             var d = LegacyMatch.Grenade;                                                // label, kind, sound bank, gain and pitch stay the grenade's
             d.s = StrengthOf(radiusPx); d.legRadius = GlowRadiusOf(d.s);
-            Drawn++; LastRadiusPx = radiusPx; LastStrength = d.s; LastGlowRadius = d.legRadius;
+            d.drawK = Bigger ? BiggerK : 1f;                                            // 1.3 item 32: the whole blast x 1.30 around its point (view only)
+            Drawn++; LastRadiusPx = radiusPx; LastStrength = d.s; LastGlowRadius = d.legRadius; LastDrawK = d.drawK;
             return d;
         }
     }

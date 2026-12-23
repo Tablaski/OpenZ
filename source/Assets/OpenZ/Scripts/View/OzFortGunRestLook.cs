@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Item 212, round 3: the broken fort cannon's pieces once they lie on the ground. The thrown cannon reads as the fort's debris in
-    /// flight (the wreck look and its tone), but its resting pieces read near black, for two reasons measured in the game (OzKD3Probe):
-    /// the ending's cinematic vignette takes most of the light where the cannon lands (25-35 m from the fort = the frame's edge at the
-    /// ending camera's 70 m; it stays as it is: the tension of the ending), and what the pieces show at rest is darker than the flying cannon:
-    /// torn cut faces, rims, ribs, rebar and burnt sleeves at a third of the concrete's level, undersides and sides in their own
-    /// shade, soot caps up. The ending vignette is the same for the concrete chunks beside the pieces, so the pieces are measured
-    /// against those; this component closes the rest of the gap on the pieces only (the flying cannon is untouched):
-    /// <list type="bullet">
-    /// <item>the paint on the pieces eases from the thrown cannon's level to <see cref="PieceTone"/> x over <see cref="EaseSeconds"/> s
-    /// after the break (under the landing's dust): heat-bleached ash grey, the soot, scratches, cracks, rust and the team stripes kept
-    /// (a multiplier on the paint block, texel detail untouched);</item>
-    /// <item>the fixed surfaces (the torn steel of the cut faces, rims and ribs, the rebar, the burnt hydraulic sleeves) x <see cref="FaceLift"/>:
-    /// pale torn steel and light rust instead of near black, as cooled burnt steel is. The break-face and rebar materials exist on the
-    /// pieces only, so they are lifted on the material once a session; the burnt sleeve material is ONE copy per source, worn by every
-    /// thrown cannon of the session in flight too, so it is lifted per piece slot (a property block), never on the material.</item>
-    /// </list>
-    /// Switch <see cref="Enabled"/> (off = the pieces as the wreck look leaves them). The KD3 A/B measures the two numbers and prints the
-    /// values to set; the KD check's tone probe includes PieceTone (OzFortGunWreckLook.ProbeTone).
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                               
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                     
+                            
+                                                                                                                                        
+                                                                                                                                       
+                                                                         
+                                                                                                                                                   
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                    
+               
+                                                                                                                                          
+                                                                                                   
+                  
     [DefaultExecutionOrder(96)]                                                                   // after the wreck look (95)
     public sealed class OzFortGunRestLook : MonoBehaviour
     {
@@ -40,7 +40,7 @@ namespace OpenZ
         public static float FaceLift = 1.8f;
         /// <summary>The paint's ease from the thrown cannon's level to PieceTone (s after the break; the dust covers it).</summary>
         public static float EaseSeconds = 2f;
-        // proof
+                
         public static int PiecesLifted, PaintSlots, FixedSlots, SharedMaterials;
         public static string State => Enabled ? $"rest look on: paint x{PieceTone:0.00} eased over {EaseSeconds:0.0} s, fixed surfaces x{FaceLift:0.00}; pieces {PiecesLifted}, paint slots {PaintSlots}, fixed slots {FixedSlots}, shared materials {SharedMaterials}" : "rest look OFF";
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -59,8 +59,8 @@ namespace OpenZ
         /// <summary>A material of the pieces that is not the paint: the torn steel, the rebar, the burnt sleeves (all built at run time by the
         /// wreck look / tone; never the living cannon's own sleeve material).</summary>
         public static bool IsFixed(Material m) => m && (m.name.StartsWith("FortGun_BreakFace") || m.name == "FortGun_Rebar" || IsSleeve(m));
-        /// <summary>The burnt sleeve copy (OzFortGunWreckTone.BurntRam): one material per source for the whole session, on the thrown cannon in
-        /// flight as well as on its pieces, so the rest look lifts it per piece slot and leaves the material as it is.</summary>
+                                                                                                                                                
+                                                                                                                                 
         public static bool IsSleeve(Material m) => m && m.name.EndsWith("_Burnt");
         public static bool IsPaint(Material m) => m && m.name.EndsWith("_Wreck");
 
@@ -89,7 +89,7 @@ namespace OpenZ
                     r.GetPropertyBlock(mpb, i);
                     bool inBlock = mpb.HasVector(BaseColorId) || mpb.HasColor(BaseColorId);
                     if (!inBlock && fixedM && !IsSleeve(m))
-                    {   // no block: the shared material carries the level (torn steel, rebar: materials of the pieces only): lifted once a session
+                    {                                                                                                                              
                         if (!sharedBase.ContainsKey(m)) { sharedBase[m] = m.HasProperty(BaseColorId) ? (Vector4)m.GetVector(BaseColorId) : Vector4.one; SharedMaterials++; }
                         continue;
                     }

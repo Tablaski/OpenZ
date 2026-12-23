@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>Why a unit did not take its full Zod step this tick (set by <see cref="ZPathing.Gate"/>).</summary>
+                                                                                                                    
     public enum ZPathWait { None, Queue, Sidestep, Held, Lane, Arrived, Bridge }
 
-    /// <summary>Per-unit state of the OpenZ pathing layer (<see cref="ZPathing"/>): the gate result of this tick, deferred
-    /// actions for the start of the unit's next ProcessServer, the stuck monitor and counters for the stress test.</summary>
+                                                                                                                           
+                                                                                                                             
     public sealed class ZPathState
     {
         // gate result (reset every tick in PreProcess)
@@ -16,6 +16,9 @@ namespace OpenZ.Sim
         public int heldTicks; public double heldSince;
         // deferred actions (run by ZPathing.PreProcess, before the waypoint switch, where Zod itself starts a waypoint)
         internal bool giveUp, arrive, reissue, reaim, hasRetarget, hasBackOff;
+                                                                             
+                                                               
+        internal List<(int id, int x, int y)> throughHulls;
         /// <summary>A new order: drop every action queued for the previous one.</summary>
         internal void ClearPending() { giveUp = arrive = reissue = reaim = hasRetarget = hasBackOff = false; level = carryLevel = 0; blockRepaths = 0; }
         internal int retargetX, retargetY, backOffX, backOffY;
@@ -36,7 +39,7 @@ namespace OpenZ.Sim
         internal double nextShove = -1, nextRegroup = -1, lastTileSpeed = 1.0;
         internal double rocksSolidUntil = -1;
         internal double vehicleYieldUntil = -1;                                           // vehicles first: a step-aside made for a vehicle of its team counts until then (ZYield.cs)
-        internal double squeezeUntil = -1;                                                // DV66 review round 1: stepping out of a wedge past a parked hull (no separation against parked units)
+        internal double squeezeUntil = -1;                                                                                                                                                       
         internal double nextKeepBackOut = -1;                                             // last back-out of a lane mouth (rate limit)                                            // hit a rock it cannot blast: rocks are walls for its paths
         internal readonly List<(int id, double until)> unreachable = new List<(int, double)>();
         internal readonly ZBridgeUnit bridge = new ZBridgeUnit();                              // bridge queue state (ZBridges.cs)
@@ -64,7 +67,7 @@ namespace OpenZ.Sim
         }
     }
 
-    /// <summary>ZObject members used by the OpenZ pathing layer (they need the private waypoint state `cur` / `lastWp`).</summary>
+                                                                                                                                   
     public partial class ZObject
     {
         internal readonly ZPathState PS = new ZPathState();
@@ -78,7 +81,7 @@ namespace OpenZ.Sim
         public bool PathUnreachable(ZObject o) => o != null && World?.Pathing != null && World.Pathing.Enabled && PS.IsUnreachable(o.Id, World.Time);
 
         internal WpMode PathMode => Waypoints.Count > 0 ? Waypoints[0].mode : WpMode.None;
-        /// <summary>Zod's scripted, unblockable building moves (crane / repair / fort: drive in, drive out).</summary>
+                                                                                                                       
         internal bool PathInBuildingStage => Waypoints.Count > 0 && (cur.stage == Stage.EnterBuilding || cur.stage == Stage.ExitBuilding || cur.stage == Stage.Repairing || cur.stage == Stage.RepairLeave) &&
             (Waypoints[0].mode == WpMode.CraneRepair || Waypoints[0].mode == WpMode.UnitRepair || Waypoints[0].mode == WpMode.EnterFort);
         internal bool PathWaitingForRepair => Waypoints.Count > 0 && Waypoints[0].mode == WpMode.UnitRepair && cur.stage == Stage.Wait;
@@ -131,8 +134,10 @@ namespace OpenZ.Sim
             double nx = LocX + XOver + dx, ny = LocY + YOver + dy;
             int inx = (int)Math.Floor(nx), iny = (int)Math.Floor(ny);
             if (!ignoreWalls && !World.Pathing.BoxAllowed(this, LocX, LocY, inx, iny)) return false;
+            if (World.LavaPushOut(this, inx, iny)) return false;                          // DV152: a robot sent into lava is not pushed out of it (Sim/ZWorld.Lava.cs)
             LocX = inx; LocY = iny; XOver = nx - inx; YOver = ny - iny;
             CenterX = LocX + (WidthPix >> 1); CenterY = LocY + (HeightPix >> 1);
+            World.NbMoved(this);                                                       // 1.4 speed-up 5 (Sim/ZWorld.NeighbourGrid.cs): the neighbour grid follows the push
             return true;
         }
     }

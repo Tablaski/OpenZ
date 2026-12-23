@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's flight look (rule DV118, view only; the twin tools/e_flight_twin.py of the kit holds the same numbers):
-    /// <list type="bullet">
-    /// <item>THE HOVER BOB: 0.7 m, a slow 3 s wave (0.33 Hz, 70 %) and a quicker one (0.8 Hz, 30 %), only well off the ground (full from
-    /// 3 m of its pads), half with CALM SCREEN; a roll drift of 1.5 degrees a quarter of the bob's period ahead of it (it rolls as it rises
-    /// and sinks) and a slow pitch drift of 1.5 degrees of its own. At the 70 m camera a 3 s hover rises and sinks 18 px or more (the
-    /// round-2 bob read about 7 px. The soft shadow breathes with <see cref="OzPlayableShuttle.BobNow"/>
-    /// (OzShuttleShadow), and the clearances over what stands under it carry the bob (OzShuttleSkyTop).</item>
-    /// <item>THE BANK: it leans 0.28 degrees per degree a second of the rules' turn rate (a 64 deg/s turn: about 18 degrees), at most 20,
-    /// eased in 0.3 s and never faster than 26 degrees a second (a 90 degree re-order: peak about 18, fastest change about 25 deg/s).</item>
-    /// <item>THE NOSE: 7 degrees down at full acceleration, 7 up at full braking (5 hardly read at 70 m), level while cruising.</item>
-    /// <item>THE STRAFE'S LOG: every glide of the rules' strafe (its metres out, how long out, held and back, its peak sideways speed and the
-    /// time between two turns of its sideways direction) into <see cref="GlideLog"/>.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                      
+                            
+                                                                                                                                         
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                               
+                                                                                                                                          
+                                                                                                                                             
+                                                                                                                                       
+                                                                                                                                              
+                                                                                             
+               
+                  
     public sealed partial class OzPlayableShuttle
     {
         [Tooltip("the hover bob: its slow wave (Hz) and that wave's share, the quicker wave (Hz); the roll / pitch drift (deg) and the pitch drift's own wave (Hz)")]
@@ -27,7 +27,7 @@ namespace OpenZ
 
         /// <summary>The bob now as a share of its full swing (-1 .. +1, + = up).</summary>
         public float BobNorm => bobM > 1e-4f ? Mathf.Clamp(BobNow / bobM, -1f, 1f) : 0f;
-        /// <summary>Proof (reset by the proofs): the largest bank (deg) and its fastest change (deg per second of game time) while airborne.</summary>
+                                                                                                                                                       
         public float BankPeak { get; set; }
         public float BankRatePeak { get; set; }
         float bankLast; bool bankLastSet;

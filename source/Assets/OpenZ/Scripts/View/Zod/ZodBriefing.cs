@@ -1,24 +1,27 @@
-// OpenZ (GPL-3.0) - Commander Zod cameo director (not a playable unit; never blocks input beyond the briefing's skip key).
-//  1. Level start briefing: the sim waits (ZGame disabled: no ticks, the CPU gets no head start), the camera does a slow map
-//     fly-over (ZodFlyover) timed to the words, Zod talks from the kit comms window (ZodComms + ZodStage feed) with subtitles in
-//     the letterbox bar and gestures timed to the words (zod_beats.json). SPACE / ENTER / ESC / a click skips at once. Then the
-//     bars retract, the camera lands on the player's start view, and the normal level start runs: the HUD builds, its mission
-//     banner drops, the HUD slides in (OpenZHud intro), AudioDirector plays the start sting + Rachel + Alan (held until now).
-//     (also a level opened directly in the editor). Never in bot matches, test mode (oz_testmode) or with oz_zod_cameo = 0.
-//  2. Victory / defeat punchline over the end screen: after fx_v2's end sequence (OpenZVictory holds the screen until its
-//     Rachel / Alan lines are done) the screen shows, and 1.3 s later, into silence (no Alan / Rachel playing or queued), Zod
-//     delivers one random line of the group (never the same twice in a row) in a compact window beside the stat plates.
-//  3. Idle barb: 60 s of real time without any key, click or wheel (unpaused, HUD shown) -> one line, max once per match.
-//  4. Main menu greeting with the 30th-anniversary stamp, once per session; level-select quips (zod_select_L02 / L17) the first
-//     time a card stays focused. Leaving the view fades Zod out (he never talks over another screen).
-// Audio: one 2D AudioSource on the AudioDirector voice bus (Voice/Commander: master + the VOICE slider, voiceDb), ducking music /
-// ambience / Alan's bus and the combat mix like Rachel. Rachel waits and Alan stays quiet while Zod speaks
-// (AudioDirector.ExternalVoiceBusy, zod_cameo patch), and Zod only starts into silence (AudioDirector.VoiceBusy).
-// from the first frame to the hand-back (preroll 0.55 s, tail 0.35 s, the camera is home before the last word). The feed is a
-// live field transmission: ZodStage's hand-held camera with zoom punches / pull-out / kicks, ZodComms' signal bursts, and a
-// radio static sound (Resources/OpenZ/Zod/Sfx/comms_static_*: open, mid-line bursts, close). New beat fx: "punch", "pull",
-// "thrust" (the fist at the camera, one per GO!), "glitch", "kick". The salute is gone from every line.
-// into the RTS camera; one slow move per shot, cuts on his line breaks (PlanCine follows the line clock); a skip dips and cuts home.
+                                                                                                                           
+                                                                                                                             
+                                                                                                                                 
+                                                                                                                                
+                                                                                                                              
+                                                                                                                              
+                                                                                                                                               
+                                                                                                                            
+                                                                                                                          
+                                                                                                                              
+                                                                                                                        
+                                                                                                                          
+                                                                                            
+                                                                                                                                  
+                                                                                                           
+                                                                                                                  
+                                                                                                                                  
+                                                                                                                             
+                                                                                                                              
+                                                                                                                            
+                                                                                                                           
+                                                                                                        
+                                                                                                                                      
+                                                                                                                                     
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -47,14 +50,14 @@ namespace OpenZ
         [Tooltip("Silence (no Alan / Rachel) needed before Zod starts")] public float quietBefore = 0.7f;
         public float menuDelay = 1.8f, quipFocus = 0.8f, briefingPreroll = 0.55f, linePreroll = 0.45f;                // v2: 1.1 / 0.75 -> 0.55 / 0.45
         [Header("Transmission static (v2)")]
-        [Tooltip("Static when the window opens / closes, dB relative to Zod's voice gain (the clips are -20 LUFS)")] public float staticEdgeDb = -1f;
-        [Tooltip("Mid-line static bursts, dB relative to Zod's voice gain (the clips are -22 LUFS; they sit in his pauses, 12-16 dB under his words)")] public float staticMidDb = -5f;
+        [Tooltip("Static when the window opens / closes, dB relative to Zod's voice gain (the clips are -20 LUFS)")] public float staticEdgeDb = -1f;                                                                 
+        [Tooltip("Mid-line static bursts, dB relative to Zod's voice gain (the clips are -22 LUFS; they sit in his pauses, 12-16 dB under his words)")] public float staticMidDb = -5f;   // task_endings_fix_v3 (5): +3 dB
 
         enum Mode { None, Level, Menu }
         public enum Kind { Briefing, Victory, Defeat, Idle, Greeting, Quip, Debug, Nuke }
         enum Phase { Pending, Briefing, Handing, Play }
 
-        // ---- session state (a session = one Play / one run of the build)
+                                                                           
         static int singleLoads; static bool greeted, pendingFromFlow, hooked;
         static readonly HashSet<string> briefed = new HashSet<string>(), quipped = new HashSet<string>();
 
@@ -64,11 +67,15 @@ namespace OpenZ
         readonly Dictionary<string, AudioClip> statics = new Dictionary<string, AudioClip>();
         Perf perf;
         bool punchDone, idleDone, skipped;
-        float idleT, lastBusyAt = -100f, endSeenAt = -1f, menuStartAt, lastMarker = -10f, nextDuck, focusSince; int lastFocus = -1;
-        FieldInfo fView, fSide, fFocus, fClick, fClickAt, fViewAt;                                            // owner item 243: the card click
+        float idleT, lastBusyAt = -100f, endSeenAt = -1f, menuStartAt, lastMarker = -10f, nextDuck;
+        FieldInfo fView, fSide, fFocus, fClick, fClickAt, fViewAt;                                                                             
 
         sealed class Perf
         {
+            public string desertCue, desertCaption;
+            public RedDesertOrders orders;
+            public RedFieldReport report;
+            public string reportSpeaker;
             public Kind kind; public string id; public ZodLine line; public ZodBeatLine beats; public AudioClip clip; public ZodLayout layout;
             public float t, preroll, end, voiceEnd, fade = 1f, fadeSpeed; public bool voiceOn, done, closing;
             public readonly List<(float t, ZodGesture g)> gestures = new List<(float, ZodGesture)>();
@@ -96,8 +103,9 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AfterFirstScene()
         {
-            // scene open when Play starts raises no sceneLoaded, so the menu was not counted and the first menu -> level load
-            // looked like "level opened directly"; the first scene always counts now
+                                                                                                                                  
+                                                                                                                              
+                                                                                     
             singleLoads = Mathf.Max(singleLoads, 1);
             if (!I) Install(SceneManager.GetActiveScene(), false);
         }
@@ -111,10 +119,14 @@ namespace OpenZ
 
         static void Install(Scene s, bool fromFlow)
         {
-            if (!Application.isPlaying || !s.IsValid() || !Enabled) return;
+            if (!Application.isPlaying || !s.IsValid() || !Enabled || OzPlayBlue.NoStoryIn(s.name)) return;   // 1.2 item 11: no cameo in a level played as blue (red's story scenes are off there; View/OzPlayBlue.cs)
             if (I && I.gameObject.scene == s) return;
+            if (OzUeHooks.NoCameo(s)) return;                                                     // 1.2 item 6: no briefing, transmissions or idle lines in the Unit editor's playground
             var go = new GameObject("ZodCameo");
             if (go.scene != s) SceneManager.MoveGameObjectToScene(go, s);
+#if UNITY_EDITOR
+            if (Application.isBatchMode && OzFrontier.EditorFlow) fromFlow=true;
+#endif
             pendingFromFlow = fromFlow;
             go.AddComponent<ZodBriefing>();
         }
@@ -122,7 +134,7 @@ namespace OpenZ
         /// <summary>AudioDirector.HoldStartLines: true until the briefing has handed the level to the player.</summary>
         static bool HoldingStart() => I && I.mode == Mode.Level && I.phase != Phase.Play;
         /// <summary>AudioDirector.ExternalVoiceBusy: Zod's window is up and his line is not over (paused = not speaking).</summary>
-        static bool ZodSpeaking() => I && I.perf != null && !I.perf.done && I.perf.t < I.SpeakingUntil(I.perf) + 0.15f && !AudioListener.pause;   // K439: on the win line until the boys' last giggle (ZodBriefing.WinSoda.cs)
+        static bool ZodSpeaking() => OzVolcanicReel.Playing || (I && I.holiday && !AudioListener.pause) || (I && I.perf != null && !I.perf.done && I.perf.t < I.SpeakingUntil(I.perf) + 0.15f && !AudioListener.pause) || EvilLineSpeaking();   // K439: on the win line until the boys' last giggle (ZodBriefing.WinSoda.cs); 1.2 items 98c / 99: + EvilZod's line on the blue card (ZodBriefing.EvilLines.cs)
         /// <summary>True while Commander Zod has the floor (his window is up and the line is not over).</summary>
         public static bool Speaking => ZodSpeaking();
         /// <summary>True while the level-start briefing owns the game (sim waiting, camera flying).</summary>
@@ -158,15 +170,18 @@ namespace OpenZ
         }
 
         /// <summary>v2: radio static on its own 2D source at Zod's voice gain + db (random pitch 0.93-1.07 so repeats differ).</summary>
-        void PlayStatic(AudioSource src, string name, float db)
+        void PlayStatic(AudioSource src, string name, float db, bool shortEdge = false)
         {
-            if (!src) return;
-            var c = OzRadioMumbles.Pick(name);                                                          // the window's open / close call: a random radio take, never the same twice in a row
+            if (!src || name == "open") return;
+            // Mission handovers leave only a fraction of a second for the radio edge.
+            // Keep the longer chatter for calls with no scripted voice on the other side.
+            if (shortEdge) name = name == "close" ? "burst2" : "burst";
+            var c = shortEdge ? null : OzRadioMumbles.Pick(name);
             if (!c && !statics.TryGetValue(name, out c)) statics[name] = c = Resources.Load<AudioClip>("OpenZ/Zod/Sfx/comms_static_" + name);
             if (!c) return;
-            src.Stop(); src.clip = c; src.pitch = UnityEngine.Random.Range(0.93f, 1.07f);
-            src.volume = Mathf.Clamp01(VoiceGain() * Mathf.Pow(10f, db / 20f)); src.Play();
-            if (OzRadioMumbles.Owns(name)) OzRadioMumbles.Log(name, c, src.volume);
+            src.Stop(); src.clip = c; src.pitch = shortEdge ? 1.12f : UnityEngine.Random.Range(0.93f, 1.07f);
+            src.volume = Mathf.Clamp01(VoiceGain() * Mathf.Pow(10f, (db - (shortEdge ? 3f : 0f)) / 20f)); src.Play();
+            if (!shortEdge && OzRadioMumbles.Owns(name)) OzRadioMumbles.Log(name, c, src.volume);
         }
 
         bool Bots => game && ((game.blueBot && game.redBot) || PlayerPrefs.GetInt("oz_botmatch", 0) == 1);
@@ -181,6 +196,7 @@ namespace OpenZ
                 nextAutoCheck = Time.unscaledTime + 1f;
                 automated = CaptureKit.Enabled || GateBattery.Running || NightLumaCheck.Running || FindFirstObjectByType<OzCombatSoundCheck>()
                             || FindFirstObjectByType<IdleLegsCheck>() || FindFirstObjectByType<CombatViewCheck>();
+                automated |= OzFpsBench.Running;                                                        // the frame rate bench (-oz-fpsbench, View/OzFpsBench.cs): no briefing, idle or ending line over its measure
 #if UNITY_EDITOR
                 automated |= FindFirstObjectByType<InputSelfTest>();                                    // editor-only harness
 #endif
@@ -189,13 +205,34 @@ namespace OpenZ
         }
         float nextAutoCheck = -1f; bool automated;
 
+        static string OpeningLine(string lv, bool orders)
+        {
+            // Existing recorded commands only. Keep the hot-tub set and its
+            // timing exclusive to The Volcano.
+            if (lv=="L05") return "zod_brief_L02";
+            if (lv=="L06") return "zod_idle_02";
+            if (lv=="L08") return "zod_idle_03";
+            // Existing recorded calls. Keep the bespoke L10 dialogue and intro.
+            if (lv=="L09") return "zod_select_L10_2";
+            if (lv=="L11") return "zod_select_L10";
+            if (lv=="L12") return "zod_idle_01";
+            if (lv=="L13") return "zod_select_L16";
+            if (lv=="L14") return "zod_select_L18";
+            if (lv=="L15") return "zod_idle_02";
+            if (lv=="L19") return "zod_brief_L02";
+            return "zod_brief_" + (!orders && OzDesert.IsNew(lv) ? "L02" : lv);
+        }
+
         bool WantsBriefing(out string why)
         {
+#if UNITY_EDITOR
+            if (OzVolcanicReel.Shelve) {why="private set review";return false;}
+#endif
             int pref = PlayerPrefs.GetInt(PrefBriefing, 1);
             why = pref <= 0 ? "oz_zod_briefing = 0" : Bots ? "bot match" : GameBoot.TestMode ? "test mode" : CaptureKit.Enabled ? "capture kit"
                 : Automated ? "an automated check is running"                                                // CHECK: the gate battery etc. never wait 20 s for Zod
                 : pref != 2 && !fromFlow ? "level opened directly (oz_zod_briefing = 2 forces it)"
-                : lib.Clip("zod_brief_" + game.level) == null ? "no line zod_brief_" + game.level : null;
+                : game.level != "L01" && game.level != "L05" && !UsesRedOrders(game.level) && lib.Clip(OpeningLine(game.level, false)) == null ? "no line zod_brief_" + game.level : null;
             return why == null;
         }
 
@@ -206,7 +243,7 @@ namespace OpenZ
                 hud = OpenZHud.I ? OpenZHud.I : FindFirstObjectByType<OpenZHud>();
                 input = FindFirstObjectByType<PlayerInput>();
                 rts = FindFirstObjectByType<RtsCamera>();
-                if (phase == Phase.Pending) StartCoroutine(BriefingRoutine());
+                if (phase == Phase.Pending) StartCoroutine(LevelOpening());
                 else if (!Bots) StartCoroutine(Prebuild(1.5f));
             }
             else
@@ -220,7 +257,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Builds the stage off the critical moment (the model + map board take a frame), rendering off.</summary>
+                                                                                                                            
         IEnumerator Prebuild(float delay)
         {
             yield return new WaitForSecondsRealtime(delay);
@@ -229,32 +266,37 @@ namespace OpenZ
 
         void OnDestroy()
         {
+            EndHoliday();
             if (I == this) I = null;
             if (mode == Mode.Level && phase != Phase.Play) Cursor.visible = true;
             comms?.Destroy();
         }
 
         // ================================================================================================================ briefing
+        // The red Jungle rim pauses audio while it is prepared. Exclude only that interval, once, on the next frame.
+        static float PresentationStep => Time.captureFramerate > 0 ? 1f / Time.captureFramerate : Mathf.Clamp(Time.unscaledDeltaTime - OzStartAhead.RedRimHold, 0f, 0.1f);
+
         IEnumerator BriefingRoutine()
         {
             phase = Phase.Briefing;
             bool handed = false, hudStarted = false;
             try                                                                                         // CHECK: no input lock, whatever breaks
             {
-                string id = "zod_brief_" + game.level;
+                bool orders = UsesRedOrders(game.level);
+                string id = OpeningLine(game.level,orders);
                 EnsureStage(game.level); EnsureComms(1f);
                 game.enabled = false;                                                                   // the sim waits: nobody gets a head start
                 if (input) input.enabled = false;
-                if (hud && hud.Canvas == null) hud.Prebuild();
+                if (hud && hud.Canvas == null) hud.Prebuild();                                          // bundle_final_leftovers_pass: build it now, under the load tail + letterbox, not as an 80-270 ms hitch on the hand-over frame
                 hudStarted = hud && hud.Canvas != null;
                 if (hud) { if (hudStarted) hud.SetVisible(false); hud.enabled = false; }                // not started yet: its Start (build + intro) waits
                 fly = rts ? new ZodFlyover(rts, game) : null;
-                if (fly != null) fly.VoiceOn = () => voice && voice.isPlaying;
+                if (fly != null) fly.VoiceOn = () => voice && voice.isPlaying;                         // audit_E: the dip whoosh ducks under Zod
                 bool flying = fly != null && fly.Begin("overview");
                 Cursor.visible = false;
                 var def = Array.Find(OzLevelDef.All, d => d.Id == game.level);
                 comms.Letterbox(true, "MISSION BRIEFING", "OPERATION " + game.level + " · " + (def != null ? def.Name : game.level));
-                bool ok = StartPerf(Kind.Briefing, id, ZodLayout.Briefing(), briefingPreroll);
+                bool ok = orders ? StartRedOrders(id) : StartPerf(Kind.Briefing, id, ZodLayout.Briefing(), briefingPreroll);
                 if (ok && flying && perf != null)                                                       // cinematic briefing: shot lengths + cuts on the line breaks
                     fly.PlanCine(perf.preroll, perf.end, perf.line, () => perf != null && !perf.done ? perf.t + perf.preroll : float.NaN);
                 Debug.Log($"[ZodCameo] briefing {id}: {(ok ? "playing" : "LINE MISSING")}, fly-over {(flying ? "on" : "off (no RtsCamera)")}, sim waits, HUD {(hudStarted ? "hidden" : "deferred")}");
@@ -262,13 +304,14 @@ namespace OpenZ
                 float budget = perf != null ? perf.preroll + perf.end + 6f : 0f;                        // CHECK watchdog: line + 6 s of unpaused time
                 while (perf != null && !perf.done)
                 {
-                    if (!Paused) alive += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+                    started += OzStartAhead.RedRimHold;
+                    if (!Paused) alive += PresentationStep;
                     if (alive > budget)
                     {   // the line never finished (a broken clip / stage / window): hand the level back instead of waiting forever
                         Debug.LogWarning($"[ZodCameo] briefing watchdog: {id} still running after {alive:F0} s, handing the level back");
                         if (voice) voice.Stop(); perf.done = true; skipped = true; break;
                     }
-                    GcHeadroom(perf);
+                    GcHeadroom(perf);                                                                   // prebuilt_perf_last_ms
                     if (!skipped && Time.unscaledTime - started > 0.35f && SkipPressed()) { skipped = true; perf.Abort(0.22f); AudioDirector.UI("ui_cancel");   /* sound_v3 */ Debug.Log($"[ZodCameo] briefing skipped at {perf.t:F1} s"); }
                     yield return null;
                 }
@@ -312,7 +355,7 @@ namespace OpenZ
             phase = Phase.Play;
         }
 
-        /// <summary>
+        /// <summary>prebuilt_perf_last_ms: in the last 3 s of the briefing line, one incremental GC cycle in 1 ms slices (only when the
         /// player runs the incremental GC; never a blocking collect), so the hand-over's 4-8 MB allocation burst starts on a fresh heap.
         /// GC timing only: nothing drawn, heard or simulated changes.</summary>
         bool gcHeadroomDone;
@@ -339,7 +382,7 @@ namespace OpenZ
 
         // ================================================================================================================ lines
         bool hqHooked;
-        /// <summary></summary>
+        /// <summary>bundle_exe2_audio_endings (38): every blast behind him tears the signal (static burst + glitch).</summary>
         void OnHqBlast(float k)
         {
             if (comms == null || perf == null || perf.closing) return;
@@ -366,9 +409,10 @@ namespace OpenZ
             var line = lib.Line(id); var clip = lib.Clip(id);
             if (line == null || !clip) { Debug.LogWarning("[ZodCameo] line " + id + " missing (voice clip or lines.json)"); return false; }
             var beats = lib.Beats(id);
-            float jokeLead = kind == Kind.Briefing && mode == Mode.Level && game && ZodShotList.QuietOpening(game.level) ? 0f : JokeLead(kind); preroll += jokeLead;
+            float jokeLead = kind == Kind.Briefing && mode == Mode.Level && game && ZodShotList.QuietOpening(game.level) ? 0f : JokeLead(kind); preroll += jokeLead;                                       // task_idle_antics_last: the GENERAL joke before his first word
             var p = new Perf { kind = kind, id = id, line = line, beats = beats, clip = clip, layout = layout, preroll = preroll };
-            p.voiceEnd = Mathf.Min(clip.length, line.duration > 0f ? line.duration : clip.length);
+            float clipEnd = LineWarp(id, clip.length);                                                     // 1.5: a clip with cuts (level 18's trio line) ends at the line's own second
+            p.voiceEnd = Mathf.Min(clipEnd, line.duration > 0f ? line.duration : clipEnd);
             p.end = p.voiceEnd + beats.tail;
             WinSodaBegin(p);                                                                            // K439: the win line's can and giggles; the window waits for the last giggle (ZodBriefing.WinSoda.cs)
             if (kind == Kind.Briefing && mode == Mode.Level && game) { ZodShotList.BriefingRoom(game.level, line, ref preroll, p.voiceEnd, ref p.end); p.preroll = preroll; }   // ZodFlyover.L16.cs: the flyover's quiet opening and its last shot's room
@@ -378,35 +422,37 @@ namespace OpenZ
             p.t = -preroll;
             perf = p;
             EnsureStage(stage ? stage.BoardLevel : mode == Mode.Level ? game.level : "L02");
-            EnsureComms(1f);                                                                            // reference layout (the HUD's UI scale never pushes the windows into it)
+            EnsureComms(1f);                                                                                                                                                     
             var px = comms.WellPixels(layout);
             stage.EnsureFeed(px.x, px.y);
             stage.SetLive(true);
             stage.SetFraming(beats.framing); stage.SnapFraming();
-            bool boysHost = BoysHost(kind, line) && BoysHostBegin(p);                                   // level 16: the two robots hold the briefing on their loungers
+            bool boysHost = (BoysHost(kind, line) && BoysHostBegin(p)) || TrioHostBegin(kind, p) || ShuttleHostBegin(kind, p);                                   // level 16: the two robots hold the briefing on their loungers
             if (!boysHost)
             {
                 StartBoys(kind, line, preroll);                                                         // zod_briefings_v3: the two soldiers' backs, then the push-in
-                AddAlanCueFx(p);
+                AddAlanCueFx(p);                                                                        // task_alan_brad_briefing: cut to Alan + Brad on his cue
             }
-            stage.GazeBoys = !boysHost && BoysFor(kind, line);
+            // bundle_exe2_audio_endings: (22) a victory: he looks at Alan and Brad; (38) a defeat: his HQ burns (fire, blasts, shake, static)
+            stage.GazeBoys = !boysHost && BoysFor(kind, line);                                                      // bundle_ending_bugs (14b): he faces the boys whenever they are there (was victory only)
             if (!hqHooked) { hqHooked = true; stage.HqBlasted += OnHqBlast; }
             stage.HqFire(kind == Kind.Defeat);
-            stage.Alarm(kind == Kind.Nuke);
+            stage.Alarm(kind == Kind.Nuke);                                                             // task_endings_clip_now: the HQ alarm beacons + klaxon
             stage.SetBed(string.IsNullOrEmpty(beats.preroll) ? "idle" : beats.preroll, 0.15f);
-            comms.Open(layout, stage.HasModel ? stage.Feed : null);
-            JokeBegin(p, jokeLead);
-            PlayStatic(staticEdge, "open", staticEdgeDb);                                               // v2: the channel opens in static
+            comms.Open(ShuttleLayout(p, layout), ShuttleFeed(p, stage.HasModel ? stage.Feed : null));   // 1.6 kit l10_briefings: level 10's DEATH CAM window (every other line unchanged)
+            JokeBegin(p, jokeLead);                                                                     // task_idle_antics_last (no-op unless the lead is > 0)
+            if (staticEdge && staticEdge.isPlaying) staticEdge.Stop();
             voice.Stop(); voice.clip = clip; voice.volume = VoiceGain();
             if (stage.Rig) stage.Rig.voice = voice;
             Debug.Log($"[ZodCameo] {kind}: {id} ({clip.length:F1} s, {p.gestures.Count} gestures, {p.shots.Count} shots, {p.fx.Count} fx)");
             return true;
         }
 
-        /// <summary>
-        /// After ANY defeat line Zod adds the push
-        /// take) in the same open transmission (no close / reopen: the HQ keeps burning), PushGap s after the first line's tail, ducked
-        /// like his other lines (the same voice source and duck). Skipped when the first line was skipped / aborted.</summary>
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                               
         public const string PushId = "zod_lose_push";
         public static int AlanCuts { get; private set; }
         public static float PushGap = 0.15f;
@@ -454,7 +500,7 @@ namespace OpenZ
         void TickPerf(float dt)
         {
             var p = perf; if (p == null) return;
-            if (!Paused) JokeTick(p);
+            if (p.report == null && !Paused) JokeTick(p);                                                                   // task_idle_antics_last: GENERAL joke (frozen while paused)
             bool paused = Paused;
             if (stage) stage.Frozen = paused;
             if (!paused)
@@ -465,15 +511,17 @@ namespace OpenZ
                     if (p.t >= 0f && p.fadeSpeed <= 0f)
                     {
                         voice.volume = VoiceGain(); voice.Play(); p.voiceOn = true; p.t = 0f;
+                        if (p.kind == Kind.Greeting) StartCoroutine(AudioDirector.CheckMenuOutput(voice, voice.clip));
+                                                                                                                                       
                         // starts talking in the end transmission, and stays low under the end screen
                         if (p.kind == Kind.Victory || p.kind == Kind.Defeat) OzFortInferno.DuckAll(-24f, 2.5f, "zod " + p.id);
                     }
                 }
-                else if (voice.isPlaying) p.t = voice.timeSamples / (float)Mathf.Max(1, p.clip.frequency);
+                else if (voice.isPlaying) p.t = LineWarp(p.id, voice.timeSamples / (float)Mathf.Max(1, p.clip.frequency));
                 else p.t += dt;
-                // v2: the opening static gets out of the way of his first word (0.12 s fade). REVIEW fix: this block used to sit
-                // between the if and its else-if above, which advanced the preroll clock twice per frame (0.55 s preroll -> 0.28 s,
-                // pre-roll beats early) and froze the line clock while the static faded.
+                                                                                                                                 
+                                                                                                                                    
+                                                                                         
                 if (staticEdge && staticEdge.isPlaying && p.voiceOn && !p.closing)
                 {
                     staticEdge.volume = Mathf.MoveTowards(staticEdge.volume, 0f, dt / 0.12f * Mathf.Max(0.05f, VoiceGain()));
@@ -484,13 +532,14 @@ namespace OpenZ
                 {
                     var g = p.gestures[p.gi++].g;
                     if (g.bed) stage.SetBed(g.clip, g.fade); else stage.OneShot(g.clip, g.fade, g.hold);
+                                                                                                                                 
                     if (!g.bed && g.clip == "facepalm" && stage.HqFireOn) stage.HqBigBlast();
                 }
                 while (p.si < p.shots.Count && p.shots[p.si].t <= p.t) { var s = p.shots[p.si++].s; if (fly != null && fly.Active) fly.SetShot(s.shot, s.smooth); }
                 while (p.fi < p.fx.Count && p.fx[p.fi].t <= p.t) DoFx(p.fx[p.fi++].f);
-                WinSodaTick(p);                                                                         // K439: the can after "can't hurt...", the giggles after his last word
-                TickSlam(p);                                                                                    // voice_lines_v3: clunk + launch on the hit
-                if (stage) stage.KlaxonUnderWords = p.voiceOn && ZodLibrary.CueAt(p.line, p.t, 0.05f) != null;
+                if (p.report == null) WinSodaTick(p);                                                                                                                                                
+                if (p.report == null) TickSlam(p);                                                                                    // voice_lines_v3: clunk + launch on the hit
+                if (stage) stage.KlaxonUnderWords = p.voiceOn && ZodLibrary.CueAt(p.line, p.t, 0.05f) != null;   // task_endings_fix_v2 (10): the klaxon ducks under his words
                 if (p.fadeSpeed > 0f)
                 {
                     p.fade = Mathf.MoveTowards(p.fade, 0f, dt * p.fadeSpeed);
@@ -499,25 +548,42 @@ namespace OpenZ
                 if (p.t >= p.end) p.done = true;
             }
             voice.volume = VoiceGain() * p.fade;
-            StartLineTick(p);                                                                           // the announcer line in the quiet start of the level briefing
-            comms.SetCue(p.voiceOn && p.fadeSpeed <= 0f ? ZodLibrary.CueAt(p.line, p.t) : null);
-            comms.SetVu(Mathf.Max(LoungerMouth01, stage ? Mathf.Max(stage.Mouth01, stage.AlanMouth01) : 0f));
+            if (p.orders == null && p.report == null) StartLineTick(p);                                                                           // the announcer line in the quiet start of the level briefing
+            var cue = p.voiceOn && p.fadeSpeed <= 0f ? ZodLibrary.CueAt(p.line, p.t) : null;
+            // This recording cuts to Alan. Keep the original marker for the animation,
+            // but give the question its own lower-bar label and restore Zod for his reply.
+            if (p.kind == Kind.Briefing && p.id == "zod_brief_L02" && p.layout.sub == ZodSubMode.None)
+            {
+                if (cue != p.desertCue)
+                {
+                    p.desertCue = cue;
+                    bool alan = cue != null && cue.StartsWith("Alan: ");
+                    p.desertCaption = alan ? cue.Substring(6) : cue;
+                    string speaker = alan ? "ALAN" : ZodComms.SpeakerName;
+                    if (cue != null && speaker != comms.LetterboxSpeakerText) comms.ChangeCueSpeaker(speaker);
+                }
+                cue = p.desertCaption;
+            }
+            if (p.orders != null) DirectRedOrders(p, cue);
+            if (p.report != null) DirectReport(p, cue);
+            comms.SetCue(cue);
+            comms.SetVu(Mathf.Max(Mathf.Max(LoungerMouth01, WatchMouth01), stage ? Mathf.Max(stage.Mouth01, stage.AlanMouth01) : 0f));                       // task_alan_brad_briefing: the meter follows whoever talks
             if (stage) stage.Push = p.t / Mathf.Max(1f, p.voiceEnd);
             if (p.kind == Kind.Briefing) comms.SetProgress((p.t + p.preroll) / Mathf.Max(1f, p.end + p.preroll));
             if (voice.isPlaying && !paused && Time.unscaledTime >= nextDuck)
             {   // like Rachel: music, ambience and Alan's bus down, the combat mix -6 / -2 dB (refreshed while he talks)
                 nextDuck = Time.unscaledTime + 0.3f;
                 if (AudioDirector.I) AudioDirector.I.AddDuck(AudioDirector.ZodMusicDuckOwned ? 0f : duckMusicDb, 0f, duckAmbienceDb, duckAlanBusDb, 0.55f, 0.2f, 1.0f);   // music_v3: the director's subtle eased Zod duck on the music
-                if (CombatAudio.I) CombatAudio.I.DuckFor(0.55f, -6f, -2f);
+                if (CombatAudio.I) CombatAudio.I.DuckFor(.55f, p.report != null ? -14f : -6f, p.report != null ? -10f : -2f);
             }
-            if (p.done && !p.closing && p.kind == Kind.Defeat && p.id != PushId && p.fadeSpeed <= 0f && ChainPush(p)) return;
+            if (p.report == null && p.done && !p.closing && p.kind == Kind.Defeat && p.id != PushId && p.fadeSpeed <= 0f && ChainPush(p)) return;   // bundle_ending_bugs (8)
             if (p.done && !p.closing)
             {
                 p.closing = true;
                 EndSlam();                                                                                      // voice_lines_v3
-                if (stage) { stage.GazeBoys = false; stage.HqFire(false); stage.Alarm(false); }
+                if (stage) { stage.GazeBoys = false; stage.HqFire(false); stage.Alarm(false); }                 // bundle_exe2_audio_endings; task_endings_clip_now: + the alarm
                 comms.Close();                                                                          // v2: burst, then the CRT-off fold
-                PlayStatic(staticEdge, "close", staticEdgeDb);
+                if (!ShuttleWindowGone(p)) PlayStatic(staticEdge, "close", staticEdgeDb, p.kind == Kind.Briefing && mode == Mode.Level);   // 1.6 kit l10_briefings: the shuttle's window folded with its own static
                 stage.SetBed("idle", 0.4f);
             }
         }
@@ -537,8 +603,8 @@ namespace OpenZ
                 case "thrust": stage.Thrust(f.value); break;
                 case "kick": stage.Kick(f.value); break;
                 case "slam": DoSlam(f); break;                                                               // voice_lines_v3: the fist on the red button
-                case "alan":
-                    if (AlanFront(f)) break;
+                case "alan":                                                                                 // task_endings_fix_v2 (W1 / L2): cut to the boys, Alan talks (1) or looks down, shy (-1)
+                    if (AlanFront(f)) break;                                                                 // task_alan_brad_briefing: Alan + Brad standing, his mouth on his words
                     if (stage.BoysCut(f.hold > 0f ? f.hold : 2f, f.value < 0f)) { comms.Glitch(0.3f, 0.07f); AlanCuts++; Debug.Log($"[ZodCameo] {perf?.id}: cut to Alan ({(f.value < 0f ? "shy, looks down" : "talks")}, {f.hold:F2} s)"); }
                     break;
                 case "glitch":
@@ -557,7 +623,7 @@ namespace OpenZ
         {
             float now = Time.unscaledTime;
             if (AudioDirector.VoiceBusy) lastBusyAt = now;
-            TickPerf(Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+            TickPerf(PresentationStep);
             if (perf != null && perf.closing && comms != null && comms.Closed) { perf = null; if (stage) stage.SetLive(false); }
             if (mode == Mode.Level && phase == Phase.Play && game && game.World != null) LevelRules(now);
             else if (mode == Mode.Menu) MenuRules(now);
@@ -565,7 +631,8 @@ namespace OpenZ
 
         void LateUpdate()
         {
-            if (fly != null && fly.Active && !(AudioListener.pause)) fly.Tick(Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+            if (fly != null && fly.Active && !(AudioListener.pause)) fly.Tick(PresentationStep);
+            LoadingCutTick();                                                                                  // 1.2 item 160: nothing of the comms over the loading screen (ZodBriefing.LoadingCut.cs)
             comms?.Tick();
         }
 
@@ -586,7 +653,8 @@ namespace OpenZ
                     {
                         punchDone = true;
                         bool won = W.Winner == game.player;
-                        string id = EndingCommanderLine(won) ?? (won ? PickVictory() : lib.Pick("defeat"));
+                        string id = EndingCommanderLine(won) ?? plannedCommander ?? (won ? PickVictory() : lib.Pick("defeat"));                                     // task_alan_brad_briefing
+                        if (won && id == AlanOutroId) alanOutroPlayed = true;
                         if (id != null) { EnsureComms(1f); StartPerf(won ? Kind.Victory : Kind.Defeat, id, ZodLayout.EndScreen(comms.CanvasWidth), linePreroll); }
                     }
                 }
@@ -610,20 +678,41 @@ namespace OpenZ
         string MenuView() { try { return fView?.GetValue(menu)?.ToString() ?? "Main"; } catch (Exception) { return "Main"; } }
         string MenuSide() { try { return fSide?.GetValue(menu)?.ToString() ?? "None"; } catch (Exception) { return "None"; } }
         int MenuFocus() { try { return fFocus != null ? (int)fFocus.GetValue(menu) : -1; } catch (Exception) { return -1; } }
-        /// <summary>Owner item 243: the level line only after the player clicked that card since the battlefield screen opened (never on its own).</summary>
+                                                                                                                                                             
+        // Mission changes are silent. Only a deliberate HQ call opens a channel.
+        internal static bool CampaignLive => I && I.mode==Mode.Menu && I.comms!=null &&
+            I.comms.Visible && I.comms.Layout.receiver;
+        internal static bool WelcomeVisible => CampaignLive && I.comms.Layout.conquest;
+        internal static bool ChannelAvailable => I && I.mode==Mode.Menu && I.isActiveAndEnabled && I.lib.Ok && Enabled && !GameBoot.TestMode && !I.Automated;
+        internal static void CallHeadquarters(string level)
+        {
+            if (!I) return;
+            string pool=OzDesert.Is(level)?"L02":level;
+            if(OzPlayBlue.BoxOn)I.evilSpoken.Remove(pool);
+            else quipped.Remove(pool);
+        }
+
         bool ClickedSinceOpen(int f)
         {
+            if (menu && menu.CampaignRadio) return true;
             if (fClick == null || fClickAt == null || fViewAt == null) return false;
             try { return (int)fClick.GetValue(menu) == f && (float)fClickAt.GetValue(menu) >= (float)fViewAt.GetValue(menu); } catch (Exception) { return false; }
         }
 
         void MenuRules(float now)
         {
-            if (!menu) return;
+                                                                                           
+                                                                         
+            if (!menu || !menu.isActiveAndEnabled || Intro.OzIntro.Running)
+            {
+                menuStartAt = now;
+                return;
+            }
             string view = MenuView(), side = MenuSide();
+            if (BlueCommsRules(view, now)) return;                                                     // 1.2 item 48: PLAY AS BLUE ticked: no Zod on the battlefield screen, the blue channel's card (ZodBriefing.BlueComms.cs)
             if (perf != null)
             {
-                bool leave = perf.kind == Kind.Greeting ? view != "Main" || side != "None" : perf.kind == Kind.Quip && view != "Select";
+                bool leave = perf.kind == Kind.Greeting ? view != "Main" || side != "None" : perf.kind == Kind.Quip && (view != "Select" || !menu.CampaignRadio);
                 if (leave && perf.fadeSpeed <= 0f) { perf.Abort(0.3f); Debug.Log("[ZodCameo] menu view changed: " + perf.id + " fades out"); }
                 return;
             }
@@ -636,29 +725,28 @@ namespace OpenZ
                 StartPerf(Kind.Greeting, "zod_menu_greeting", ZodLayout.Menu(), linePreroll);
                 return;
             }
-            if (view == "Select" && fFocus != null)
+            if (view == "Select" && fFocus != null && menu.CampaignRadio && !OzPlayBlue.BoxOn)
             {
                 int f = MenuFocus();
-                if (f != lastFocus) { lastFocus = f; focusSince = now; }
                 if (f < 0 || f >= OzLevelDef.All.Length) return;
                 string lvl = OzLevelDef.All[f].Id;
-                if (quipped.Contains(lvl) || !ClickedSinceOpen(f) || now - focusSince < quipFocus || !Quiet(0.3f)) return;
-                string id = "zod_select_" + lvl;
-                if (lib.Line(id) == null) { quipped.Add(lvl); return; }
-                quipped.Add(lvl);
+                string pool = OzDesert.Is(lvl) ? "L02" : OzVolcanic.Is(lvl) ? "L07" : lvl;
+                if (quipped.Contains(pool) || !ClickedSinceOpen(f) || !Quiet(0.3f)) return;
+                string id = SelectLineFor(pool);                                                                                                                                                                                                                                   
+                if (lib.Line(id) == null) { quipped.Add(pool); return; }
+                quipped.Add(pool);
                 EnsureStage(lvl);
-                StartPerf(Kind.Quip, id, ZodLayout.Quip(), 0.55f);
+                StartPerf(Kind.Quip, id, ZodLayout.Receiver(false), .34f);
             }
-            else lastFocus = -1;
         }
 
         // ================================================================================================================ checks
-        /// <summary>Play-mode check (an editor script): runs the level briefing now (fly-over, sim waits, skip works).</summary>
+        //                                                                                                                            
         public static string DebugBriefing()
         {
             if (!I || I.mode != Mode.Level) return "no level ZodBriefing in this scene";
             if (I.phase != Phase.Play || I.perf != null) return "busy: " + I.phase + (I.perf != null ? " " + I.perf.id : "");
-            I.skipped = false; I.StartCoroutine(I.BriefingRoutine());
+            I.skipped = false; I.StartCoroutine(I.LevelOpening());
             return "briefing started: " + I.game.level;
         }
 
@@ -674,7 +762,7 @@ namespace OpenZ
             return I.StartPerf(Kind.Debug, id, lay, I.linePreroll) ? "playing " + id : "failed " + id;
         }
 
-        /// <summary>
+        /// <summary>task_zod_v3_import Play check: one line as the real kind (Briefing / Victory / Defeat / Nuke) in that kind's own window,
         /// so the HQ fire (defeat), the gaze at the boys, the alarm (nuke) and the defeat push come on as in the game. A nuke slam only
         /// logs (no strike).</summary>
         public static string DebugLineAs(string id, Kind kind)
@@ -702,8 +790,8 @@ namespace OpenZ
         /// <summary>The idle barb now (normally after 60 s without input).</summary>
         public static string DebugIdle() => I ? DebugLine(I.lib.Pick("idle")) : "no ZodBriefing";
 
-        /// <summary>v2 Play check: fire one transmission effect on the line that is playing now ("punch", "pull", "thrust", "glitch",
-        /// "kick"), e.g. <c>return OpenZ.ZodBriefing.DebugFx("thrust", 0.8f);</c> during DebugIdle().</summary>
+                                                                                                                                      
+                                                                                                                
         public static string DebugFx(string fx, float value = 1f)
         {
             if (!I || I.perf == null || !I.stage) return "no line playing (start one with DebugIdle / DebugLine)";

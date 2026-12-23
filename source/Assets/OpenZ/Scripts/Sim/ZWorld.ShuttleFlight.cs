@@ -150,7 +150,7 @@ namespace OpenZ.Sim
             if (d <= ZWorld.ShuttleSettlePx && (Math.Abs(err0) > 60.0 || v0 < 6.0))
             {   // settle: a planned hop straight onto the goal, slowly, without turning
                 double ce = Math.Cos(err0 * Math.PI / 180.0);
-                double hr = ShuttleHeadingDeg * Math.PI / 180.0, ux = d > 1e-9 ? dx / d : Math.Cos(hr), uy = d > 1e-9 ? dy / d : Math.Sin(hr);   // review S6: no NaN when it sits exactly on the goal
+                double hr = ShuttleHeadingDeg * Math.PI / 180.0, ux = d > 1e-9 ? dx / d : Math.Cos(hr), uy = d > 1e-9 ? dy / d : Math.Sin(hr);                                                        
                 ShuttleStartHop(d, Math.Max(0.0, v0 * ce), shuttleAcc * Math.Max(0.0, ce), ux, uy);
                 return ShuttlePlanStep(dt);
             }

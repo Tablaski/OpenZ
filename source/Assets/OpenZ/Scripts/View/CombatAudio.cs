@@ -3,14 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    ///   cannot beat the -18 LUFS voices, plus category buses: every weapon / explosion / impact / collapse lands >= 6 dB under
-    ///   Alan / Rachel at every zoom (closest view, dead centre) and >= 12 dB while a line plays (SFX duck -6 dB);
-    /// - Zod's rule that only sources in or near the view are heard. Only UI and voices are 2D.
-    /// clamp(h x .08, 3, 14) m over the focus (was x .2, 6-30: nothing on the ground was ever at full level); world / foley keys use the
-    /// RTS "presence" curves (full level within 6 m, -8 dB at the screen edge of the default view, silent at 150 m, x zoom); quiet
-    /// off-screen combat is quieter and muffled instead of culled (the "distant battle" rule, up to 1.5 screens out).
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                           
+                                                                                                                                
+                                                                                                                   
+                                                                                                                  
+                                                                                                
+                                                                                                                        
+                                                                                                                                         
+                                                                                                                                   
+                                                                                                                                                 
+                                                                                                                      
+                  
     public class CombatAudio : MonoBehaviour
     {
         public static CombatAudio I { get; private set; }
@@ -29,17 +38,18 @@ namespace OpenZ
             switch (b)
             {
                 // audio_v2: the lower listener rig makes the screen centre 3-6 dB louder at the default view, so the combat buses come
-                case Bus.Weapons: return 0.35f;
-                case Bus.Explosions: return 0.56f;
+                                                                                                                                        
+                case Bus.Weapons: return 0.35f;                                                                                                                                                                                                                                                              
+                case Bus.Explosions: return 0.56f;                                                                                                                                                                             
                 case Bus.Impacts: return 0.40f;      // -8.0 dB (battle lift; was .34, -9.4 dB)    (was .31: the subtle metal hits were inaudible)
-                case Bus.Destruction: return 0.45f;
+                case Bus.Destruction: return 0.45f;                                                                                                                               
                 case Bus.Vehicles: return 0.60f;     // -4.4 dB    (was .55)
                 default: return 0.70f;               // world / foley -3.1 dB
             }
         }
         public struct KeyInfo { public Bus bus; public Profile prof; public float range; public int prio, maxVoices; }
         static KeyInfo K(Bus b, Profile p, float r, int prio, int max) => new KeyInfo { bus = b, prof = p, range = r, prio = prio, maxVoices = max };
-        /// <summary></summary>
+        /// <summary>Per event: bus, shooter-project spatial profile + range (combat-audio.ts:348-363), shooter-project priority (:1427-1446), voice limit.</summary>
         public static KeyInfo Info(string key)
         {
             switch (key)
@@ -50,27 +60,28 @@ namespace OpenZ
                 case "backblast": return K(Bus.Weapons, Profile.Local, 100, 2, 2);                   // weapons_v2: bazooka back-blast
                 case "servo": return K(Bus.World, Profile.PresenceS, 100, 1, 2);                     // weapons_v2: bazooka raise, sniper kneel / prone foley
                 case "sniper": return K(Bus.Weapons, Profile.Local, 100, 2, 2);
-                case "laser": return K(Bus.Weapons, Profile.Local, 100, 1, 3);
+                case "laser": return K(Bus.Weapons, Profile.Local, 100, 1, 3);                                                                                   
                 case "laser_hit": return K(Bus.Impacts, Profile.Local, 85, 3, 2);
                 case "flame": return K(Bus.Weapons, Profile.Field, 110, 2, 2);
                 case "cannon": case "rocket": return K(Bus.Weapons, Profile.Local, 100, 2, 3);
-                case "mech_rocket": case "mc_rocket": return K(Bus.Weapons, Profile.Local, 100, 2, 3);   // sound_v3: the mech pods / missile-cannon roar no longer steal the Tough's 3 "rocket" voices
+                case "mech_rocket": case "mc_rocket": return K(Bus.Weapons, Profile.Local, 100, 2, 3);                                                                                                 
                 case "mech_flight": return K(Bus.Weapons, Profile.Local, 95, 2, 3);                      // sound_v3: mech / missile-cannon rockets in flight
                 case "shell_flight": return K(Bus.Weapons, Profile.Local, 90, 1, 2);                     // sound_v3: tank shells in flight
                 case "launch": return K(Bus.Weapons, Profile.Local, 100, 2, 2);
-                case "rocket_flight": return K(Bus.Weapons, Profile.Local, 100, 2, 3);
+                case "rocket_flight": return K(Bus.Weapons, Profile.Local, 100, 2, 3);                                                                                                                              
                 case "grenade": return K(Bus.Weapons, Profile.Local, 100, 2, 2);
+                                                                                                                                    
                 // under every blast): cannon booms (tank guns, the GUN cannon, howitzer, fort guns) sit on the explosions bus
                 case "tankshot": return K(Bus.Explosions, Profile.Field, 110, 3, 3);
                 case "heavyshot": return K(Bus.Explosions, Profile.Field, 110, 3, 2);
                 case "fortgun": return K(Bus.Explosions, Profile.Field, 135, 4, 2);
-                case "fortgun_boom": return K(Bus.Explosions, Profile.Broad, 160, 5, 2);
-                case "howitzer_boom": return K(Bus.Explosions, Profile.Field, 130, 4, 3);
+                case "fortgun_boom": return K(Bus.Explosions, Profile.Broad, 160, 5, 2);           // bundle_fort_cannon_feel (4): the main fort cannon's deep boom (carries far)
+                case "howitzer_boom": return K(Bus.Explosions, Profile.Field, 130, 4, 3);          // bundle_fort_cannon_feel (4): the howitzer's heavy boom              // fortgun_v2 (re-anchored in combat_nb_v1): the fort's big gun, shooter-project heavy-tank bank, carries further
                 case "gunshot": return K(Bus.Explosions, Profile.Field, 115, 3, 3);                // GUN cannon / howitzer / fort gun
                 case "shell_whoosh": return K(Bus.Weapons, Profile.Local, 90, 4, 3);
                 case "shell_whistle": return K(Bus.Explosions, Profile.Field, 120, 4, 3);          // NB2: incoming howitzer shells               // mlrs_heavy_v1: the heavy tank's own voices
                 case "mlrs_salvo": return K(Bus.Weapons, Profile.Local, 100, 2, 4);              // mlrs_heavy_v1: the 7 cosmetic ripple launches (4 voices: every rocket heard)
-                case "mlrs_whoosh": return K(Bus.Weapons, Profile.Local, 95, 3, 4);
+                case "mlrs_whoosh": return K(Bus.Weapons, Profile.Local, 95, 3, 4);                                                        
                 case "mlrs_salvo_blast": return K(Bus.Explosions, Profile.Field, 115, 4, 4);     // mlrs_heavy_v1: their landings, under real blasts (prio 5)
                 case "explosion": return K(Bus.Explosions, Profile.Field, 115, 5, 4);
                 case "heavy": case "vdeath": return K(Bus.Explosions, Profile.Field, 135, 5, 3);
@@ -85,7 +96,7 @@ namespace OpenZ
                 case "settle": case "weld": return K(Bus.Destruction, Profile.Field, 110, 2, 2);
                 case "prop": return K(Bus.Destruction, Profile.Local, 100, 2, 3);
                 case "mech_step": return K(Bus.Vehicles, Profile.Field, 85, 3, 2);
-                case MechFoley.ServoKey: return K(Bus.Vehicles, Profile.Field, 85, 2, 2);
+                case MechFoley.ServoKey: return K(Bus.Vehicles, Profile.Field, 85, 2, 2);                 // vehicles_nb_v1 NB26: shooter-project mechServo range 85, field
                 case MechFoley.StompKey: return K(Bus.Vehicles, Profile.Field, 95, 3, 2);
                 case "engine_start": return K(Bus.Vehicles, Profile.Field, 85, 3, 2);
                 case "engine": return K(Bus.Vehicles, Profile.Field, 85, 2, 4);
@@ -111,28 +122,32 @@ namespace OpenZ
         public int distantMax = 3;
         /// <summary>audio_v2: extra linear gain per key (the fort moment is the loudest of the match; the subtle metal hits reach the floor).</summary>
         public static readonly Dictionary<string, float> KeyGain = new Dictionary<string, float> { ["nuke"] = 1.8f, ["fortboom"] = 1.3f, ["metal_ping"] = 2.5f };
-        /// <summary>
+        /// <summary>audio_v2: shooter-project clips 7-15 dB quieter than their category needs play the sound package's levelled copy of the SAME
         /// sound (Resources/OpenZ/Audio/Sfx; swim: a lifted copy). value = (resource, integrated LUFS for the leveller).</summary>
         public static readonly Dictionary<string, (string res, float lufs)> Lifts = new Dictionary<string, (string, float)>
         {
             ["flag-capture-1"] = ("OpenZ/Audio/Sfx/flag-capture-1", -21f), ["spawn"] = ("OpenZ/Audio/Sfx/flag-capture-1", -21f),
             ["v3-armor-ricochet-a"] = ("OpenZ/Audio/Sfx/v3-armor-ricochet-a", -15f), ["v3-grenade-bounce-a"] = ("OpenZ/Audio/Sfx/v3-grenade-bounce-a", -19.3f),
             ["exit"] = ("OpenZ/Audio/Sfx/exit", -20.7f), ["swim"] = ("OpenZ/Audio/Sfx/legacy_swim_lift", -18.7f),
+                                                                                                                                  
             ["electro-zip-2"] = ("OpenZ/Audio/Sfx/electro-zip-2", -16.7f), ["electro-zip-3"] = ("OpenZ/Audio/Sfx/electro-zip-3", -12.6f),
+                                                                                                                                                          
             // ripple / missile-cannon launch was silent. The sound pack's copy of the SAME take (corr .999) is +8.9 dB (I -18.7, M max -17.0)
             ["mlrs-launch-v2-20260909"] = ("OpenZ/Audio/Sfx/mlrs-launch-v2-20260909", -18.7f),
-            // Clip() looked in Sfx/ and every hatch OPEN dropped silent ("DROP clip not loaded"); levelled like the close clank (ref -12.1)
+                                                                                                                                          
+                                                                                                                                            
             ["s3_hatch_open_a"] = ("OpenZ/Audio/Sfx/SoundV3/s3_hatch_open_a", -12.1f), ["s3_hatch_open_b"] = ("OpenZ/Audio/Sfx/SoundV3/s3_hatch_open_b", -12.1f),
             ["s3_hatch_open_c"] = ("OpenZ/Audio/Sfx/SoundV3/s3_hatch_open_c", -12.1f),
         };
-        /// <summary>
-        /// launch takes to the loudest one's momentary max after the leveller (v3 -2.4 - 5.65 = -8.1; v1 -10.3 - 1.65 = -12.0 -> +3.9 dB;
-        /// v2 lifted copy -17.0, no trim -> +8.9 dB; ffmpeg ebur128). Every user of the bank (MLRS rocket 1 + ripple, missile cannon).</summary>
+                                                                                                                                                   
+                                                                                                                                          
+                                                                                                                                                 
         public static readonly Dictionary<string, float> TakeGain = new Dictionary<string, float>
         {
             ["mlrs-launch-v1-20260909"] = 1.57f, ["mlrs-launch-v2-20260909"] = 2.79f,
-            ["s3_hatch_open_a"] = 1.62f, ["s3_hatch_open_b"] = 1.58f, ["s3_hatch_open_c"] = 2.11f,   // to the -13.6 LUFS metal-clank reference (measured -17.8 / -17.6 / -20.1)
-            // incoming whistles to -7.8 LUFS, booms to -10.7 LUFS
+            ["s3_hatch_open_a"] = 1.62f, ["s3_hatch_open_b"] = 1.58f, ["s3_hatch_open_c"] = 2.11f,                                                                              
+                                                                                                                                                            
+                                                                  
             ["oz_incoming_fort_a"] = 1.11f, ["oz_incoming_fort_b"] = 1.22f, ["oz_incoming_fort_c"] = 1f, ["oz_incoming_fort_d"] = 1.06f, ["oz_incoming_fort_e"] = 1.33f,
             ["oz_incoming_howitzer_a"] = 1f, ["oz_incoming_howitzer_b"] = 1.17f, ["oz_incoming_howitzer_c"] = 1.27f, ["oz_incoming_howitzer_d"] = 1.12f, ["oz_incoming_howitzer_e"] = 1f,
             ["oz_boom_fort_a"] = 1.27f, ["oz_boom_fort_b"] = 1f, ["oz_boom_fort_c"] = 1.08f, ["oz_boom_howitzer_a"] = 1.22f, ["oz_boom_howitzer_b"] = 1.06f, ["oz_boom_howitzer_c"] = 1.27f,
@@ -146,8 +161,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Integrated loudness of every non-voice clip in Resources/OpenZ/Sfx + the legacy_match clips (ffmpeg ebur128,
-        /// short clips looped x4; measured 26 Sep 2026). Voices (alan_*, rachel_*) are all -18 LUFS and never levelled.</summary>
+                                                                                                                                 
+                                                                                                                                  
         public static readonly Dictionary<string, float> ClipLufs = new Dictionary<string, float>
         {
             ["rocket"] = -4.0f, ["heavy-tank-4"] = -4.4f, ["heavy-tank-3"] = -4.7f, ["mlrs-launch-v3-20260909"] = -4.7f, ["heavy-tank-1"] = -4.9f,
@@ -168,7 +183,7 @@ namespace OpenZ
             ["enter"] = -22.2f, ["explosion-v3-20260909"] = -22.9f, ["v3-rock-break-b"] = -24.3f, ["swim"] = -25.2f,
             ["v3-collapse-small-a"] = -25.7f, ["exit"] = -26.5f, ["mlrs-launch-v2-20260909"] = -27.5f, ["flag-capture-1"] = -29.0f,
             ["spawn"] = -29.0f, ["v3-armor-ricochet-a"] = -29.1f, ["v3-grenade-bounce-a"] = -31.6f,
-            [PlacementPop.PlacedClip] = -15.1f, [PlacementPop.PopClip] = -13.5f,
+            [PlacementPop.PlacedClip] = -15.1f, [PlacementPop.PopClip] = -13.5f,                                   // placepop_v1: earlier-project turretbuilt / pop (ebur128, x4 loop)
         };
 
         /// <summary>Linear leveller gain for a clip (1 for unknown / quieter clips).</summary>
@@ -194,8 +209,8 @@ namespace OpenZ
         public Transform ListenerRig => rig;
         /// <summary>DC11: duck every SFX by voiceDuckDb for `seconds` (AudioDirector calls it for each Alan / Rachel line it plays).</summary>
         public void DuckFor(float seconds) => DuckFor(seconds, voiceDuckDb, legacyWorldDuckDb);
-        /// <summary>audio_v2: duck the combat buses by combatDb and the world / vehicle buses by worldDb for `seconds` (Alan -4 / -1,
-        /// Rachel -6 / -2; AudioDirector.PlayVoice). The deepest active request wins.</summary>
+                                                                                                                                      
+                                                                                                
         public void DuckFor(float seconds, float combatDb, float worldDb) { ducks.Add((Time.unscaledTime + seconds, combatDb, worldDb)); }
 
         static AnimationCurve[] gainCurves, lpCurves;
@@ -223,6 +238,7 @@ namespace OpenZ
             if (!GetComponent<LegacyEngineAudio>()) gameObject.AddComponent<LegacyEngineAudio>();
         }
 
+        // ------------------------------------------------------------------ the shooter project's distance curves (x = distance / range)
         static void BuildCurves()
         {
             if (gainCurves != null) return;
@@ -249,7 +265,7 @@ namespace OpenZ
                 {
                     float x = i / 32f, d = x * refRange[p], gain, cutoff;
                     if (p == 0)
-                    {
+                    {   // worldSoundMix (combat-audio.ts:321-331)
                         float b = Mathf.Max(0f, d - 5f), inv = 1f / (1f + b * 0.07f + b * b * 0.006f), hor = Mathf.Max(0.05f, 1f - Mathf.Pow(x, 3.2f));
                         gain = d <= 5f ? 1f : Mathf.Max(0.012f, inv * hor);
                         float prog = Mathf.Clamp01((d - 5f) / Mathf.Max(1f, refRange[p] - 5f));
@@ -271,7 +287,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary></summary>
+        /// <summary>Applies the shooter project's profile to a 3D source (range already scaled by the zoom).</summary>
         public void Configure(AudioSource a, AudioLowPassFilter lp, Profile prof, float range)
         {
             BuildCurves();
@@ -279,6 +295,57 @@ namespace OpenZ
             a.minDistance = 1f; a.maxDistance = Mathf.Max(8f, range);
             a.SetCustomCurve(AudioSourceCurveType.CustomRolloff, gainCurves[(int)prof]);
             if (lp) lp.customCutoffCurve = lpCurves[(int)prof];
+        }
+
+        // Load the short attack and debris takes as a scene comes up. A cold bank
+        // used to read several assets synchronously on the first frame of a salvo.
+        // Do not play voices, choose a variation, advance RNG or change the mix here.
+        System.Collections.IEnumerator Start()
+        {
+            if (!ZGame.I || I != this) yield break;
+            string[][] banks = {
+                FortGunView.BankFortBoom, LegacyMatch.BankHeavyTankShot, LegacyMatch.BankCannon,
+                LegacyMatch.BankShellWhoosh, LegacyMatch.BankTurretLand, LegacyMatch.BankTankImpact,
+                OzSoundV3.BankMetalHeavy, LegacyMatch.BankExplosion, LegacyMatch.BankHeavy,
+                new[] { "v3-tank-shot-b", "grenade", "v3-grenade-bounce-a", "death", "rocket",
+                        "v3-armor-ricochet-a", "v3-flag-success", "spawn", "v3-rock-break-a", "bolt1", "bolt2", "bolt3", "bolt4", "mech-servo-1", "mech-servo-2",
+                        "v3-rifle-burst-a", "v3-rifle-burst-b", "v3-rifle-burst-c",
+                        "v3-rifle-single-a", "v3-rifle-single-b", "v3-rifle-single-c" }
+            };
+            var pending = new Dictionary<string, ResourceRequest>(40);
+            var decode = new List<AudioClip>(24);
+            foreach (var bank in banks)
+                foreach (var id in bank)
+                    if (clips.TryGetValue(id, out var cached))
+                    {
+                        if (cached && cached.loadState == AudioDataLoadState.Unloaded &&
+                            !decode.Contains(cached)) decode.Add(cached);
+                    }
+                    else if (!missing.Contains(id) && !pending.ContainsKey(id))
+                        pending.Add(id, Resources.LoadAsync<AudioClip>("OpenZ/Audio/Sfx/" + id));
+            foreach (var sample in decode)
+            {
+                if (I != this) yield break;
+                if (sample && sample.loadState == AudioDataLoadState.Unloaded)
+                {
+                    sample.LoadAudioData();
+                    yield return null;
+                }
+            }
+            foreach (var item in pending)
+            {
+                if (!item.Value.isDone) yield return item.Value;
+                if (I != this) yield break;
+                if (clips.ContainsKey(item.Key)) continue;
+                var clip = item.Value.asset as AudioClip;
+                if (!clip) continue;
+                clips.Add(item.Key, clip);
+                if (clip.loadState == AudioDataLoadState.Unloaded)
+                {
+                    clip.LoadAudioData();
+                    yield return null;
+                }
+            }
         }
 
         /// <summary>A clip by name: OpenZ/Sfx (loaded at Awake), else the sound-design set in OpenZ/Audio/Sfx (sd_*, loaded on first use;
@@ -295,7 +362,7 @@ namespace OpenZ
         readonly HashSet<string> missing = new HashSet<string>();
         public bool HasClip(string name) => Clip(name) != null;
 
-        /// <summary></summary>
+        /// <summary>Gain of a looping vehicle source before the shooter project's loop gain (bus x zoom x duck x master).</summary>
         public float LoopBusGain => volume * BusGain(Bus.Vehicles) * ZoomGain * duckWorld;                 // audio_v2: engines take the world duck
         static float StepDuck(float cur, float target)
         {   // attack .1 s, release .6 s
@@ -360,10 +427,12 @@ namespace OpenZ
             // DC11: CombatAudio keeps the listener rig and the master compressor when AudioDirector is imported (it reads ListenerRig)
             rts = FindFirstObjectByType<RtsCamera>(); if (!rts) { rigRetryAt = Time.unscaledTime + 1f; return; }   // no camera yet: retry each second
             var go = new GameObject("AudioListenerRig"); rig = go.transform;
+            OzRecorderAudio.BeforeRigChange();
             foreach (var l in FindObjectsByType<AudioListener>(FindObjectsSortMode.None)) l.enabled = false;
             go.AddComponent<AudioListener>();
             go.AddComponent<LegacyMixCompressor>();
             go.AddComponent<OzLoudnessMeter>();                                                              // audio_v2: after the master = what the player hears
+            OzRecorderAudio.UpdateTap();
         }
 
         void LateUpdate()
@@ -379,7 +448,7 @@ namespace OpenZ
             }
             float lo = RtsCamera.SpanClosest, hi = RtsCamera.SpanWidest;                                    // the old zoom span 22..230 m: the same gain at every height as before the new zoom limits (RtsCamera.ZoomLimits.cs)
             ZoomGain = Mathf.Pow(10f, overviewDb * Mathf.InverseLerp(lo, hi, h) / 20f);
-            RangeScale = Mathf.Clamp(h / 70f, 0.6f, 3.3f);
+            RangeScale = Mathf.Clamp(h / 70f, 0.6f, 3.3f);                                                   // The shooter project's ranges hold at the default 70 m view
             float nowU = Time.unscaledTime, cDb = 0f, wDb = 0f;                                             // audio_v2: per-bus duck
             for (int i = ducks.Count - 1; i >= 0; i--) { if (ducks[i].until < nowU) { ducks.RemoveAt(i); continue; } cDb = Mathf.Min(cDb, ducks[i].c); wDb = Mathf.Min(wDb, ducks[i].w); }
             duck = StepDuck(duck, Mathf.Pow(10f, cDb / 20f)); duckWorld = StepDuck(duckWorld, Mathf.Pow(10f, wDb / 20f));
@@ -394,7 +463,7 @@ namespace OpenZ
                 if (v.s.isPlaying && v.key == key) { live++; if (oldestSame == null || v.start < oldestSame.start) oldestSame = v; }
             if (live >= ki.maxVoices) return oldestSame;                                                     // per-event limit: steal the oldest
             foreach (var v in pool) if (!v.s.isPlaying) return v;
-            Src best = null;
+            Src best = null;                                                                                 // The shooter project: steal a lower (or equal) priority voice
             foreach (var v in pool)
                 if (v.prio <= ki.prio && (best == null || v.prio < best.prio || (v.prio == best.prio && v.start < best.start))) best = v;
             return best;
@@ -422,7 +491,7 @@ namespace OpenZ
             return c;
         }
 
-        /// <summary></summary>
+        /// <summary>As Play; pitch > 0 is multiplied by the shooter project +-3.5 % variance, 0 = the clip's authored rate.</summary>
         public void PlayPitched(string key, Vector3 pos, float vol, float throttle, int emitter, float pitch, params string[] names)
         {
             lastSrc = null;
@@ -432,8 +501,9 @@ namespace OpenZ
             if (cam && !wide)
             {
                 var vp = cam.WorldToViewportPoint(pos);
+                if (OzFpsView.Own(pos)) vp = new Vector3(0.5f, 0.5f, 1f);   // 1.4 fps_view: the viewed unit's own sound is in view (View/OzFpsView.cs); false while the view is off
                 if (vp.z < 0 || vp.x < -0.35f || vp.x > 1.35f || vp.y < -0.35f || vp.y > 1.35f)            // Zod: only sounds in view ...
-                {   // ... audio_v2: off-screen combat is quieter and muffled, not gone (the distant-battle rule)
+                {                                                                                                          
                     var kb = Info(key).bus;
                     if (!distantBattle || vp.z < 0 || !rig || (kb != Bus.Weapons && kb != Bus.Explosions && kb != Bus.Destruction)) { OzSoundLog.Add("CA", key, names[0], "DROP off screen", 0f, pos); return; }
                     float outBy = Mathf.Max(Mathf.Max(-0.35f - vp.x, vp.x - 1.35f), Mathf.Max(-0.35f - vp.y, vp.y - 1.35f));
@@ -457,8 +527,8 @@ namespace OpenZ
             }
             last[(key, emitter)] = Time.time;
             var ki = Info(key);
-            float g = vol * volume * BusGain(ki.bus) * LevelTrim(clip.name) * (KeyGain.TryGetValue(key, out var kg) ? kg : 1f) * OzMixTrim.CaLin(key);
-            if (TakeGain.TryGetValue(clip.name, out var tg)) g *= tg;
+            float g = vol * volume * BusGain(ki.bus) * LevelTrim(OzGcCache.NameOf(clip)) * (KeyGain.TryGetValue(key, out var kg) ? kg : 1f) * OzMixTrim.CaLin(key);   // audio_v2 key gain; task_sound_mix_balance trim   // 1.4 speed-up 2 (perf_garbage): the clip's name read once
+            if (TakeGain.TryGetValue(OzGcCache.NameOf(clip), out var tg)) g *= tg;                                         // SOUND-bundle: evened shooter-project MLRS launch takes   // 1.4 speed-up 2 (perf_garbage): the same
             if (distant) g *= Mathf.Pow(10f, distantDb / 20f);
             if (ki.bus == Bus.Explosions)
             {   // many blasts at once: 1/sqrt(n) (the M12 busy-shake rule), on top of the master compressor
@@ -476,16 +546,18 @@ namespace OpenZ
             src.baseVol = g; src.key = key; src.start = Time.time; src.prio = distant ? 0 : ki.prio; src.bus = ki.bus; src.prof = ki.prof;
             src.s.volume = g * ZoomGain * DuckOf(ki.bus);
             src.s.Play();
-            OzSoundLog.Add("CA", key, clip.name, (distant ? "PLAY distant " : "PLAY ") + ki.bus, src.s.volume, at);
+            if (ki.bus == Bus.Weapons || key == "tankshot" || key == "heavyshot") OzVehicleQuiet.Heard(emitter);                                                                                                                                                                                  
+            OzSoundLog.Add("CA", key, OzGcCache.NameOf(clip), OzGcCache.PlayNote(distant, ki.bus), src.s.volume, at);   // 1.4 speed-up 2 (perf_garbage): the same log text, made once
             lastSrc = src;
             Played++; PlayCounts[key] = PlayCounts.TryGetValue(key, out var c) ? c + 1 : 1;
         }
 
+                                                                                                                                            
         Src lastSrc;
-        /// <summary>
-        /// then the source flies the projectile's own path (from -> to over `seconds`, the FX ballistic arc with `gravity`), starting
-        /// `startAt` s into the clip (past the launch attack the muzzle copy already plays), and fades out over 0.15 s on arrival
-        /// (the impact takes over). Off-screen (distant) plays stay on their virtual spot. View only, no sim state.</summary>
+                                                                                                                                                          
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                              
         public void PlayAlong(string key, Vector3 from, Vector3 to, float seconds, float gravity, float vol, int emitter, float pitch, float startAt, params string[] names)
         {
             PlayPitched(key, from, vol, 0f, emitter, pitch, names);
@@ -493,6 +565,52 @@ namespace OpenZ
             if (src == null || src.distant || !src.s.clip) return;
             if (startAt > 0f && startAt < src.s.clip.length - 0.1f) src.s.time = startAt;
             StartCoroutine(Along(src, src.start, key, from, to, Mathf.Max(0.05f, seconds), gravity));
+        }
+        /// <summary>The sound just played fades by its own clip time: full up to `from` s, smooth to silent at `to` s, then that source stops.
+        /// It works on the source's base volume, which the next Play of that pooled source sets anew.</summary>
+        public void FadeLastByClipTime(float from, float to)
+        {
+            var src = lastSrc; lastSrc = null;
+            if (src == null || !src.s.clip) return;
+            StartCoroutine(FadeByClip(src, src.s.clip, src.start, src.key, from, to));
+        }
+                                                                                                                                                 
+        // under one gain. A one-shot joins a group right after PlayPitched started it; from then its level is its own x the group's gain,
+                                                                                                                                      
+        // taken for another sound is let go.
+        readonly List<(Src s, float start, string key, int group, float vol)> grouped = new List<(Src, float, string, int, float)>();
+        /// <summary>The one-shot PlayPitched just started joins `group` at `gain` (0..1). Nothing when that play was dropped.</summary>
+        public void JoinGroup(int group, float gain)
+        {
+            var src = lastSrc; lastSrc = null;
+            if (src == null) return;
+            grouped.Add((src, src.start, src.key, group, src.baseVol));
+            src.baseVol *= Mathf.Clamp01(gain); src.s.volume = src.baseVol * ZoomGain * DuckOf(src.bus);
+        }
+        /// <summary>The gain of every live voice of `group` (0 = they stop and the group is forgotten).</summary>
+        public void GroupGain(int group, float gain)
+        {
+            gain = Mathf.Clamp01(gain);
+            for (int i = grouped.Count - 1; i >= 0; i--)
+            {
+                var h = grouped[i];
+                bool live = (h.s.s.isPlaying || AudioListener.pause) && h.s.key == h.key && Mathf.Approximately(h.s.start, h.start);   // ended / stolen / restarted: let go
+                if (!live) { grouped.RemoveAt(i); continue; }
+                if (h.group != group) continue;
+                if (gain <= 0f) { h.s.s.Stop(); h.s.baseVol = h.vol; grouped.RemoveAt(i); continue; }
+                h.s.baseVol = h.vol * gain;
+            }
+        }
+        System.Collections.IEnumerator FadeByClip(Src src, AudioClip clip, float start0, string key, float from, float to)
+        {
+            float vol0 = src.baseVol;
+            while (src.s.isPlaying && src.s.clip == clip && src.key == key && Mathf.Approximately(src.start, start0))   // stolen / restarted: let go
+            {
+                float f = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, src.s.time));
+                if (f <= 0f) { src.s.Stop(); src.baseVol = vol0; yield break; }
+                src.baseVol = vol0 * f;
+                yield return null;
+            }
         }
         System.Collections.IEnumerator Along(Src src, float start0, string key, Vector3 from, Vector3 to, float seconds, float gravity)
         {

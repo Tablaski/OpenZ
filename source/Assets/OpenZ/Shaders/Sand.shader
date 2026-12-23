@@ -1,11 +1,13 @@
-// ground map keeps its layout (roads, dirt, water edges), but sand texels are graded to a clean golden orange, fine noise is
-// smoothed away (blurred mip), and world-space wind ripples are added: big soft domain-warped swirls plus small ripples,
-// light crests and soft troughs. Standard URP lighting (main + additional/FX lights in Forward+, SSAO, fog) with warm,
-// soft shadows: shadowed sand is lifted with a warm orange-brown instead of going grey.
-// signed-distance texture (the paint is sampled just outside its own soft edge on each side and blended by the pixel's
-// analytic coverage: the paint keeps its colours, only the edges get sharp) + world-space detail (asphalt / concrete, dirt,
-// sand: albedo, cracks, normals; two scales against tiling; faded with distance). Off by default (_SdfMode 0, _DetailOn 0),
-// so the L17 ground can share this shader with every desert feature zeroed (OpenZ/Textures v2/2 Materials).
+                                                                                                                               
+                                                                                                                             
+                                                                                                                         
+                                                                                                                       
+                                                                                        
+                                                                                                                    
+                                                                                                                       
+                                                                                                                            
+                                                                                                                            
+                                                                                                            
 Shader "OpenZ/Sand"
 {
     Properties
@@ -58,6 +60,7 @@ Shader "OpenZ/Sand"
             half4 _PlateBevel; half _DetailOn; float4 _DetailTiles; half4 _DetailStr; half _DetailNormalStr; float4 _DetailFade;
             half _OzCraterRole; half _OzCraterDecalMul;
         CBUFFER_END
+        // task_deformable_terrain (CraterField.cs): up to 12 craters, xy = centre (world xz), z = clip radius (the patch's inner circle), w = ease
         float4 _OzCraters[12]; float _OzCraterCount;
         void OZCraterClip(float3 positionWS)
         {   // role 1 (the rendered ground): no pixel inside a crater; its patch draws the bowl there. Every pass, so depth / SSAO agree.
@@ -87,6 +90,7 @@ Shader "OpenZ/Sand"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #pragma shader_feature_local_fragment _ _OZ_NO_REFL_SPEC   // textures_v2: the L17 ground keeps URP Lit's old switches
+            #pragma shader_feature_local_fragment _ _OZ_L07_GROUND     // 1.3: level 7's ground only, set by menu T1 on M_L07_Ground
             #if defined(_OZ_NO_REFL_SPEC)
                 #define _ENVIRONMENTREFLECTIONS_OFF
                 #define _SPECULARHIGHLIGHTS_OFF
@@ -94,11 +98,13 @@ Shader "OpenZ/Sand"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "OpenZNightV2.hlsl"                                            // night_v2: day-sky reflection fix
             #include "OpenZWet.hlsl"                                                // weather_l17_v1: rain wetness (globals; 0 = dry = unchanged)
+            #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+            // ---- textures_v2: crisp edges + detail (work/staging/textures_v2/README_IMPORT.md)
             TEXTURE2D(_GroundSdf); SAMPLER(sampler_GroundSdf);
             TEXTURE2D(_DetailTex); SAMPLER(sampler_DetailTex);
             TEXTURE2D(_DetailNrm); SAMPLER(sampler_DetailNrm);
-            TEXTURE2D(_OzCraterDecal); SAMPLER(sampler_OzCraterDecal);
+            TEXTURE2D(_OzCraterDecal); SAMPLER(sampler_OzCraterDecal);                     // task_deformable_terrain
 
             // raw SDF texel (0.5 = edge): x = road, y = dash (mode 1) or plate weight 0..1 (mode 2), z = road markings (mode 3)
             float3 OZSdf(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_GroundSdf, sampler_GroundSdf, uv, 0).rgb; }
@@ -114,6 +120,7 @@ Shader "OpenZ/Sand"
                 return lerp(cOut, cIn, (half)saturate(d / aa + 0.5));
             }
 
+            // L17 concrete plates (work/tools/paint_l17_ground.py): 2 m grid on world (x, -z), a 7 cm light bevel before each
             // seam line and 7 cm dark after it, 4 rivets per plate (lit dome + offset shadow). The paint is read away from the
             // seams (inset) and bevels / rivets are drawn analytically on top, anti-aliased by the pixel footprint.
             half3 OZPlates(float2 uv, float2 duvx, float2 duvy, float3 positionWS, float3 dpx, float3 dpy, float pxm)
@@ -149,32 +156,42 @@ Shader "OpenZ/Sand"
                 float aa = max(pxm, 1e-4) * 0.75;
                 float2 t = _GroundSdf_TexelSize.xy;
                 float3 raw3 = OZSdf(uv);
-                float3 ru3 = OZSdf(uv + float2(t.x, 0)) - OZSdf(uv - float2(t.x, 0));
-                float3 rv3 = OZSdf(uv + float2(0, t.y)) - OZSdf(uv - float2(0, t.y));
-                float2 raw = raw3.xy, ru = ru3.xy, rv = rv3.xy;
-                float2 d = (raw - 0.5) * (2.0 * _SdfRange);                             // metres, + inside
-                float2 gR = float2(ru.x / (t.x * _GroundSize.x), rv.x / (t.y * _GroundSize.y));   // metre-space gradients
-                float2 gD = float2(ru.y / (t.x * _GroundSize.x), rv.y / (t.y * _GroundSize.y));
-                gR *= rsqrt(max(dot(gR, gR), 1e-12)); gD *= rsqrt(max(dot(gD, gD), 1e-12));
-                half3 c = paint;
+                float2 d = (raw3.xy - 0.5) * (2.0 * _SdfRange);
+                float dm = (raw3.z - 0.5) * (2.0 * _SdfRange);
                 bool dashes = _SdfMode < 1.5;
-                if (dashes && abs(d.y) < abs(d.x) && abs(d.y) < max(_EdgeIO.z, _EdgeIO.w) + aa)
-                    c = OZEdge(uv, duvx, duvy, d.y, gD, _EdgeIO.z, _EdgeIO.w, aa);
-                else if (abs(d.x) < max(_EdgeIO.x, _EdgeIO.y) + aa)
-                    c = OZEdge(uv, duvx, duvy, d.x, gR, _EdgeIO.x, _EdgeIO.y, aa);
-                if (!dashes && raw.y > 0.02)
-                    c = lerp(c, OZPlates(uv, duvx, duvy, positionWS, dpx, dpy, pxm), (half)(saturate(raw.y * 1.25) * saturate(-d.x / aa + 0.5)));
-                if (_SdfMode > 2.5)
-                {   // lights_roads_v1: L17 road markings (B = their signed distance): the painted lines keep their colour and wear,
-                    // only their edges get sharp (same recipe as the road edges; last, so a line over an abutment plate wins)
-                    float dm = (raw3.z - 0.5) * (2.0 * _SdfRange);
-                    if (abs(dm) < max(_MarkIO.x, _MarkIO.y) + aa)
+                bool dash = dashes && abs(d.y) < abs(d.x) && abs(d.y) < max(_EdgeIO.z, _EdgeIO.w) + aa;
+                bool road = abs(d.x) < max(_EdgeIO.x, _EdgeIO.y) + aa;
+                bool mark = _SdfMode > 2.5 && abs(dm) < max(_MarkIO.x, _MarkIO.y) + aa;
+                half3 c = paint;
+                // Centre distances determine which gradients are needed.
+                // All neighbour, edge and plate samples use LOD or the
+                // original screen gradients computed before this branch.
+                UNITY_BRANCH if (dash || road || mark)
+                {
+                    float3 ru3 = OZSdf(uv + float2(t.x, 0)) - OZSdf(uv - float2(t.x, 0));
+                    float3 rv3 = OZSdf(uv + float2(0, t.y)) - OZSdf(uv - float2(0, t.y));
+                    if (mark)
                     {
+                        // Markings override the entire edge, even on plates.
                         float2 gM = float2(ru3.z / (t.x * _GroundSize.x), rv3.z / (t.y * _GroundSize.y));
                         gM *= rsqrt(max(dot(gM, gM), 1e-12));
                         c = OZEdge(uv, duvx, duvy, dm, gM, _MarkIO.x, _MarkIO.y, aa);
                     }
+                    else if (dash)
+                    {
+                        float2 gD = float2(ru3.y / (t.x * _GroundSize.x), rv3.y / (t.y * _GroundSize.y));
+                        gD *= rsqrt(max(dot(gD, gD), 1e-12));
+                        c = OZEdge(uv, duvx, duvy, d.y, gD, _EdgeIO.z, _EdgeIO.w, aa);
+                    }
+                    else
+                    {
+                        float2 gR = float2(ru3.x / (t.x * _GroundSize.x), rv3.x / (t.y * _GroundSize.y));
+                        gR *= rsqrt(max(dot(gR, gR), 1e-12));
+                        c = OZEdge(uv, duvx, duvy, d.x, gR, _EdgeIO.x, _EdgeIO.y, aa);
+                    }
                 }
+                if (!mark && !dashes && raw3.y > 0.02)
+                    c = lerp(c, OZPlates(uv, duvx, duvy, positionWS, dpx, dpy, pxm), (half)(saturate(raw3.y * 1.25) * saturate(-d.x / aa + 0.5)));
                 return lerp(paint, c, k);
             }
 
@@ -213,6 +230,49 @@ Shader "OpenZ/Sand"
                 return normalize(n + t * o.x + b * o.y);
             }
 
+#if defined(_OZ_L07_GROUND)
+            // 1.3, level 7 only (M_L07_Ground, keyword set by menu T1). One read of the field: road and cracks. Cracks are a distance field, so their edges stay smooth at the closest camera and thin out instead of shimmering far away;
+            // they sit in the ground: a dark slit with a burnt rim, a soft dim glow, hot only in a few spots. Shore heat comes in the paint's alpha. Everything hot uses OzLavaRamp and breathes with _OZLavaMood.
+            #include "OzLavaRamp.hlsl"
+            half _OZNight; float _OZLavaMood;
+            half2 OZL07Ground(float2 uv, float3 positionWS, float pxm, half shoreT, inout half3 albedo, out half3 heat, out half roadK)
+            {
+                float4 f = SAMPLE_TEXTURE2D_LOD(_GroundSdf, sampler_GroundSdf, uv, 0);
+                roadK = (half)smoothstep(-0.15, 0.25, (f.r - 0.5) * (2.0 * _SdfRange));
+                float dist = distance(positionWS, _WorldSpaceCameraPos);
+                half fade = (half)(lerp(1.0, _DetailFade.z, smoothstep(_DetailFade.x, _DetailFade.y, dist)) * _DetailOn);
+                const float ca = 0.79864, sa = 0.60181;
+                float2 w = positionWS.xz;
+                float2 uv1 = w / _DetailTiles.x;
+                float2 uv2 = float2(ca * w.x - sa * w.y, sa * w.x + ca * w.y) / _DetailTiles.y;
+                half4 d1 = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, uv1);
+                half4 d2 = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, uv2);
+                half4 n1 = SAMPLE_TEXTURE2D(_DetailNrm, sampler_DetailNrm, uv1) * 2 - 1;
+                half4 n2 = SAMPLE_TEXTURE2D(_DetailNrm, sampler_DetailNrm, uv2) * 2 - 1;
+                half4 m = (d1 - 0.5) * 1.5 + (d2 - 0.5) * 0.9;
+                half mod = 1 + fade * (roadK * _DetailStr.x * m.r + (1 - roadK) * _DetailStr.y * m.g);
+                half gap = max(d1.a, (half)0.6 * d2.a) * roadK * _DetailStr.w * fade;
+                albedo *= max(mod, (half)0) * (1 - gap);
+                float hw = f.b * 0.4;                                                        // half width, m
+                float e = f.g + ((d1.g - 0.5) + 0.7 * (d2.g - 0.5)) * 0.09 - hw;             // m outside the crack's edge; the grit breaks the edge up close
+                float aa = max(pxm * 0.75, 0.004);
+                half cov = (half)(saturate(0.5 - e / aa) * saturate(2.0 * hw / aa + 0.15));  // a crack thinner than a pixel dims, it does not shimmer
+                half on = hw > 0.004 ? (half)1 : (half)0;
+                float x = saturate(f.g / max(hw, 0.001));
+                half Tcore = (half)(_PlateBevel.x + _PlateBevel.y * pow(f.a, 1.25));
+                half Tc = lerp(Tcore, (half)0.44, (half)(x * x)) + (half)0.34 * ((d1.g - 0.5) + 0.7 * (d2.g - 0.5));   // never an even stripe: crust grain inside the slit
+                float eo = max(e, 0.0);
+                half tail = (half)(exp(-eo / 0.13) * (_PlateBevel.z + _PlateBevel.w * f.a)) * on;
+                half burn = (half)exp(-eo * eo / 0.0676) * on;
+                albedo *= (1 - (half)0.20 * burn) * (1 - (half)0.86 * cov) * half3(1, 1 - (half)0.09 * burn, 1 - (half)0.17 * burn);
+                float mood = _OZLavaMood > 0.01 ? _OZLavaMood : 1.0;
+                heat = (OzLavaEmit(shoreT, _OZNight) + OzLavaEmit(Tc, _OZNight) * cov + OzLavaEmit(tail, _OZNight) * (1 - cov)) * (half)(pow(mood, _MarkIO.x) * (1.0 + _MarkIO.y * _OZNight));
+                half2 a = n1.rg + (half)0.6 * half2(ca * n2.r + sa * n2.g, -sa * n2.r + ca * n2.g);
+                half2 b = n1.ba + (half)0.6 * half2(ca * n2.b + sa * n2.a, -sa * n2.b + ca * n2.a);
+                return lerp(b * (half)0.6, a, roadK) * (half)(_DetailNormalStr * fade);
+            }
+#endif
+
             struct A { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float2 uv1 : TEXCOORD1; };
             struct V { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float3 positionWS : TEXCOORD1; float3 normalWS : TEXCOORD2; half fog : TEXCOORD3; float2 uv1 : TEXCOORD4; };
 
@@ -221,7 +281,7 @@ Shader "OpenZ/Sand"
                 V o; VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
                 o.positionCS = p.positionCS; o.positionWS = p.positionWS; o.normalWS = TransformObjectToWorldNormal(i.normalOS);
                 o.uv = TRANSFORM_TEX(i.uv, _BaseMap); o.fog = ComputeFogFactor(p.positionCS.z);
-                o.uv1 = i.uv1;
+                o.uv1 = i.uv1;                                                              // task_deformable_terrain: crater decal UV
                 return o;
             }
 
@@ -242,32 +302,44 @@ Shader "OpenZ/Sand"
 
             half4 frag(V i) : SV_Target
             {
-                OZCraterClip(i.positionWS);
+                OZCraterClip(i.positionWS);                                                  // task_deformable_terrain (role 1 only)
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
                 float2 ozDuvx = ddx(i.uv), ozDuvy = ddy(i.uv);                                 // textures_v2
                 float3 ozDpx = ddx(i.positionWS), ozDpy = ddy(i.positionWS);
                 float ozPxm = max(length(ozDpx.xz), length(ozDpy.xz));                       // ground metres per pixel
                 tex.rgb = OZCrisp(i.uv, ozDuvx, ozDuvy, i.positionWS, ozDpx, ozDpy, ozPxm, tex.rgb);
-                half4 soft = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, i.uv, _BlurLod);
-                half3 hsv = RgbToHsv(soft.rgb);
-                // sand = warm hue, some saturation, not dark (roads are greyer, water edges darker, dirt browner)
-                half sand = smoothstep(0.03, 0.07, hsv.x) * (1 - smoothstep(0.15, 0.2, hsv.x)) * smoothstep(0.18, 0.32, hsv.y) * smoothstep(0.25, 0.45, hsv.z);
-                half3 albedo = lerp(tex.rgb, soft.rgb, _Blur * sand) * _BaseColor.rgb;
-                half v = RgbToHsv(albedo).z;
-                half3 graded = _SandColor.rgb * clamp(v / _SandRef, 0.82, 1.12);
-                albedo = lerp(albedo, graded, sand * _Grade);
-
-                // wind ripples: domain-warped bands, light crests + soft troughs (Tanks! / low-poly desert look)
-                float a = radians(_WindAngle); float2 dir = float2(cos(a), sin(a)), dir2 = float2(cos(a + 0.35), sin(a + 0.35));
-                float2 w = i.positionWS.xz;
-                float warp = vnoise(w / (_SwirlScale * 2.2)) * 7.0 + vnoise(w / (_SwirlScale * 0.8)) * 2.0;
-                float big = sin(dot(w, dir) * 6.2832 / _SwirlScale + warp);
-                float crest = smoothstep(0.35, 0.95, big) - 0.7 * smoothstep(0.2, 0.9, -big) * smoothstep(0.1, 0.6, vnoise(w / 9.0));
-                float small = sin(dot(w, dir2) * 6.2832 / _RippleScale + warp * 3.0 + vnoise(w * 0.7) * 2.0);
-                albedo *= 1 + sand * (crest * _RippleLarge + small * _RippleSmall);
-                half2 ozNrm = OZDetail(i.positionWS, tex.rgb, albedo);                       // textures_v2 detail
-                if (_OzCraterRole > 1.5)
+                // Industrial ground shares the desert shader with all four
+                // sand controls off. Skip the unused blurred sample, hue
+                // classification and four wind-noise fields in that case.
+                half3 albedo = tex.rgb * _BaseColor.rgb;
+                UNITY_BRANCH if (any(float4(_Blur, _Grade, _RippleLarge, _RippleSmall) != 0.0))
                 {
+                    half4 soft = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, i.uv, _BlurLod);
+                    half3 hsv = RgbToHsv(soft.rgb);
+                    // sand = warm hue, some saturation, not dark (roads are greyer, water edges darker, dirt browner)
+                    half sand = smoothstep(0.03, 0.07, hsv.x) * (1 - smoothstep(0.15, 0.2, hsv.x)) * smoothstep(0.18, 0.32, hsv.y) * smoothstep(0.25, 0.45, hsv.z);
+                    albedo = lerp(tex.rgb, soft.rgb, _Blur * sand) * _BaseColor.rgb;
+                    half v = RgbToHsv(albedo).z;
+                    half3 graded = _SandColor.rgb * clamp(v / _SandRef, 0.82, 1.12);
+                    albedo = lerp(albedo, graded, sand * _Grade);
+
+                    // wind ripples: domain-warped bands, light crests + soft troughs (Tanks! / low-poly desert look)
+                    float a = radians(_WindAngle); float2 dir = float2(cos(a), sin(a)), dir2 = float2(cos(a + 0.35), sin(a + 0.35));
+                    float2 w = i.positionWS.xz;
+                    float warp = vnoise(w / (_SwirlScale * 2.2)) * 7.0 + vnoise(w / (_SwirlScale * 0.8)) * 2.0;
+                    float big = sin(dot(w, dir) * 6.2832 / _SwirlScale + warp);
+                    float crest = smoothstep(0.35, 0.95, big) - 0.7 * smoothstep(0.2, 0.9, -big) * smoothstep(0.1, 0.6, vnoise(w / 9.0));
+                    float small = sin(dot(w, dir2) * 6.2832 / _RippleScale + warp * 3.0 + vnoise(w * 0.7) * 2.0);
+                    albedo *= 1 + sand * (crest * _RippleLarge + small * _RippleSmall);
+                }
+#if defined(_OZ_L07_GROUND)
+                half3 ozHeat; half ozRoadK;
+                half2 ozNrm = OZL07Ground(i.uv, i.positionWS, ozPxm, tex.a * (half)1.1, albedo, ozHeat, ozRoadK);
+#else
+                half2 ozNrm = OZDetail(i.positionWS, tex.rgb, albedo);                       // textures_v2 detail
+#endif
+                if (_OzCraterRole > 1.5)
+                {   // task_deformable_terrain: the crater decal on its own patch (UV1): no second draw, cannot z-fight
                     half4 dc = SAMPLE_TEXTURE2D(_OzCraterDecal, sampler_OzCraterDecal, i.uv1);
                     albedo = _OzCraterDecalMul > 0.5 ? albedo * lerp((half3)1, dc.rgb * 2, dc.a) : lerp(albedo, dc.rgb, dc.a);
                 }
@@ -287,19 +359,30 @@ Shader "OpenZ/Sand"
                 inputData.shadowMask = half4(1, 1, 1, 1);
                 half4 c = UniversalFragmentPBR(inputData, s);
                 c.rgb = OZNightEnvFix(c.rgb, inputData, s, 0);                          // night_v2: ground = environment class
-                // soft warm shadows: shadowed sand keeps a warm bounce instead of going grey
-                Light ml = GetMainLight(inputData.shadowCoord);
-                half ndl = saturate(dot(inputData.normalWS, ml.direction));
-                c.rgb += albedo * _ShadowTint.rgb * ml.color * ndl * (1 - ml.shadowAttenuation) * _ShadowLift;
+                // All predicates are uniform, so cloud derivatives stay valid.
+                // Dry, cloudless city ground has no warm bounce. Otherwise
+                // sample the unfaded main shadow once for all three effects.
+                UNITY_BRANCH if (_ShadowLift != 0.0 || _OzCloudParams.x > 0.001 || _OzWetness > 0.001)
+                {
+                    // soft warm shadows: shadowed sand keeps a warm bounce instead of going grey
+                    Light ml = GetMainLight(inputData.shadowCoord);
+                    half ndl = saturate(dot(inputData.normalWS, ml.direction));
+                    c.rgb += albedo * _ShadowTint.rgb * ml.color * ndl * (1 - ml.shadowAttenuation) * _ShadowLift;
+                    c.rgb += OZCloudSun(i.positionWS, albedo * ml.color * (ndl * ml.shadowAttenuation), _ShadowTint.rgb * _ShadowLift);   // cloud_shadows (1.5): a cloud takes its share of the direct sun and gives back the same share of the warm bounce (OzCloudShadow.hlsl; 0 = no cloud)
+                    if (_OzWetness > 0.001)                                                      // weather_l17_v1: wet sheen, puddle reflections, drop ripples
+                        c.rgb += OZWetSheenLit(i.positionWS, (half3)inputData.normalWS, (half3)inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV, ml, ozWetP, ozPxm);
+                }
+#if defined(_OZ_L07_GROUND)
+                c.rgb += ozHeat + albedo * lerp((half)_MarkIO.z, (half)_MarkIO.w, ozRoadK) * _OZNight;   // night floor: roads keep reading in the dark
+#endif
                 // fog factor per pixel (the interpolated vertex factor darkened the whole floor on this 40k-triangle ground mesh)
-                if (_OzWetness > 0.001)                                                      // weather_l17_v1: wet sheen, puddle reflections, drop ripples
-                    c.rgb += OZWetSheen(i.positionWS, (half3)inputData.normalWS, (half3)inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV, inputData.shadowCoord, ozWetP, ozPxm);
                 c.rgb = MixFog(c.rgb, ComputeFogFactor(TransformWorldToHClip(i.positionWS).z));
                 return half4(c.rgb, 1);
             }
             ENDHLSL
         }
         // (no shadow caster: the ground receives shadows only; a borrowed caster self-shadowed the whole floor)
+        // task_deformable_terrain: Sand's own depth passes (TeamLit's output: depth, normalised world normal) with the crater clip,
         // so the SSAO prepass sees the bowl, not the cut-away flat ground
         Pass
         {

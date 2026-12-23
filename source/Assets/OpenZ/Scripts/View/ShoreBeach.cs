@@ -4,10 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Shore A/B: A = the live L02_ground_paint.png; B = the same paint with light golden beach sand along about half the shoreline
-    /// (irregular stretches 1-3 m wide, widest on inner bends and gentle banks, a slightly damp edge at the water, no dark band).
-    /// </summary>
+                 
+                                                                                                                         
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                            
+                                                                                                                                                                                                
+                  
     public static class ShoreBeach
     {
         static readonly int IdBase = Shader.PropertyToID("_BaseMap"), IdMain = Shader.PropertyToID("_MainTex");
@@ -27,13 +30,14 @@ namespace OpenZ
         public static int Apply(bool b)
         {
             On = b; int n = 0;
-            if (b && !texB) texB = Resources.Load<Texture2D>("OpenZ/Ground/L02_ground_paint_beachB");
+            // kit l18_perf_r3: level 2's beach paint is loaded below, only when a level 2 ground is there (it was held in graphics memory on every level)
             var mpb = new MaterialPropertyBlock();
             foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
             {
                 var mats = r.sharedMaterials; int slot = -1;
                 for (int i = 0; i < mats.Length; i++) if (mats[i] && mats[i].name.StartsWith("M_L02_Ground")) { slot = i; break; }
                 if (slot < 0) continue;
+                if (b && !texB) texB = Resources.Load<Texture2D>("OpenZ/Ground/L02_ground_paint_beachB");
                 r.GetPropertyBlock(mpb, slot);
                 if (b && texB) { mpb.SetTexture(IdBase, texB); mpb.SetTexture(IdMain, texB); }
                 else { mpb.SetTexture(IdBase, mats[slot].GetTexture(IdBase)); if (mats[slot].HasProperty(IdMain)) mpb.SetTexture(IdMain, mats[slot].GetTexture(IdMain)); }
@@ -43,8 +47,9 @@ namespace OpenZ
         }
     }
 
-    /// <summary>A/B capture: the four shore spots of ShoreCapture x day / dusk at 70 m, A then B, same frame each;
-    /// </summary>
+#if !OZ_RELEASE
+                                                                                                                                 
+                                                                                    
     public class ShoreBeachCapture : MonoBehaviour
     {
         public static string Status = "idle";
@@ -79,4 +84,5 @@ namespace OpenZ
             Destroy(gameObject);
         }
     }
+#endif
 }

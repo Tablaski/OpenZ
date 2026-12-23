@@ -4,30 +4,57 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Vehicle wreck pieces, on Unity physics like RockPillar / BuildingBreaker:
-    ///  * pieces = the wreck's rigid sub-assemblies: renderers grouped by their parent joint (turret, pods, arms, legs, wheels,
-    ///    launcher boxes, barrels), the largest group absorbing the smallest until at most 12 remain;
-    ///    a single-mesh imported model (APC, crane, cannon bases) uses the fragments OpenZ/Deaths/Bake Wreck Fragments cut once in the
-    ///    editor (bins: x halves x z halves x 3 height layers), so the break works in players too;
-    ///  * each piece a rigid body (box collider on the debris layer, mass = volume x 5 clamped .8-160 like pieceFrom, x 10),
-    ///    launch = destroy():156-164: away from the centre x 5.8 x (.24 + .92 / (1 + d / reach)), up 3.8 + i%3 x .65 + 1.5,
-    ///    barrels / turrets / launchers / pods +8 up and +-2.4 sideways, spin (sin a 4.3, 1.4 cos a, -cos a 4.3), friction .9,
-    ///    restitution .12, damping .28 / .95; a cook-off throws at 55 %;
-    ///  * the three heaviest pieces keep burning for 3.5-6 s (fire, light, then smoke), first contacts clank (dst_debris_metal,
-    /// <see cref="MaxLive"/>
-    ///    live (the oldest leaves early). Big parts (turret, barrels, launchers, pods) whoosh as they fly (2 per break) and heavy
-    ///    parts crash with a metal clang and dust when they land on screen.
-    /// </summary>
+                 
+                                                                                                                                                  
+                                                                                                                                           
+                                                                                                             
+                                                                                                                                
+                                                                                                                                  
+                                                                                                                                       
+                                                                                                                        
+                                                                                                                             
+                                                                                                                            
+                                                                                                                               
+                                                                         
+                                                                                                                                
+                                                                                                                                              
+                                                                                                                                      
+                                                                                                                                  
+                                                                            
+                  
     public class WreckPieces : MonoBehaviour
     {
-        public const int MaxGroups = 12, MaxLive = 72;
+        public const int MaxGroups = 12, MaxLiveFull = 176, MaxLiveLight = 36;   // 1.5 big_tanks_wreck_finer: 176 (was 72): two big tanks' finer breaks (up to 88 each) at once
+        /// <summary>The most pieces that live at once: 176 (1.5 big_tanks_wreck_finer; 72 before); 36 while WRECKS AND DEBRIS is LIGHT (1.3 item 40, View/OzLightRows.cs).</summary>
+        public static int MaxLive => OzLightRows.WrecksLight ? MaxLiveLight : MaxLiveFull;
+        /// <summary>1.3 item 40: the row went to LIGHT during play: the oldest pieces past the cap leave now, the way the cap lets them go.</summary>
+        public static void TrimLive() { while (live.Count > MaxLive) { var old = live[0]; live.RemoveAt(0); if (old) old.Retire(); } }
         static readonly List<WreckPieces> live = new List<WreckPieces>();
         static readonly Regex Launchers = new Regex("barrel|turret|cannon|launcher|pod|rocket|gun|spin|rack|boom|arm", RegexOptions.IgnoreCase);
 
         /// <summary>Sinking out at the end of its life (DebrisAudit skips it).</summary>
         public bool Fading => popping;
+        WreckSinkGate.Ticket sinkTicket;                                                              // k93, item 154: its wait while on camera (View/WreckSinkGate.cs)
         Rigidbody rb; float age, life, burnUntil, smokeT, lastContact = -10f, fadeT, sinkDepth, massKg; int contacts, id; bool frozen, popping, landed; Vector3 sinkFrom;
+        float ozUnsupAt = -1f, ozWatchAt; bool ozRetireLate;                                                                                                                                                                                     
+        /// <summary>The unit (sim id) this piece came from (counted checks).</summary>
+        public int UnitId => id;
+
+                                                                                                                                                
+                                                                                                                                                 
+                                                                                                                                               
+                                                                                                                                                   
+                                                                                                                                                  
+                                               
+        public static bool MeetStatics;
+                                                                                                              
+        public static int SmallMetStatics;
+        static Vector3 SolidSize(Vector3 size)
+        {
+            if (!MeetStatics || Mathf.Max(size.x, Mathf.Max(size.y, size.z)) >= OzRockBody.BigM) return size;
+            SmallMetStatics++;
+            return Vector3.Max(size, Vector3.one * OzRockBody.BigM);
+        }
 
         /// <summary>Breaks `view`'s wreck (everything under it except `skip`) into pieces. Returns the number of pieces.</summary>
         public static int Break(UnitView view, Transform skip, Vector3 centre, float power, int id, float charred)
@@ -39,18 +66,20 @@ namespace OpenZ
             {
                 if (!mr.enabled || !mr.TryGetComponent<MeshFilter>(out var mf) || !mf.sharedMesh) continue;
                 if (skip && mr.transform.IsChildOf(skip)) continue;
-                if (ApcCraneKit.IsKitHull(mr)) continue;
+                if (ApcCraneKit.IsKitHull(mr)) continue;                                                      // task_wheel_rest3: the modelled wreck hull stays standing
                 var n = mr.name.ToLowerInvariant(); if (n.Contains("shadow") || n.Contains("label")) continue;
                 string type = view.Obj != null ? view.Obj.Type : null;
                 if (mr.name.StartsWith("WheelSpin_OZ") && mr.transform.parent && mr.transform.parent.Find("OZ_WreckFragments") && !WheelSplit.Strips(type)) { mr.enabled = false; continue; }   // vehicles_nb_v1 NB23: the baked fragments already hold the wheels
                 if (mr.sharedMaterial && mr.sharedMaterial.renderQueue >= 2450) { mr.enabled = false; continue; }   // light cones, glows, decals: not debris
-                if (mr.name == "OZ_HoleCore" || mr.name == "OZ_AxleStub") { mr.enabled = false; continue; }
+                if (mr.name == "OZ_HoleCore" || mr.name == "OZ_AxleStub") { mr.enabled = false; continue; }      // task_wheeled_wreck_breakup: burnt insides of a torn hole
+                if (OzBigTankWreck.OwnPiece(mr)) { groups.Add(new List<Transform> { mr.transform }); continue; }   // 1.5 DV180 / DV181: a modelled wreck piece is its own piece (View/OzBigTankWreck.cs)
                 if (mr.transform.parent && mr.transform.parent.name == "OZ_WreckFragments")
-                {
+                {   // task_wheeled_wreck_breakup: the fragments a tear-off already showed: each its own piece
                     Chunkify(mr.transform); groups.Add(new List<Transform> { mr.transform }); continue;
                 }
-                bool wheel = WheeledBreakup.IsWheelName(mr.name);
-                if (wheel) RollingWheel.BurnTyre(mr.transform);
+                bool wheel = WheeledBreakup.IsWheelName(mr.name);                                             // task_wheeled_wreck_breakup: a wheel flies whole, never in 12 bits
+                if (wheel) RollingWheel.BurnTyre(mr.transform);                                               // task_wheel_clip_fix: closed burnt tyre (Break / cook-off / DV17 flips)
+                if (!wheel) OzTreadBreak.Ensure(view, mr, mf);                                                 // item 72: a track without baked fragments gets them now (OzTreadBreak.cs)
                 var frag = wheel ? null : mr.transform.Find("OZ_WreckFragments");
                 if (frag && OzTankWreck.Pieces(view, mr, mf, frag, groups, charred)) continue;                 // item 378: a tank's own broken pieces instead of the bins (OzTankWreck.cs)
                 if (frag)
@@ -60,7 +89,7 @@ namespace OpenZ
                     foreach (Transform f in frag)
                     {
                         if (strip && f.TryGetComponent<MeshFilter>(out var fmf) && fmf.sharedMesh) fmf.sharedMesh = WheelSplit.WreckFragment(fmf.sharedMesh, type, srcB);   // the tyres are their own WheelSpin_OZ pieces
-                        Chunkify(f); groups.Add(new List<Transform> { f });
+                        Chunkify(f); groups.Add(new List<Transform> { f });   // bundle_exe2_fx (33): closed, chunky pieces
                     }
                     continue;
                 }
@@ -69,10 +98,11 @@ namespace OpenZ
                 g.Add(mr.transform);
             }
             OzTankWreck.Regroup(view, groups);                                                            // item 378: torn track lengths, wheels and lamps ride on the piece they sit in
+            OzTreadBreak.Regroup(view, groups);                                                           // item 72: the MLRS track lengths ride on the hull pieces, the budget joins where parts sit
             if (groups.Count == 0) return 0;
-            // largest first, the smallest merged into the largest until the budget holds
+            // destruction.js:106-109: largest first, the smallest merged into the largest until the budget holds
             groups.Sort((a, b) => Verts(b).CompareTo(Verts(a)));
-            while (groups.Count > MaxGroups) { groups[0].AddRange(groups[groups.Count - 1]); groups.RemoveAt(groups.Count - 1); }
+            while (groups.Count > OzBigTankWreck.GroupCap(view, MaxGroups) /* 1.5 DV180 / DV181 */) { groups[0].AddRange(groups[groups.Count - 1]); groups.RemoveAt(groups.Count - 1); }
             var made = new List<(WreckPieces p, float mass)>(); int whooshes = 0;
             float reach = 2f;
             var all = WorldBounds(root, skip); if (all.size.sqrMagnitude > 0f) reach = Mathf.Max(2f, Mathf.Max(all.size.x, Mathf.Max(all.size.y, all.size.z)) * 0.55f);
@@ -80,7 +110,8 @@ namespace OpenZ
             {
                 var g = groups[i];
                 var b = new Bounds(); bool any = false;
-                foreach (var t in g) foreach (var r in t.GetComponents<Renderer>()) { if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds); }
+                bool ozGun = OzGunSeatWreck.Gun(view);                                                                                                                  
+                foreach (var t in g) foreach (var r in t.GetComponents<Renderer>()) { var rb0 = OzGunSeatWreck.World(r, ozGun); if (!any) { b = rb0; any = true; } else b.Encapsulate(rb0); }
                 if (!any || b.size.magnitude < 0.05f) continue;
                 var go = new GameObject("OZ_WreckPiece");
                 go.transform.position = b.center;
@@ -95,35 +126,37 @@ namespace OpenZ
                 body.interpolation = RigidbodyInterpolation.Interpolate; body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 var offset = b.center - centre; float len = Mathf.Max(0.001f, new Vector2(offset.x, offset.z).magnitude); if (len < 0.01f) { offset.x = 1f; len = 1f; }
                 float angle = i * 2.399f + centre.x * 0.13f;
-                float pw = 5.8f * (0.24f + 0.92f / (1f + offset.magnitude / reach)) * power;
+                float pw = 5.8f * (0.24f + 0.92f / (1f + offset.magnitude / reach)) * power * OzBigTankWreck.Spread(view, b.size);   // 1.5 big_tanks_wreck_finer: a big tank's small pieces a little wider
                 var v = new Vector3(offset.x / len * pw + Mathf.Cos(angle) * 0.65f,
-                                    (3.8f + i % 3 * 0.65f + 1.5f + Mathf.Clamp(offset.y / Mathf.Max(1f, offset.magnitude), -0.3f, 0.8f) * 2f) * Mathf.Lerp(0.7f, 1f, power),
+                                    (3.8f + i % 3 * 0.65f + 1.5f + Mathf.Clamp(offset.y / Mathf.Max(1f, offset.magnitude), -0.3f, 0.8f) * 2f) * (OzBizonCrushView.Crushed(view.Obj) ? 0.12f : Mathf.Lerp(0.7f, 1f, power)),   /* 1.5 DV183 (kit bizon_crush): crushed pieces lie under the tracks */
                                     offset.z / len * pw + Mathf.Sin(angle) * 0.65f);
-                if (Launchers.IsMatch(names)) { v.y += (8f + i % 3 * 1.6f) * power; v.x += Mathf.Sin(angle) * 2.4f; v.z += Mathf.Cos(angle) * 2.4f; }
+                if (Launchers.IsMatch(names) && !OzBizonCrushView.Crushed(view.Obj)) {   /* 1.5 DV183 (kit bizon_crush) */ v.y += (8f + i % 3 * 1.6f) * power; v.x += Mathf.Sin(angle) * 2.4f; v.z += Mathf.Cos(angle) * 2.4f; }
                 body.linearVelocity = v;
                 body.angularVelocity = new Vector3(Mathf.Sin(angle) * 4.3f, 1.4f * Mathf.Cos(angle), -Mathf.Cos(angle) * 4.3f);
+                if (OzBigTankWreck.Scatters(view)) OzBigTankWreck.Launch(view, body, b, centre, power, id, i, names, Launchers.IsMatch(names));                                                                                                                                   
                 foreach (var r in go.GetComponentsInChildren<Renderer>()) r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
                 var p = go.AddComponent<WreckPieces>();
                 p.rb = body; p.id = id; p.life = Lifetime(id, i); p.massKg = mass;
-                if (whooshes < 2 && Launchers.IsMatch(names)) { whooshes++; AudioDirector.Fire("dst_turret_toss", b.center, id); }   // the big parts whoosh up
+                if (whooshes < 2 && Launchers.IsMatch(names) && !OzBizonCrushView.Crushed(view.Obj))   /* 1.5 DV183 (kit bizon_crush) */ { whooshes++; AudioDirector.Fire("dst_turret_toss", b.center, id); }   // the big parts whoosh up
                 made.Add((p, mass));
                 live.Add(p);
-                OzRockBody.Add(go, body, OzRockBody.Kind.WreckPiece, b.size, p.life - 1f, () => p && p.Fading);   // items 331 + 332: a big piece meets the rocks
+                OzRockBody.Add(go, body, OzRockBody.Kind.WreckPiece, SolidSize(b.size), p.life - 1f, () => p && p.Fading);   // items 331 + 332: a big piece meets the rocks; 1.3 item 16: on a tower every piece (MeetStatics)
             }
             made.Sort((a, b) => b.mass.CompareTo(a.mass));
-            for (int i = 0; i < made.Count && i < 3; i++) made[i].p.burnUntil = 3.5f + ((RobotDeathRule.Hash(id, i, 21u) & 255u) / 255f) * 2.5f;   // burnPieces
+            for (int i = 0; i < made.Count && i < 3; i++) made[i].p.burnUntil = 3.5f + ((RobotDeathRule.Hash(id, i, 21u) & 255u) / 255f) * 2.5f;   // destruction.js burnPieces
             while (live.Count > MaxLive) { var old = live[0]; live.RemoveAt(0); if (old) old.Retire(); }
             AudioDirector.Fire("dst_debris_metal", centre, id);
+            if (OzBigTankWreck.IsBig(view)) { var rt = new List<Transform>(made.Count); foreach (var m in made) if (m.p) rt.Add(m.p.transform); OzBigTankWreck.Rattle(view, rt, centre, id); }   // 1.5 big_tanks_wreck_finer
             return made.Count;
         }
 
-        /// <summary>
+        /// <summary>bundle_main_A GX1: one given part (a gun's seat kit) becomes its own piece, thrown out and up from `centre`
         /// (lower than the turret it leaves), same body, clanks, settle and sink as Break's pieces.</summary>
         public static bool Single(Transform part, Vector3 centre, float power, int id)
         {
             if (!part) return false;
             var b = new Bounds(); bool any = false;
-            foreach (var r in part.GetComponentsInChildren<Renderer>()) { if (!r.enabled) continue; if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds); }
+            foreach (var r in part.GetComponentsInChildren<Renderer>()) { if (!r.enabled) continue; var rb0 = OzGunSeatWreck.World(r, OzGunSeatWreck.Fit); if (!any) { b = rb0; any = true; } else b.Encapsulate(rb0); }                                                                                                                                                                
             if (!any || b.size.magnitude < 0.05f) return false;
             var go = new GameObject("OZ_WreckPiece");
             go.transform.position = b.center;
@@ -142,32 +175,33 @@ namespace OpenZ
             foreach (var r in go.GetComponentsInChildren<Renderer>()) r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
             var p = go.AddComponent<WreckPieces>();
             p.rb = body; p.id = id; p.life = Lifetime(id, 20); p.massKg = mass;
-            OzRockBody.Add(go, body, OzRockBody.Kind.WreckPiece, b.size, p.life - 1f, () => p && p.Fading);       // items 331 + 332
+            OzRockBody.Add(go, body, OzRockBody.Kind.WreckPiece, SolidSize(b.size), p.life - 1f, () => p && p.Fading);       // items 331 + 332; 1.3 item 16: on a tower every piece (MeetStatics)
             live.Add(p);
             while (live.Count > MaxLive) { var old = live[0]; live.RemoveAt(0); if (old) old.Retire(); }
             return true;
         }
 
-        /// <summary>
-        /// The baked fragments (OpenZWreckFragments: triangles binned by their centre) were open shells whose long
-        /// triangles reached far out of their bin (spikes). Now each fragment's vertices are clamped into the box of its triangle
-        /// centres (+6 %: every triangle ends at the bin wall instead of poking through it), and a rounded dark core block fills the
-        /// shell (82 % of that box), so every piece reads as a closed chunky part. The clamped mesh is cached per source mesh.
-        /// <para>
-        /// the clamp kept the teeth. A baked bin holds every triangle WHOLE by its centre, so a quad strip that crosses a bin wall
-        /// gives every other triangle to each bin: a piece showed a row of full-length black teeth (the ground between them) and
-        /// its long panel triangles as spikes; clamping only moved the tips onto the box wall (thin wedges), and where the box
-        /// spans the strip (a track's top and bottom run) nothing at all. Now the whole baked set is re-cut once at the real bin
-        /// walls (<see cref="ClipSet"/>: every triangle of the set clipped by every bin it crosses, normals / UVs / colours /
-        /// tangents interpolated), so each piece holds exactly the surface inside its bin: closed rows, no tooth, no spike.
-        /// ClipAtBinWalls = false brings the old clamp back (A/B only).</para></summary>
+        // ================================================================== bundle_exe2_fx (33): chunky fragments
+                                                                                                                                   
+                                                                                                                            
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                                        
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                            
+                                                                                         
         public static bool ChunkyFragments = true;
         public static bool ClipAtBinWalls = true;
-        /// <summary>
-        /// so the parts of it outside the dark core block read as thin blades / flaps / combs at the menu-flyby distance. Each cut piece is
-        /// squashed toward its core: per axis, everything further out than the core's half size (82 % of the piece) keeps only this share
-        /// of its outward reach. A monotonic per-axis map (shapes keep their order, nothing new intersects or becomes coplanar, the paint
-        /// stays outside the core); 1 = off (A/B).</summary>
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                          
+                                                             
         public static float SquashOuter = 0.35f;
         public static int Squashed;
         public static int Chunked, CoresAdded, ClampedVerts, ClippedSets, ClippedPieces, ClippedTris, OwnClips;
@@ -315,7 +349,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>OpenZWreckFragments' bin key of a point in the set's bounds (x half + 2 z half + 4 layer).</summary>
+        /// <summary>OpenZWreckFragments' bin key of a point in the set's bounds (vehicle-fragments.js: x half + 2 z half + 4 layer).</summary>
         static int BinKey(Vector3 p, Bounds u)
         {
             var s = Vector3.Max(u.size, Vector3.one * 1e-4f); var q = p - u.min;
@@ -368,9 +402,9 @@ namespace OpenZ
         /// <summary>soak_hitch_fix: counters for the soak's hitch rows (baked entries used, runtime cuts made and the worst one).</summary>
         public static int BakedHits, RuntimeClipSets; public static float RuntimeClipMsMax;
 
-        /// <summary>soak_hitch_fix: the piece the editor bake stored for `src` (a frag_ under a holder carrying <see cref="WreckClipBaked"/>
-        /// made with the current SquashOuter). The entry is exactly what ClipSet would cache: the cut mesh (null = the cut left nothing)
-        /// and the core box (the cut piece's bounds before the squash).</summary>
+                                                                                                                                             
+                                                                                                                                         
+                                                                                  
         static bool BakedEntry(Transform f, Mesh src, out (Mesh m, Bounds box) e)
         {
             e = default;
@@ -528,7 +562,7 @@ namespace OpenZ
             return m;
         }
 
-        /// <summary><see cref="SquashOuter"/></summary>
+                                                                                                                                                     
         static void Squash(Mesh m, Bounds b)
         {
             float k = Mathf.Clamp01(SquashOuter); if (k >= 0.999f) return;
@@ -547,7 +581,7 @@ namespace OpenZ
         }
 
         /// <summary>Dark burnt metal in the fragment's own shader (lit like the wreck), without its texture.</summary>
-        /// <summary></summary>
+        /// <summary>task_wheel_clip_fix: the burnt core colour (sRGB), darker and warmer than the old 0.17 / 0.155 / 0.14 slab.</summary>
         public static Color CoreDark = new Color(0.10f, 0.09f, 0.085f, 1f);
         /// <summary>Drops the cached core materials (after a CoreDark change in a Play check).</summary>
         public static void ResetCoreMats() { coreMats.Clear(); holeMats.Clear(); }
@@ -556,20 +590,20 @@ namespace OpenZ
         {
             if (coreMats.TryGetValue(like.shader, out var m) && m) return m;
             m = new Material(like) { name = "OZ_WreckChunkCore" };
-            var dark = CoreDark;
+            var dark = CoreDark;                                                                             // task_wheel_clip_fix: was 0.17 / 0.155 / 0.14 (a flat slab)
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", null);
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", null);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", dark);
             if (m.HasProperty("_Color")) m.SetColor("_Color", dark);
             if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.25f);
-            foreach (var p in new[] { "_TeamMode", "_Accent", "_PaintFromAlpha", "_OwnerPart" }) if (m.HasProperty(p)) m.SetFloat(p, 0f);
-            if (m.HasProperty("_UnitShade")) { var us = m.GetVector("_UnitShade"); us.w = 1f; m.SetVector("_UnitShade", us); }
+            foreach (var p in new[] { "_TeamMode", "_Accent", "_PaintFromAlpha", "_OwnerPart" }) if (m.HasProperty(p)) m.SetFloat(p, 0f);   // task_wheel_clip_fix: no team paint / khaki in the core
+            if (m.HasProperty("_UnitShade")) { var us = m.GetVector("_UnitShade"); us.w = 1f; m.SetVector("_UnitShade", us); }   // task_wheel_rest: matte (no bare-metal sheen on the slab)
             coreMats[like.shader] = m;
             return m;
         }
 
-        /// <summary></summary>
+        /// <summary>task_wheel_rest: the hull hole's cavity, darker than the burnt rim (0.10) so the torn hole reads with depth.</summary>
         public static Color HoleDark = new Color(0.055f, 0.048f, 0.044f, 1f);
         static readonly Dictionary<Shader, Material> holeMats = new Dictionary<Shader, Material>();
         internal static Material HoleMat(Material like)
@@ -621,7 +655,7 @@ namespace OpenZ
             return coreMesh;
         }
 
-        /// <summary>debrisLifetime: 9 + seeded 0..8 s per piece.</summary>
+        /// <summary>destruction.js:12 debrisLifetime: 9 + seeded 0..8 s per piece.</summary>
         static float Lifetime(int id, int i) => 9f + (RobotDeathRule.Hash(id, i + 1, 17u) & 0xFFFFu) / 65535f * 8f;
 
         static int Verts(List<Transform> g)
@@ -655,21 +689,23 @@ namespace OpenZ
             {   // burning debris: fire + light, then smoke that fades
                 bool burning = age < burnUntil; smokeT = burning ? 0.3f : 0.6f;
                 var fxp = OpenZFxPlayer.I;
-                if (fxp && fxp.isActiveAndEnabled) smokeT = OzFireDesync.PieceBurn(fxp, id, life, massKg, age, smokeT, transform.position + Vector3.up * 0.3f, burning);   // item 400: each piece its own beat
+                if (fxp && fxp.isActiveAndEnabled && OzFireSource.Piece(transform, out var n33At) /* 1.5 N33 (kit fire_no_source_n33): the middle of a piece can lie in a gap between its parts (the smallest parts are merged into the largest piece): on a part of it; nothing drawn = no fire */) smokeT = OzFireDesync.PieceBurn(fxp, id, life, massKg, age, smokeT, n33At, burning);   // item 400: each piece its own beat
             }
-            if (!frozen && rb && (rb.IsSleeping() || age > life - 1.5f || age > 8f))
-            {   // settled: stop simulating (sleeps), keep the pose
+            if (!frozen && rb && (rb.IsSleeping() || age > life - 1.5f || age > 8f) && OzWreckGround.PieceMayFreeze(this, rb, ref ozUnsupAt))                                                                                                                      
+            {   // settled: stop simulating (debris-physics.js sleeps), keep the pose
                 frozen = true; rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None;
                 foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             }
-            if (age > life && !popping) Retire();
+            if (frozen && !popping) OzWreckGround.PieceWatch(this, ref ozWatchAt);   // 1.5 kit wreck_rest_ground_r6: a stopped piece whose support went falls
+            if (ozRetireLate && !popping && !OzWreckGround.Dropping(transform)) { ozRetireLate = false; Retire(); }                                                                                        
+            if (age > life && !popping && !WreckSinkGate.Hold(ref sinkTicket, id, gameObject, transform.position) && !OzWreckGround.SinkWaits(this)) Retire();   // k93, item 154: off camera only, inside the cap (one wreck per unit id)
         }
 
-        /// <summary>
-        /// over 2.5 s (a faint dust puff), then is destroyed.</summary>
+                                                                                                                                   
+                                                                        
         void Retire()
         {
-            if (popping) return;
+            if (popping || OzLavaMelt.Busy(transform) || OzWreckGround.RetireWaits(this, ref ozRetireLate)                                                                                                                      ) return;                                                // level 7, kit LV5: melting: the cap cannot cut it short, its own life ends it after the melt
             popping = true; live.Remove(this);
             if (rb) { rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None; }
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;

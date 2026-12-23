@@ -4,12 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Every living pyro (on foot, not inside a vehicle / cannon) draws a flickering
-    /// additive flame at its flamer's PilotLight socket (Muzzle as fallback): a blue-white core in a warm orange halo, HDR so it
-    /// blooms, kept at a minimum on-screen size when zoomed out. View only; one DrawMesh per pyro, no lights (the flamer's own fire
-    /// light stays in OpenZPyroFire).
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                
+                                                                                                                                 
+                                                                                                                                    
+                                      
+                  
+    // WeaponHold (80), the V2 grip (82) and the flamer (97) can all
+    // update the nozzle this frame. Submit the glow only after them.
+    [DefaultExecutionOrder(98)]
     public class PyroPilotFlame : MonoBehaviour
     {
         public static bool On = true;
@@ -64,7 +68,7 @@ namespace OpenZ
             var g = ZGame.I; var cam = Camera.main;
             if (!On || !mat || g == null || !cam) return;
             float t = Time.time, fovK = 2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
-            foreach (var kv in g.Views)
+            foreach (var kv in g.LiveViews)
             {
                 var v = kv.Value; var o = v ? v.Obj : null;
                 if (!v || o == null || o.Type != "pyro" || !v.isActiveAndEnabled || ZodBriefing.EndingHides(v)) continue;   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs)

@@ -1,6 +1,7 @@
-// mesh, lit by the sun + ambient, alpha blended, soft silhouette smoothstep(.02, .72, |N.V|)) plus a PER-INSTANCE colour
-// (_Tint, the rendered ground under the puff, linear) next to the per-instance _Alpha, a little light wrap so the puffs read
-// soft instead of shaded balls, and fog. Drawn with Graphics.DrawMeshInstanced (MaterialPropertyBlock arrays _Alpha / _Tint).
+                                                                                                                                       
+                                                                                                                         
+                                                                                                                             
+                                                                                                                              
 Shader "OpenZ/TrackDust"
 {
     Properties
@@ -63,7 +64,7 @@ Shader "OpenZ/TrackDust"
                 half3 lit = L.color * wrap + SampleSH(n) * _Ambient;
                 half3 c = tint.rgb * lit;
                 float ndv = abs(dot(n, normalize(GetWorldSpaceViewDir(i.wp))));
-                a *= lerp(1.0, smoothstep(0.02, 0.72, ndv), _SoftEdge);    // dust soft edge
+                a *= lerp(1.0, smoothstep(0.02, 0.72, ndv), _SoftEdge);    // combat-fx.js dust soft edge
                 c = MixFog(c, i.fog);
                 return half4(c, saturate(a));
             }

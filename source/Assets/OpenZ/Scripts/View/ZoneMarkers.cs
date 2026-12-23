@@ -4,26 +4,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// cluttered the map, so each zone gets a subtle ground line in its owner's colour instead: a soft band 0.3 m wide, 0.45 m
-    /// inside the zone edge (two neighbouring zones show two lines side by side), draped over the terrain 6 cm above it (no
-    /// z-fighting), on passable and water tiles only, recoloured live when the zone changes hands.
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                                               
+                                                                                                                            
+                                                                                                   
+                  
     public class ZoneMarkers : MonoBehaviour
     {
         ZGame game;
         readonly List<(Material m, int zone, Team shown)> zones = new List<(Material, int, Team)>();
         float waterY = float.NegativeInfinity;
         const float Inset = 0.45f, Width = 0.3f, Lift = 0.06f, Alpha = 0.5f;
-        /// <summary>Z draws no zone borders in the world (territory reads from flags, building colours and the minimap);
-        /// </summary>
+                                                                                                                         
+                                                                                                                                         
         public static bool ShowBorders = false;
 
         void Start()
         {
             game = ZGame.I;
             if (game == null || game.World == null) { enabled = false; return; }
-            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            if(OzFrontier.SeaHere(game.level))waterY=OzFrontier.Sea;
+            else foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy)
                     waterY = Mathf.Max(waterY, r.bounds.min.y + 0.02f);   // the flat river is the lowest part; bounds.max was the 28 m
                                                                            // waterfall (it lifted zone lines up the cliffs); meshes aren't readable
@@ -82,6 +84,7 @@ namespace OpenZ
                 var p = Vector3.Lerp(a, b, i / (float)n);
                 var px = ZGame.WorldToPx(p); var cls = map.ClassAt(px.x >> 4, px.y >> 4);
                 if (cls == ZClass.Impassable || cls == ZClass.DeepWater) { prev = -1; continue; }
+                                                                                                                            
                 // long red lines across the view), so the band breaks wherever the surface is well above the play floor
                 bool high = false;
                 for (int k = 0; k < 3 && !high; k++) { var q0 = p + inward * (Width * k * 0.5f); high = game.GroundY(q0.x, q0.z) > 1.5f; }

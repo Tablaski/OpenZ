@@ -4,13 +4,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// that is playing (its own loops with their key, the engine loops with their vehicle, every other looping source in the scene with its
-    /// owner) with the reason it runs, plus any one-shot event that fired 8+ times in the window (a ticking / spamming sound).
-    /// A loop without its reason (a turret loop whose turret stopped reporting, a loop whose owner was destroyed) is logged as STALE and
-    /// faded out. Editor: runs always, prints only STALE / REPEAT lines unless LoopAudit (PlayerPrefs oz_loopaudit = 1) asks for the full
-    /// list; builds: only with oz_loopaudit = 1.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                               
+                                                                                                                                         
+                                                                                                                                          
+                                                 
+                  
     public partial class AudioDirector
     {
         static int loopAuditPref = -1;
@@ -20,7 +21,7 @@ namespace OpenZ
             set { loopAuditPref = value ? 1 : 0; }
         }
         public static float LoopAuditEvery = 10f;
-        /// <summary>Loops faded because their follow Transform was destroyed (per frame) / STALE loops the audit found and faded.</summary>
+                                                                                                                                            
         public int LoopOrphansStopped, LoopAuditStale, LoopAuditRuns;
         public string LastLoopAudit;
         float loopAuditAt;
@@ -34,7 +35,7 @@ namespace OpenZ
             return p ? (p.parent ? p.parent.name + "/" : "") + p.name + "/" + t.name : t.name;
         }
 
-        /// <summary>fire:<id> loops: a wreck burns for WreckFx.SmoulderSeconds, a burning building for 30 s.</summary>
+                                                                                                                       
         string FireLoopReason(string key)
         {
             if (key == null || !key.StartsWith("fire:") || !int.TryParse(key.Substring(5), out int id)) return null;

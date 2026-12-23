@@ -5,8 +5,9 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     // ============================================================================================================================
-    // The main menu's ROADMAP screen, the item directly above CREDITS: the same panel as CREDITS (same place, plate, title row,
-    // scroll view, big centred type, amber eyebrows / bullets / rules) with the 7 roadmap items as a bullet list. Wheel / arrows / PgUp PgDn scroll,
+                                                                                                                                
+                                                                                                                                     
+    // word for word (the 7 roadmap items as a bullet list). No personal names, no tool names. Wheel / arrows / PgUp PgDn scroll,
     // ESC closes (Keys() in OpenZMainMenu.cs). Hooks in OpenZMainMenu.cs: Side.Roadmap, AddItem, BuildMain -> BuildRoadmap,
     // OpenSide reset, SideRt / SideCg, SidePanels, wheel + Keys scroll, Update -> TickRoadmap.
     // ============================================================================================================================
@@ -80,7 +81,7 @@ namespace OpenZ
             y += RoadmapBlock(RoadmapBullets(), y, (cw - lw) * 0.5f, lw, "Items") + 14f;
             RoadmapRule(y, cw); y += 2f + 14f;
             y += RoadmapBlock(RoadmapFoot, y, 40f, cw - 80f, "Foot") + 18f;
-            y += FeedbackBlock(rmContent, rmView, y, cw, Side.Roadmap, "roadmap") + 14f;
+            y += FeedbackBlock(rmContent, rmView, y, cw, Side.Roadmap, "roadmap") + 14f;                 // task_menu_version_feedback
             rmContent.sizeDelta = new Vector2(0, y);
             rmTrack = Hud.Node("Track", roadmapRt).Place(new OzRect(W - pad + 6, head + 16, 4, H - head - 16 - 40));
             Hud.Img(rmTrack, "Bg", OzUi.A(OzUi.GM950, 0.9f)).rectTransform.Fill();
@@ -114,7 +115,7 @@ namespace OpenZ
             rmTrack.gameObject.SetActiveFast(max > 0);
         }
 
-        /// <summary></summary>
+                                                                                                                 
         public void ProofOpenRoadmap() { if (side != Side.Roadmap) OpenSide(Side.Roadmap); }
         public string ProofRoadmap => rmContent && rmView ? $"content {rmContent.sizeDelta.y:0} u, view {rmView.rect.height:0} u, panel {(roadmapRt ? roadmapRt.rect.width : 0):0} u wide" : "not built";
     }

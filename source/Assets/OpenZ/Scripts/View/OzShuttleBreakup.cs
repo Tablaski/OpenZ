@@ -6,32 +6,32 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle falls apart when it is destroyed (rule DV118, view only: the pieces hurt nobody). At the DRAWN kill moment
-    /// (CombatView.Death and VehicleDeathSync's held death call <see cref="TakesDeath"/>; false for everything but the playable shuttle)
-    /// the ship bursts into its MODELLED pieces, each a physics body flying on from where it is drawn (banked and 12 m up, or standing):
-    /// both dome halves, both engine pods, the four legs, the rear body (the kit's wreck body with the same doorway, burnt) broken into
-    /// four chunks (a cut down its middle and a roof cut, each cut closed by a burnt cap), a shard off each dome half's rim and the ramp
-    /// leaf itself (15 pieces). The cuts are made one per frame from the level's start (one plan for every shuttle: the same model), so
-    /// the kill frame only builds the bodies. The pieces follow the fort cannon's break-up rules (OzFortGunBreakup, copied, not called): a convex
-    /// collider of the piece's own mesh, mass by size, heavy metal, layer DebrisHeavy (they hit each other and the ground); pieces that
-    /// start deep inside each other ignore each other until they are apart; at rest a piece lies on the ground by its real lowest
-    /// vertex (3 cm in) and never more than 3 cm inside a neighbour; after <see cref="WreckSeconds"/> a creak, then they sink away
-    /// together over 3 s. Launch: the ship's drawn velocity plus a scatter out of the hull's middle (light parts fast and spinning, the
-    /// body chunks slow), and the push of the killing hit (OzShuttleAim.KillHit): the burst's middle moves toward where it was hit and
-    /// every piece is thrown on along the round's way, harder for a heavy shell than for rifle fire (so a rocket salvo from one side, a
-    /// shell from above and rifle fire from below break it apart differently); destroyed on the ground the same break with a lower throw. In the air the three heaviest trail fire and smoke
-    /// and the two biggest whoosh as they tumble. Hits: a heavy piece's first slam = the heavy metal crash with dust; the body's first
-    /// slam adds the wreck crash, metal sparks, a scorch, a dust burst, a small camera kick and the debris rain once; other hits clank
-    /// (a clank the sound table drops is tried once more 0.07 s later); rolling and sliding pieces knock. Over the river every piece is
-    /// handed to the shared water rule (OzWaterLanding: splash, sink or bob). The squad aboard is lost with it (rule): their bodies tumble
-    /// out with the pieces (BoardingView.ShuttleCrewLost). Switch: <see cref="Enabled"/> (off = the old whole fall, an error in the log).
-    /// The third round (OzShuttleBreakup.Look.cs, OzShuttleBreakup.Kills.cs): the pieces keep the hull's paint lightly burnt, the rear body
-    /// breaks into eight curved hull panels (open cuts, grey ribbed metal inside, ember rims along the cuts that cool in 5 s), the three
-    /// biggest pieces burn with a dark smoke column for 12-15 s and the rest smoulder, an air break leaves a dark smoke cloud with an
-    /// orange core, and the kill decides the break: rifle-class fire = the whole ship drops tilted and smoking and breaks on the ground,
-    /// a heavy shell (howitzer, the fort's gun) = a second blast splits the body in the air and throws the pieces wider.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                                  
+                                                                                                                                        
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                                                                             
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                         
+                  
     public sealed partial class OzShuttleBreakup : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -48,7 +48,7 @@ namespace OpenZ
         sealed class Def { public string name, kind; public Mesh mesh; public Material mat; public bool capped; public int tris; }
         static readonly List<Def> plan = new List<Def>();
         static IEnumerator<bool> job; static int planFor = -1; static bool planDone; static Transform jobRoot;
-        /// <summary>Proof: the ship the shared plan is (being) cut from, and whether it is done.</summary>
+                                                                                                           
         public static int PlanFrom => planFor;
         public static bool PlanDone => planDone;
         static readonly StringBuilder planText = new StringBuilder();
@@ -165,7 +165,7 @@ namespace OpenZ
                 yield return true;
                 // the third round: eight curved hull panels (open cuts down the middle, at the roof line and across the length), each
                 // with its grey ribbed inside and an ember rim along its cuts (OzShuttleBreakup.Look.cs), never a capped block
-                var steps = ShellSteps(bp, mat);
+                var steps = ShellSteps(bp, mat);                                                                                                                  
                 while (steps.MoveNext()) yield return true;
             }
             // the colliders cooked one per step (MeshCollider reuses them on the kill frame)
@@ -210,6 +210,7 @@ namespace OpenZ
             if (plan.Count < 2) { Debug.LogError("[OpenZ] shuttle break-up: no pieces (" + LastPlan + "): the whole ship falls"); return false; }
             var g = ZGame.I; var w = g ? g.World : null;
             bool air = ps.FeetHeight > 0.5f;
+            OzShuttleAirBurst.AtShipDeath(o, root.TransformPoint(new Vector3(0f, 2.6f, 0f)), air);                                                                                             
             var vel = ps.Velocity; var centre = root.TransformPoint(new Vector3(0f, 2.6f, 0f));
             // the killing hit: where it struck, the round's way, how hard (none drawn in the last 1.5 s: a plain burst)
             bool hitKnown = OzShuttleAim.KillHit(o.Id, out var hitDir, out var hitAt, out float power, out string hitKind);
@@ -223,12 +224,12 @@ namespace OpenZ
             if (air && DropWhole && StartFall(o, v, ps, fx, au, hitKnown, hitDir, hitAt, power, hitKind, aboard, type)) { HoldDrawn(v); return true; }   // K256h: the whole-ship drop only with its switch (OzShuttleBreakup.Altitude.cs), drawn all the way down
             string how = AirHow(ps, hitKnown, power);                                                // K256h: every air kill breaks here, where the ship is drawn (rifle-class fire: the crack)
             Break(o, v, p, fx, au, ps, air, vel, centre, burst, hitDir, power, hitKind, aboard, type, !air ? "ground" : how);
-            BreakEnd(how, ps);                                                                       // K256h: where it all started (the proof), the crack's trails and its cloud
+            BreakEnd(how, ps);                                                                                                                                                   
             return true;
         }
 
-        /// <summary>The break itself: the drawn ship goes, its pieces fly. how = "burst" (in the air), "split" (in the air, a second blast
-        /// splits the body: OzShuttleBreakup.Kills.cs), "ground" (destroyed standing), "drop" (the dropped ship hitting the ground).</summary>
+                                                                                                                                           
+                                                                                                                                               
         static void Break(ZObject o, UnitView v, Vector3 p, FxManager fx, CombatAudio au, OzPlayableShuttle ps, bool air, Vector3 vel, Vector3 centre, Vector3 burst,
                           Vector3 hitDir, float power, string hitKind, int aboard, string type, string how)
         {
@@ -268,7 +269,7 @@ namespace OpenZ
                 for (int j = i + 1; j < grp.pieces.Count; j++)
                 {
                     var a = grp.pieces[i].col; var b = grp.pieces[j].col; if (!a || !b) continue;
-                    if (Depth(a, b) <= HoldDepth) continue;
+                    if (Depth(a, b) <= HoldDepth && !TumbleHoldAtBreak(grp, grp.pieces[i], grp.pieces[j])) continue;   // 1.3 item 15b: in an air break the neighbours are held apart too while they fly (OzShuttleBreakup.Tumble.cs)
                     Physics.IgnoreCollision(a, b, true); grp.held.Add(new Pair { a = a, b = b, pa = grp.pieces[i], pb = grp.pieces[j] }); HeldPairs++;
                 }
             // the launch: the ship's drawn velocity + a scatter out of the hull's middle
@@ -291,6 +292,7 @@ namespace OpenZ
                 CrackThrow(how, ref vo, ref vu, ref sp);                                               // K256h: the crack's low, slow, tumbling throw (OzShuttleBreakup.Altitude.cs)
                 BigThrow(how, air, pc.Kind, ref vo, ref vu, ref sp);                                   // K396: an air break throws the pieces out of the big blast, harder and spinning (OzShuttleBreakup.BigBlast.cs)
                 var v0 = vel + dir * (vo * outK) + Vector3.up * (vu * upK) + shove * R(1.2f, 2.4f);   // + the killing round's push
+                sp = TumbleSpin(pc, v0 - vel, sp);                                                     // 1.3 item 15: each piece tumbles from its own push and size (OzShuttleBreakup.Tumble.cs; no random draw)
                 if (!ThrowVary(o, grp, holder, pc, how, vel, dir, vo * outK, vu * upK, v0, sp)) pc.Launch(v0, Random.onUnitSphere * sp);   // K399: each piece its own throw, spin and moment (OzShuttleBreakup.ThrowVary.cs)
             }
             OzTreeCrush.ShuttleBurst(o, grp.pieces, centre, air, how);                               // item 360: the hull comes down where the rules fell the trees, a big piece into each (OzTreeCrush.cs)
@@ -365,7 +367,7 @@ namespace OpenZ
         float age, lastHit = -1f, lastKnock = -1f, stayAt = -1f, otherAt = -1f, burnUntil, burnT, snapT = -1f, sinkT = -1f, sinkSpeed, retryAt = -1f, retryVol, retryPitch;
         Vector3 retryPos, snapFrom, snapTo, touchAt; int hits, knockTries; bool frozen, crashed, bigFire, touching, retiring, fired; string otherName;
 
-        void Launch(Vector3 v, Vector3 w) { rb.linearVelocity = v; rb.angularVelocity = w; }
+        void Launch(Vector3 v, Vector3 w) { rb.linearVelocity = v; rb.angularVelocity = w; TumbleAir(); }   // 1.3 item 15: little spin damping while it flies (OzShuttleBreakup.Tumble.cs)
         Vector3 Centre() => rb ? rb.worldCenterOfMass : transform.position;
         bool WantsRest => !frozen && rb && age > 0.6f && (rb.IsSleeping() || age > 7f || (rb.linearVelocity.sqrMagnitude < 0.04f && rb.angularVelocity.sqrMagnitude < 0.1f));
 
@@ -446,7 +448,7 @@ namespace OpenZ
                 {
                     var q = grp.held[i];
                     if (!q.a || !q.b || !q.pa || !q.pb || q.pa.retiring || q.pb.retiring) { grp.held.RemoveAt(i); continue; }
-                    if (Depth(q.a, q.b) <= HoldDepth) { Physics.IgnoreCollision(q.a, q.b, false); grp.held.RemoveAt(i); ReleasedPairs++; continue; }
+                    if (!TumbleKeep(q.pa, q.pb) && Depth(q.a, q.b) <= HoldDepth) { Physics.IgnoreCollision(q.a, q.b, false); grp.held.RemoveAt(i); ReleasedPairs++; continue; }   // 1.3 item 15b: an air break's pair stays apart while both fly and can reach each other (OzShuttleBreakup.Tumble.cs)
                     if (!q.forced && (q.pa.WantsRest || q.pb.WantsRest)) { q.forced = true; ForcedPairs++; Physics.IgnoreCollision(q.a, q.b, false); if (q.pa.rb && !q.pa.rb.isKinematic) q.pa.rb.WakeUp(); if (q.pb.rb && !q.pb.rb.isKinematic) q.pb.rb.WakeUp(); }
                 }
             }
@@ -470,6 +472,7 @@ namespace OpenZ
 
         void Freeze()
         {
+            Touchdown();                                                                                      // 1.3 item 15: its rest as before
             frozen = true; rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None;
             DeckRest(); OutOfStatics();                                                                       // K256k: never left inside a building, gun or rock (OzShuttleBreakup.Shell.cs)
                                                                                                   // lying on a repair station's deck: it clears away (OzShuttleBreakup.Look.cs)
@@ -538,6 +541,7 @@ namespace OpenZ
         void OnCollisionEnter(Collision c)
         {
             if (keeper || retiring || frozen) return;
+            TumbleContact(c);                                                                                 // 1.3 item 15: down on the ground (or on a piece at rest): the spin damping as before
             float sp = c.relativeVelocity.magnitude;
             var at = c.contactCount > 0 ? c.GetContact(0).point : transform.position; touchAt = at;
             if (age < 0.06f || hits >= 6 || age - lastHit < 0.25f || sp < 1.2f) return;

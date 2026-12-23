@@ -7,6 +7,7 @@ namespace OpenZ
 
     public static class TeamColors
     {
+                                                                                                                           
         // with highlights ~99,115,251): a deep warm brick red and a deep royal blue, lit naturally by TeamLit, and a slightly
         // warm grey for neutral. The same values everywhere: units, buildings, flags, zone markers and the UI.
         // (Zod's raw sprite keys 223,0,0 / 19,55,251 / 115,115,115 read neon on lit 3D models.)
@@ -14,26 +15,31 @@ namespace OpenZ
         public static readonly Color Blue = new Color32(47, 79, 168, 255);
         public static readonly Color Neutral = new Color32(122, 116, 106, 255);
 
+                                                                                                                                
         // default 0 = red). VIEW ONLY: the player's side (sim Red) is drawn blue and the CPU (sim Blue) red on every unit,
         // building, flag, zone, minimap mark, portrait, HUD bar and team name; the sim, fort positions, parity and bot never
         // see it. Every team colour / sprite key / name goes through Shown(t); read once, set from the menu (next level load).
         static int swap = -1;
         public static bool Swap
         {
-            get { if (swap < 0) swap = PlayerPrefs.GetInt("oz_team_blue", 0) != 0 ? 1 : 0; return swap == 1; }
+            get { if (OzPlayBlue.Active) return false; if (swap < 0) swap = PlayerPrefs.GetInt("oz_team_blue", 0) != 0 ? 1 : 0; return swap == 1; }   // 1.2 item 11: PLAY AS BLUE draws the sim's own colours (the player is blue; View/OzPlayBlue.cs)
             set { swap = value ? 1 : 0; PlayerPrefs.SetInt("oz_team_blue", swap); PlayerPrefs.Save(); }
         }
         /// <summary>The team whose COLOUR is drawn for sim team t (Red and Blue trade places when Swap is on).</summary>
         public static Team Shown(Team t) => !Swap || t == Team.Neutral ? t : t == Team.Red ? Team.Blue : Team.Red;
-        /// <summary>"RED" / "BLUE" as displayed (neutral: "NEUTRAL").</summary>
+        /// <summary>1.2 item 11: a text or a voice line written for the red player names the wrong colours: the colours are swapped, or the
+        /// human is blue (PLAY AS BLUE, View/OzPlayBlue.cs). Then the texts are turned (Words) and voice takes that name a colour are left out.</summary>
+        public static bool WordsFlip => Swap || OzPlayBlue.Active;
+                                                                                
         public static string Name(Team t) { var s = Shown(t); return s == Team.Red ? "RED" : s == Team.Blue ? "BLUE" : "NEUTRAL"; }
-        /// <summary>Kit / portrait key of the displayed colour: "red" / "blue" / "neutral".</summary>
+                                                                                                      
         public static string Key(Team t) { var s = Shown(t); return s == Team.Red ? "red" : s == Team.Blue ? "blue" : "neutral"; }
         static readonly System.Text.RegularExpressions.Regex ColourWord = new System.Text.RegularExpressions.Regex(@"\b(red|blue)(s?)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         /// <summary>True when a voice / text line names a team colour (skipped or swapped while Swap is on).</summary>
         public static bool NamesColour(string line) => !string.IsNullOrEmpty(line) && ColourWord.IsMatch(line);
-        /// <summary>Static UI text naming a colour ("BREAK INTO THE BLUE FORT"): RED and BLUE trade places while Swap is on.</summary>
-        public static string Words(string s) => !Swap || string.IsNullOrEmpty(s) ? s : ColourWord.Replace(s, m =>
+                                                                                                                                                
+                                                       
+        public static string Words(string s) => !WordsFlip || string.IsNullOrEmpty(s) ? s : ColourWord.Replace(s, m =>
         {
             string w = m.Groups[1].Value, o = w.ToLowerInvariant() == "red" ? "blue" : "red";
             o = w == w.ToUpperInvariant() ? o.ToUpperInvariant() : char.IsUpper(w[0]) ? char.ToUpperInvariant(o[0]) + o.Substring(1) : o;
@@ -71,6 +77,7 @@ namespace OpenZ
         public static Color Of(Team t) { t = Shown(t); return t == Team.Red ? Red : t == Team.Blue ? Blue : Neutral; }
         public static Color Paint(Team t) => Of(t);
 
+                                                                                                                             
         // rims, LINEAR (TeamPaint sets them with SetVector, no second sRGB -> linear step). Same hues as above (brick red,
         // royal blue), lighter so they read at 60-70 m. w of VividLinear: 1 = neutral, 2 = owned (0 = not set = v1 look).
         public static Vector4 VividLinear(Team t) => (t = Shown(t)) == Team.Red ? new Vector4(0.45f, 0.038f, 0.024f, 2f)
@@ -89,9 +96,10 @@ namespace OpenZ
             owner == "red" ? Team.Red : owner == "blue" ? Team.Blue : Team.Neutral;
     }
 
-    /// <summary>
-    /// Sets the owner colour on every renderer below this object (OpenZ/TeamLit reads _TeamColor, linear).
-    /// </summary>
+                 
+                                                                                                           
+                                                                                            
+                  
     [ExecuteAlways, DisallowMultipleComponent]
     public partial class TeamPaint : MonoBehaviour
     {
@@ -126,6 +134,7 @@ namespace OpenZ
                 if (plainPaint) return false;
                 var unit = GetComponent<UnitView>();
                 if (unit && unit.Obj != null) return unit.Obj.IsRobot;
+                if (OzRobotStyle.Applied(gameObject)) return true;
                 if (robotBody < 0)
                 {
                     robotBody = 0;
@@ -141,18 +150,32 @@ namespace OpenZ
             }
         }
         [SerializeField] Team team = Team.Neutral;
-        /// <summary>
-        /// the khaki / orange field paint. TeamLit _OZFortPaint: the fort cream (linear) + w = the paint's reference luminance.</summary>
+                                                                                                                                        
+                                                                                                                                          
         [SerializeField] bool fortPalette;
         public static readonly Color FortCream = new Color32(214, 204, 184, 255);
         public const float FortCreamRefLum = 0.34f;
+                                                                                                                                                                                          
+                                                                                                                                                                                         
+        public static float FortBurnK = 0.4f;
+                                                                                                                                                      
+                                                                                                                                           
+                                                                             
+        public static bool TowerGunNightAsFort = true;
+        public static float TowerGunCreamK = 0.92f;
+        static readonly int NightClassId = Shader.PropertyToID("_NightClass");
+        bool nightClassSet;
         public bool FortPalette { get => fortPalette; set { if (fortPalette == value) return; fortPalette = value; Apply(); } }
+        /// <summary>1.3 item 16 (UnitView.BeginWreck): the fort palette takes the burn (Charred) like the rest of the paint; false = it keeps its
+        /// cream whatever the burn (as before, the living tower gun).</summary>
+        public bool FortPaletteBurns { get => fortPaletteBurns; set { if (fortPaletteBurns == value) return; fortPaletteBurns = value; Apply(); } }
+        bool fortPaletteBurns;
         MaterialPropertyBlock block;
 
         public Team Team
         {
             get => team;
-            set { team = value; Apply(); }
+            set { team = value; fillOn = false; Apply(); }   // 1.5 vehicle_colour_fill: a direct set draws at once, as before (TeamPaint.Fill.cs)
         }
 
         void OnEnable() { robotBody = -1; Apply(); }
@@ -160,13 +183,14 @@ namespace OpenZ
 
         public void Apply()
         {
+            if (TryGetComponent<OzRobotStyle>(out var style)) style.Repaint(team);
             block ??= new MaterialPropertyBlock();
             TeamReadability.EnsureGlobals();                                          // teamcolor_v2
             Color c = TeamColors.Paint(team).linear;
             // Z's colours come from unlit 2D sprites; under 3D lighting the neutral 115 grey reads as charcoal, so the
             // neutral paint albedo is lifted to read as the same grey on screen (red/blue are saturated enough).
             if (team == Team.Neutral) { c *= 3.0f; c.a = 1; }   // x2.2 read khaki-brown under the warm key; toy-clean light warm grey
-            c = EasedPaint(c);                                                        // K389: a capture's ease (TeamPaint.Ease.cs; unchanged without one)
+            c = FillPaint(c);                                                         // 1.5 vehicle_colour_fill: a vehicle's fill (TeamPaint.Fill.cs), else K389's ease (TeamPaint.Ease.cs; unchanged without one)
             float k = 1f - 0.78f * charred;
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
@@ -179,19 +203,25 @@ namespace OpenZ
                     r.GetPropertyBlock(block, i);
                     block.SetColor(TeamColorId, robot ? new Color(c.r * k * RobotTeamGain, c.g * k * RobotTeamGain, c.b * k * RobotTeamGain, c.a * k) : c * k);   // robots: their brighter team paint (RobotTeamGain)
                     // teamcolor_v2: vivid accent colour + neutral / owned flag, team rim / night glow, this part's team panel
-                    var viv = EasedVivid(TeamColors.VividLinear(team), mats[i]);                     // K389: a capture's ease (TeamPaint.Ease.cs)
+                    var viv = FillVivid(TeamColors.VividLinear(team), mats[i]);                      // 1.5 vehicle_colour_fill (TeamPaint.Fill.cs), else K389's ease (TeamPaint.Ease.cs)
                     block.SetVector(VividId, new Vector4(viv.x * k, viv.y * k, viv.z * k, viv.w));
-                    block.SetVector(GlowId, EasedGlow(TeamColors.GlowLinear(team)) * (k * glowLevel));
+                    block.SetVector(GlowId, FillGlow(TeamColors.GlowLinear(team)) * (k * glowLevel));   // 1.5 vehicle_colour_fill (TeamPaint.Fill.cs), else K389's ease
                     block.SetFloat(OzDeadTint.DeadId, robot ? deadLevel : 0f);                           // item 228: a dead robot's whole figure turns greyer, luminance kept, as its glows go out (TeamLit _OZDead, OzDeadTint.cs)
+                    block.SetFloat(HeatId, robot ? heat : 0f);                                           // DV152 level 7: a robot in lava glows redder from the feet up (TeamLit _OZHeat, TeamPaint.Heat.cs); 0 on everything else
                     PanelFor(r, mats[i], out var panelRect, out var panelY);
                     block.SetVector(PanelId, panelRect); block.SetVector(PanelYId, panelY);
                     var fc = FortCream.linear; bool mine = host == this;   /* not the gunner under the gun */
-                    var fp = fortPalette && mine ? new Vector4(fc.r, fc.g, fc.b, FortCreamRefLum) : Vector4.zero;   // TG2
+                    bool towerGun = fortPalette && mine && TowerGunNightAsFort;                                          // 1.5 fort_guns_night
+                    if (towerGun) fc *= TowerGunCreamK;
+                    float fk = fortPaletteBurns ? k * FortBurnK : 1f;                                                    // 1.3 item 16: a dead tower gun's cream burns with the rest of its paint (before: the shader's cream ignored the burn: near white)
+                    var fp = fortPalette && mine ? new Vector4(fc.r * fk, fc.g * fk, fc.b * fk, FortCreamRefLum) : Vector4.zero;   // TG2
                     if (!fortPalette && mine && FieldKhaki(mats[i]))
-                    {
+                    {                                                                                                                                                
                         var kc = PaintKhaki.TargetLinear; if (kc.a > 0f) fp = new Vector4(kc.r, kc.g, kc.b, FortCreamRefLum);
                     }
                     block.SetVector(FortPaintId, fp);
+                    if ((towerGun || nightClassSet) && mats[i] && mats[i].HasProperty(NightClassId)) block.SetFloat(NightClassId, towerGun ? 2f : mats[i].GetFloat(NightClassId));   // 1.5 fort_guns_night: the fort's night class (NightV2.ClassBuilding); back to the material's own once set
+                                                                                                                                   
                     // a band at a fraction of their own mesh height (material _AccentFrom/_AccentTo)
                     var mat = mats[i];
                     if (mat && mat.HasProperty(AccentFromId))
@@ -209,25 +239,28 @@ namespace OpenZ
                         block.SetColor(BaseColorId, mats[i].GetColor(BaseColorId) * new Color(kg, kg, kg, 1));
                     }
                     if (glowLevel < 1f && robot && mats[i] && mats[i].HasProperty(EmissionId)) block.SetColor(EmissionId, mats[i].GetColor(EmissionId) * glowLevel);   // robots only: a vehicle's lamps belong to its lights
+                    EmptyV1(r, mats[i], block, host == this);                                              // k98, item 163: an empty v2 model painted by v1's empty method (View/OzV2EmptyLook.cs)
                     r.SetPropertyBlock(block, i);
                 }
             }
+            nightClassSet = fortPalette && TowerGunNightAsFort;                                           // 1.5 fort_guns_night
         }
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        /// <summary></summary>
+        /// <summary>bundle_main_B VB2: materials whose warm paint is the shooter project's orange palette, not the toy khaki albedo (the gun cannon).</summary>
         static bool FieldKhaki(Material m) => m && m.name.StartsWith("cannon_DV3_VehiclePalette");
 
         // ---------------------------------------------------------------- teamcolor_v2 team panels
         static readonly int VividId = Shader.PropertyToID("_OZTeamVivid"), GlowId = Shader.PropertyToID("_OZTeamGlow"),
                             PanelId = Shader.PropertyToID("_OZPanel"), PanelYId = Shader.PropertyToID("_OZPanelY"),
                             FortPaintId = Shader.PropertyToID("_OZFortPaint");
-        /// <summary>Renderer (or material) name -> a team panel where the RTS camera looks: the part's mesh-space xz bounds inset by
-        /// (ix, iz), from yFrom of its mesh height, edge softness (fraction of the mesh height), corner radius (fraction of the
-        /// smaller half size), mode: 1 = a surface panel on the up-facing metal (turret tops, roofs of vehicles / cannons), -1 =
-        /// paint mode (buildings: the model's own paint panels inside the rect above yFrom take the team colour: roof trim, fan
-        /// ring, crane beam; neutral keeps them flat grey). Tuned on the real models seen from the game camera
-        /// The jeep keeps its owner stripes, the radar its dish band, the fort its gun band + flag (forts are never neutral).</summary>
+                                                                                                                                     
+                                                                                                                                
+                                                                                                                                 
+                                                                                                                                
+                                                                                                               
+                                                                                                                              
+                                                                                                                                        
         static readonly (string key, float ix, float iz, float yFrom, float soft, float corner, float mode)[] PanelRules =
         {
             ("Tank_turret", 0.16f, 0.16f, 0.66f, 0.03f, 0.35f, 1f),
@@ -252,7 +285,7 @@ namespace OpenZ
             string rn = r.name, mn = m ? m.name : null;
             foreach (var p in PanelRules)
             {
-                if (p.key != rn && p.key != mn) continue;
+                if ((p.key != rn && p.key != mn) || OzHeavyTank.NoRoofPanel(p.key, m) || OzV2Units.NoRoofPanel(p.key, m)) continue;   // 1.2 item 110: heavy tank v2 takes the team colour on its stripes only; 1.2 v2 units: the light tank v2 on its red block
                 Mesh mesh = r is SkinnedMeshRenderer smr ? smr.sharedMesh : r.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null;
                 if (!mesh) return;
                 var b = mesh.bounds; var s = b.size;
@@ -264,7 +297,7 @@ namespace OpenZ
         static readonly int AccentFromId = Shader.PropertyToID("_AccentFrom"), AccentToId = Shader.PropertyToID("_AccentTo"),
                             OwnerPartId = Shader.PropertyToID("_OwnerPart"), AccentLoId = Shader.PropertyToID("_AccentLo"), AccentHiId = Shader.PropertyToID("_AccentHi");
         float charred;
-        /// <summary>0 = intact, 1 = burnt-out wreck / ruin (vehicle wrecks, destroyed buildings).</summary>
+                                                                                                            
         public float Charred { get => charred; set { charred = Mathf.Clamp01(value); Apply(); } }
     }
 }

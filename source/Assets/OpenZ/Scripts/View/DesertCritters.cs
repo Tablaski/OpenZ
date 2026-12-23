@@ -6,29 +6,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// rattlesnakes and desert hares, the hut animals of Z (Zod ahutanimal.cpp: 3-5 critters per hut come out, walk tile to
-    /// tile preferring to go straight on, stop and look around, stay within 7 tiles of home, go home again).
-    ///   * Rabbits live in 3 burrows (2 each, near Z's huts where the sand allows): they pop out, sit, nibble, twitch their
-    ///     ears, look around, hop about within 12 m of home; a robot within 7 m or a vehicle within 12 m, a shot passing or a
-    ///     blast makes them sit up, thump and flee in quick zigzag hops (home if home is not towards the threat, else away).
-    ///     A trip home gets enough hops for the distance and they only go down the burrow within 0.6 m of it; the drawn body
-    ///     turns smoothly (700-1100 deg/s) instead of snapping round at every hop.
-    ///   * Snakes live in 4 dens near rocks: they slither out and along the sand in a true serpentine S (every body point
-    ///     follows the path the head took), rest and flick the tongue; a unit within 6.5 m makes one rear up and rattle, within
-    ///     3.8 m (or after a while) it flees. The flee target is checked on the roam mask (a fan of directions), a flight ends
-    ///     after 7 s and a roam after 45 s, a blocked snake picks a new target after 0.6 s, and it goes straight down its hole
-    ///     once within 0.35 m (no circling, no diving into the sand beside it).
-    ///   * Threats (REVIEW-FIX): only robots and vehicles that moved in the last 3 s scare critters; parked vehicles and
-    ///     cannons are 2.2 m obstacles (standing robots 0.9 m) that critters go round, and only a moving vehicle runs one over.
-    ///   * Killable: a blast within reach, a shot through it or a moving vehicle running it over: a small puff of dust with fur /
-    ///     scale bits and a pop, gone; a new one comes out of the same burrow minutes later.
-    /// Pure view-side decor: no Zod object, no collider, never blocks a tile (they roam over walkable sand like tracks and
-    /// dust do); the roam mask keeps them off rocks, props, sandbags, water, huts, worm holes and steep ground.
-    /// Pooled and cheap: 6 rabbits (one FBX hierarchy each, posed only on screen), 4 snakes (one procedural 272-vertex mesh
-    /// each, rebuilt only on screen), fixed arrays, no per-frame allocations; each critter has its own seeded System.Random.
-    /// Data: DesertCrittersData.cs (tools/plan_l02.py). Boots itself in L02.
-    /// </summary>
+                 
+                                                                                                                       
+                                                                                                                            
+                                                                                                             
+                                                                                                                            
+                                                                                                                              
+                                                                                                                             
+                                                                                                                             
+                                                                                   
+                                                                                                                          
+                                                                                                                                
+                                                                                                                               
+                                                                                                                               
+                                                                                
+                                                                                                                         
+                                                                                                                                
+                                                                                                                                  
+                                                                                             
+                                                                                                                           
+                                                                                                                
+                                                                                                                            
+                                                                                                                             
+                                                                             
+                  
     [DefaultExecutionOrder(74)]
     public class DesertCritters : MonoBehaviour
     {
@@ -55,6 +56,7 @@ namespace OpenZ
 
         ZGame game; Camera cam; RtsCamera rts; bool subscribed; float clock;
         bool[] mask; int mw, mh;
+        bool checkSnowBank;
         DetailKit.Bits bits;
         Material furMat, snakeMat, burrowMat;
         Transform root;
@@ -62,8 +64,9 @@ namespace OpenZ
         // units (5 Hz): threats = robots / vehicles that moved within movedWithin s; obstacles = parked vehicles, cannons, robots
         Vector3[] unitPos = new Vector3[256]; bool[] unitVeh = new bool[256]; float[] unitK = new float[256]; int unitCount; float unitsT;
         readonly Dictionary<int, float> lastFire = new Dictionary<int, float>(128);
+        // task_critters_flee_sandworm: recent gunfire / blast points (shooters, impacts, blasts), a small ring
         readonly Vector3[] noisePos = new Vector3[48]; readonly float[] noiseT = new float[48]; int noiseHead;
-        /// <summary>Proof counters: flights started by units / by noise.</summary>
+                                                                                   
         public static int FleesUnit, FleesNoise;
         Vector3[] obsPos = new Vector3[256]; float[] obsR2 = new float[256]; int obsCount;
         struct Track { public Vector3 anchor; public float lastMove; public int seen; }
@@ -84,7 +87,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || ZGame.I.level != "L02" || FindFirstObjectByType<DesertCritters>()) return;
+            if (!AutoBoot || !ZGame.I || !OzDesert.Is(ZGame.I.level) && !(OzL10Life.Hares && OzWinter.Wildlife(ZGame.I.level)) || FindFirstObjectByType<DesertCritters>()) return;   // 1.6 kit l10_u7u8: white hares on level 10
             new GameObject("DesertCritters").AddComponent<DesertCritters>();
         }
 
@@ -93,18 +96,21 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || game.level != "L02") { enabled = false; return; }
+            if (!game || game.World == null || !OzDesert.Is(game.level) && !(OzL10Life.Hares && OzWinter.Wildlife(game.level))) { enabled = false; return; }   // 1.6 kit l10_u7u8
+            bool winter = OzWinter.Wildlife(game.level);
+            checkSnowBank = winter && OzFrontier.Polar(game.level);
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("DesertCritters_Root").transform;
-            DecodeMask();
+            if (winter) OzL10Life.HareMask(game, out mask, out mw, out mh, ref roamCells); else DecodeMask();   // 1.6 kit l10_u7u8: the roam mask from the level's grid
             furMat = DetailKit.ToyMat("L02C_Fur", 0.12f, 0f, 0f);
             snakeMat = DetailKit.ToyMat("L02C_Snake", 0.4f, 0f, 0f);
             burrowMat = DetailKit.ToyMat("L02C_Burrow", 0.05f, 0f, 0f);
+            if (winter) { OzL10Life.HareCoat(furMat, burrowMat); snakes = false; }   // 1.6 kit l10_u7u8: the white winter coat, no snakes in the snow
             bits = new DetailKit.Bits(new[] { new Color(0.74f, 0.6f, 0.43f), new Color(0.95f, 0.89f, 0.76f), new Color(0.8f, 0.66f, 0.44f), new Color(0.36f, 0.24f, 0.14f), new Color(0.84f, 0.64f, 0.4f) });
             BuildHomes();
             RefreshUnits();
             FxManager.Exploded += OnExplosion; subscribed = true;
-            Debug.Log($"[OpenZ] DesertCritters L02: {rabs.Count} rabbits in {nRabbitHomes} burrows, {snks.Count} snakes in {nSnakeHomes} dens (roam cells {roamCells})");
+            Debug.Log($"[OpenZ] DesertCritters {game.level}: {rabs.Count} rabbits in {nRabbitHomes} burrows, {snks.Count} snakes in {nSnakeHomes} dens (roam cells {roamCells})");
         }
 
         void OnDestroy()
@@ -117,10 +123,160 @@ namespace OpenZ
         }
 
         int roamCells, nRabbitHomes, nSnakeHomes;
+        // Virgin Soldiers uses its own 1 m habitat mask, including its paved roads,
+        // new gravel links, both shuttle approaches, hut clearances and dry shoreline.
+        static readonly Vector2[] L01Homes = { new Vector2(20.5f, -26.5f), new Vector2(109.5f, -106.5f), new Vector2(34.5f, -156.5f), new Vector2(83.5f, -31.5f), new Vector2(17.5f, -100.5f), new Vector2(103.5f, -138.5f), new Vector2(67.5f, -97.5f) };
+        const string L01Roam =
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAL/B0AAAID/AAAAAAAAAACGHwZgAAAA+AEAAAAAAAAAzg/88wEAAODzfwAAAAAAgP8A/P8AAADg/38AAAAAAIB/APz/AAAAwP8f" +
+            "AAAAAACAfwD84QEAAMD/AAAAAAAA4H8A/sADAADA/wAAAAAAAOAHIP7AAwAAAP4AAAAAAADgAyD+wAMAAAD8AAAAAAAA4AP//8ADAAAA/AAAAAAA" +
+            "AOAD//8BAwAAAHwAAAAAAADgA///BwAAAAB8AAAAAAAA4If//wMAAAAAfgAAAAAAAOD///8BAAAAwB9wAAAAAADg////AAAAAMAPcAAAAAAAIP/h" +
+            "/wAAAADAD3gAAAAAAAD+wP8AAAAAwA8cAAAAAAAA/AB+AAAAAMAPDAAAAAAAAPwAfAAAAADAHw4AAAAAAAD+APwAAAAAwP8PAAAAAAAA/wD8AAAA" +
+            "AMD/DwAAAAAAgP8AhAAAAADA/w8AAAAAAID/AAAAAAAAwP8fAAAAAACA/wAAAAAAAADg/wAAAAAAgD8AAAAAAAAAwP8HAAAAAIAfAAAAAAAAAMDx" +
+            "BwAAAACAHwAAAAAAAADA4AcAAAAAgB8AAAAAAAAAwOAHAAAAAIAfAAAAAAAAAMDgBwAAAACAHAAAAAAAAADA4AEAAAAAABgAAAAAAAAAAAAAAAAA" +
+            "AAAwAAAAAAAAAAAAAAAAAAAA8AAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAAAADgAwAAAAAAAAAAAAAAAAAA4AMA" +
+            "AAAAAID/Az8AAAAAAOABAAAAAAD84Yc/AAAAAADggAEAAAAA/MDPPwAAAAAA4IABAAAAAPzA/z8AAAAAAOAAAQAAAAD+wP8/AAAAAADgAAEAAADA" +
+            "/4D/PwAAAAAA4AEBAAAAwP8B/z8AAAAAAOADAQAAAMDhA/8/AAAAAADghwEAAADgwAP/PwAAAAAAAP4BAAAA/EAA/z8AAAAAAAD8AQBgAP4AgA9+" +
+            "AAAAAAAA/AEA4P//APAP/gEAAAAAAPwBAPj//yHwD/4BAAAAAAD8Afj///8/8A/+AQAAAAAA8AH4D/7/f/gP/gEAAAAAAOAB+A/+//////8BAAAA" +
+            "AADggf8P/v//////AQAAAAAA8AH/D/7//////wEAAAAAAPgB/g/+//////8BAAAAAAD4Afz/////////AQAAAAAA8AH8/weA/////wEAAAAAAAAA" +
+            "/v8HgP////8BAAAAAAAAAB94AAAAAADgAQAAAAAAAIAfeAAAAAAA4AEAAAAAAACAHwAAAAAAAIABAAAAAAAAgB8AAAAAAACAAQAAAAAAAIAAgAEA" +
+            "AAAAgAEAAAAAAAAAAIABAAAAAIABAAAAAAAAAACA/4EHgAGAAQAAAAAAAAAAgP+BB4ABgAEAAAAAAAAAAOD///////8BAAAAAAAAAADggf//f+D/" +
+            "AQAAAAAAAAAA4AA/8D/A/wEAAAAAAACAAOAAH+A/wAcAAAAAAAAAgB/gAB/gP8AHAAAAAAAAAIAf4AAT4D/ABwAAAAAAAACA//+BAeB/4AcAAAAA" +
+            "AAAAgP///wDg//8HAABAAAAAAAAAAAAAAAAAAAAAwAEAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAIAAAAAAA" +
+            "AAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAABgAAAAAID/////f/gD/wEA4AAAAACA//9/+P+Bh/8BAOABAAAAgP//P/D/AM//AQDgAQD4/4H//z+A" +
+            "/wAf/gGA/wEA+P+B//8/AP8AD/wBgP8BAPD/gP//PwD/AA/8gcD/AQDgf4D//38A/wEP/IH//wEAwD+A////A/8DD/wB//8BAMA/gIf//4f/Ax/+" +
+            "Af7/AQDgf4CH/////wP//wH84QEA8v+AAR7g//+H//8B/MABAP7/gQEe4P//////Af7AAID//4EBAAAAgP//gQH/QACA//+BAQAAAID//4GB/wAA" +
+            "gP//gQEAAAAAAACAgf8hAAAGAIABAAAAAAAAgIH/fwAABACAAQAAAAAAAICB/38AAAQAgAEAAAAAAACAgf9/AAAEAIABBgAAfwAA4IH/HwAABgCA" +
+            "AQYAAH8AAICBHx4AAAYAgP///wP//wcAgA8cAAAGAAD+//8D//8HAIAPHAAAAgAA/P//h///AwCADxwAAAIAAPwP/v/B/wMAgA8cAAACAAD8D/7/" +
+            "wf8DAIAfHgAAAgAA/A/+/8H/AwCA/x8AAAIAAPwP/v/B/wMAgP8fAAAAAAD8D/7/wf8DAAD+DwAAAAAA/P//////AwAA/AcAAAAAAPz/////zwMA" +
+            "APwDAAAAAAD8///x/4cHAAD8AwAAAAAA/P//AfgDBwAA/AcAAAAAAAAAAAAAAAAAAPwPAAAAAAAAAAAAAAAAAAD8HwAAAAAAAAAAAAAAAAAA/B8A" +
+            "AAAAAAAAAAAAAAAAAPwfAAAAAAAAAAAAAAAAAAD8HwAAAAAAAAAAAAAAAAAA+B8AAAAA4A8AAAAA4P9/APgfAAAAAOAfAAAAAAD+/wf4DwAAAADg" +
+            "PwAAAAAA/P8H+AcAAAAf4P8AAAAAAPz/B/gDAAAAH+D/DwAAAAAA/Af4AwAAgD/w/w8AAAAAAPwPgAcAAM7///8PAAAAAAD8/wMPAAD+4f//DwAA" +
+            "AAAAHP4DHwAA/sD//x8AAAAAAAz8Ax8AAP6A////AwAAAAAA/AMfAAD+AP///wMAAAAAAPyHHwAA/gD/Af8DAAAAAAD8/x8AAP4B/wH/AwAAAAAA" +
+            "/v8fAAAcAP8B/wMAAAAAAH/4DwAACIT/AfwDAAAAAAA/8A8AAAD8wQH8AwAAAAAAP/AfAAAA/MEB+AMAAAAAgD/wPwEAAPjBAfgDAAAAAOA/8P8B" +
+            "AADwwT/4AwAAAADAf/jAAQAA8MGH/wMAAAAAwP//wAEAAPD/A/8DAAAAAMD/4MABAACA/wP+AwAAAADA/+DAAQAAAP8D/gMAAAAA4D/gwAEAAAD/" +
+            "A/4DAAAAAPwf4MMBAAAA/4f/AwAAAAD8H+BDAAAAAP//HwIAAAAA/B/gZwAAAADw/w8AAAAAAPx/YAAAAAAA4P8PAAAAAAA8f0AAAAAAAOD/DwAA" +
+            "AAAAHP4AAAAAAADg/w8AAAAAAAz8AQAAAAAA4P8fAAAAAAAMAAAAAAAAAOD//wAAAAAAHAAAAAAAAAD4HwAAAAAAAAAAAAAAAAAA/B8AAAAAAAAA" +
+            "AAAAAAAAAHgAAAAAAAAAAAAAAAAAAAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+
+        static readonly Vector2[] L03Homes = new[] { new Vector2(72.5f, -73.5f), new Vector2(38.5f, -164.5f), new Vector2(113.5f, -138.5f), new Vector2(106.5f, -28.5f), new Vector2(51.5f, -31.5f), new Vector2(110.5f, -91.5f), new Vector2(28.5f, -53.5f) };
+        const string L03Roam =
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAgAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAhoeHAAAAAHh4eAAAAAAAAAAMAAMDAwAAAAAwMPAAAAAAAA" +
+            "AAHAADAwMAAAAAMDDwAcgBAAAAAAAAh4eHGQAAAHh4gAGAAwAAACAAAM/PzzAAAAA8PAABAAcAAAAgAAD//39gAAAAHjgAAwAOAAAAIAAA//8/" +
+            "YAAAAB4wAAEAHgAAADAAAP//H2AAAAAeIAAAAD8AAAA4AAD//x9gAAAAHiAAAPD/BwAAOAAA//8fYAAAAD4gAAHwAwQAADgAgP//H2AAAAB+IA" +
+            "AD8AEAAAAwAOEA/x9gAAAAfiAAA/ABCAAAYIBAAP4fYAAAAH5ggAPwABAAAMD/QAD+P2AAAAB+4P8DcAAAAADA/wAA/H9gAAAAfuD/B3gAAAAA" +
+            "gP8AAPj/cAAAAP7w//9/AAAAAAL/AQD4/38AAAD+////fwAAAAACBx4A+P9/AAAA/v//H34AAAAAAgMcAPj/fwAAAP7//w98AAAAAAIDHAD4/3" +
+            "8AAAD+//8PfAAAAACEAxwA+P9/AAAA/v//A3wAAAAAAAIcAPj/fwAAAP7//wF8AAAAAAAAHAD4/38AAAD+//8BfgAAAAAAABwA+P9/AAAA/v//" +
+            "8/8AEAAAAAQeAPj/PwAAAP7/////ARgAAAD8HwD4/z8AAAD+j/v//wEYAAAA/h8A+P8/AAAA/Afx//8DHAAA/P8fAPj/PwAAAPwH4P//Bx4AAP" +
+            "7/HwD4/zxAAA78B+H//wceAAD+/z8A/H84QAAO/I8AB/4HHAAA/gAAAP4DAMAAHw7AAQAAABgAAH8AAAD+AQDA//8HgAEAAAAQAIB/AAAA/wAA" +
+            "4P//AAADAAAAEACAcwAAgH8AAPj/fwAAFgAAABgAAGEAAIB/AAD4/38AAD4AAAAcAABAAADA/wAA+P9/AAD+AAAAHgAAQOD///8BADD/fAAA/g" +
+            "f+Bx4AAADg//8fAwAAfvgAAP///wceAAAA4P//D36AAX744f////8HHgAAAOD//w/+wAD//PP/////Bz4AAADg//8P/n/A//8A/////wM+AAAA" +
+            "4P//H/9/4P9/AP7/f/gBHgAAQOD/////APj/PwDA/z/wAB4AAGjA////fwD4/x8AgP8/8AEeAAB4gP//P0AACP8PAAD8P/ADHgAAeAD/4R+AAA" +
+            "T+BwAA+D/gBx4AAHgA/8APgAEC/gd4APh/wAceAAB4gP/AB4ADAf4P+AD4fwAGHgAAeMD/wAcA/wH+D/AB8D8ABB4AAHjgP8APAP4D/w/wA+A/" +
+            "AAQcAAB44B+AfwD+//8P8B/gPwAEGAAAeOAfgH8Ah///D4Af8AMABBAAAHjgDwB/4AP//w8AH/gBGAYQAAB44AcA/vAD4f8PAD/8AfgHGAAAeO" +
+            "AHAP7/A8D/HwD/8ADwBxwAAHjgBwD+/wPA//8Df2AA4Ac+AAB44AcA/v8DwP//hz9gAOAHfgAAeOAHAP7/A8D///8fYADgB34AAHjgBwD+/wfg" +
+            "////H2AA4Ad+AAB44AcA/v8P8P///x9gAOAHfgAAeOAHAP7/D/j///8DYADgBw4AAHjgBwD+/w/8////AXAA4AcGAAB44AcA/v8f/v8PAAF4AO" +
+            "AHBgAAeOAHAP7/////BwAAeADgBwYAAHDgBwD+/////wMAAHgA4AcGAABg4AcA/v////8BAAF8AOAHBgAAYOAHAP7////PAYABfgDgBAYAAGAA" +
+            "DwDP////hwHAA38AYAAGAABgAB6Ah////4fg//9/AGAABgAAcAAegAP///9P4P///wDwBA4AAHAAAAAAAMD//+ADAAAAAAAeAABwAAAAAACA//" +
+            "/xAQAAAAAAPAAAcAAAAAAAgD8A8AEAAAAAAHgAAHAAAAAAAIAfAOABAAAAAABwAABwAAAAAACAAwDAAQAAAAAAcAAAMAAAAAAAgAEAgAEAAAAA" +
+            "AHgAABDg/////4EBAAAB8P8/8Ad8AAAA4P////+BAQAAAPj/PxAGfgAAAOD/////gQEAAID8/z8ABH4AAADg/////4EDAACAH/4/AAROAAAA4P" +
+            "////+BBwAAgA/8fwAEBgAAQOD/////gQ8AAIEP/P8DBAIAAEDgPwAA8IF/AP6BD/z/AwYCAABA4B8AAOCBfwD+gQ/8/wMHBgAAQOAPAADggQAA" +
+            "AIEf/v+HB04AAEDgBwAA8AEAAACA/////wd+AABg4AMAAMABAAAAgP////8HPgAAfuABAACAAQAAAID/////Bx4AAHzgAOD/gQEAAACA/////w" +
+            "ceAAB4YACAh4EBAAAAgIc/wP8HHgAAeGAAAAOBAQAAAIADH4D/Ax4AAHhgAAADwwEAAACAAx+A/wEeAAB4YOAAA/8BAAAAgAMPAP8AHgAAeODw" +
+            "AAP/AwAAAMABBwD+AR4AAHDg/wCH/wMAAAD+gAcA/gMeAABg4P8A//8HAAAA/gAGAP4HHAAAYODwgf//TwAAAP4ABAD+BxgAAGBg4P////8AAA" +
+            "D/AAQA/gcQAABgYADw/8P/f4D//wEEAP4HEAAAIOAA4P+B/3+A//8PBAD+BxgAAADgAQA/AP8HgP//HwYA/gccAAAA4AEAHgD+A4D//4cHAP4H" +
+            "HgAAAOABAAAA/gMA//8DBwD+Bx4AAADgAwAAAN8DAP7/AwcA/gceAAAAAH8AAIAPBwDw8wMHAP4HHgAAAAD+BMDABz4A4OEDBwD+Bx4AAAAA/s" +
+            "PzjwN+AODhggcA/gceAAAAAD6A4QcDfgDgc+APAH8EHgAAAAAewOEHJ38A8D+AH4A/AB4AAAAAHsDzB///APh/AB+APwAeAAAAAB4A/wP8/wEA" +
+            "cAADADwAHgAAAAAeAP4B+P8BAOAEAQB4BB4AAAAAAAAAAAAAAAAAAAAAAAceAAAAAAAAAAAAAAAAAAAAAAAGHgAAAAAAAAAAAAAAAAAAAAAABh" +
+            "4AAAAAAAAAAAAAAAAAAAAAAAYeAAAAAAAAAAAAAAAAAAAAAAAGHgAAAAAAAAAAAAAAAAAAAAAABhwAAAAAAAAAAAAAAAAAAAAAAAYYAAAAAAAA" +
+            "AAAAAAAAAAAAAAAHEAAAAAAA+AF+AAAAiH8H8B/8BxAAAAAAAPgD/wAAAAQ/DOAf/AcYAAAAAAD4/3/8//8HP/jgH8wHHAAAAAAA+PE/GP7/Bw" +
+            "H44D8GBh4AAAAAAPjgPwj8748A/PH/AwQeAAAAAAD44D8AhMd/APz//wMEHgAAAAAA+OA/AACHPwD+//8HBh4AAAAAAPjxHwAABz+A////hwce" +
+            "AABgAAD4/z8AAg8/AP///8cHHgAAcAAA+P8/4AMPPwD////vBx4AAHgAAPj/f/CHn38A/////wceAAA4AAD4////////A/////8HHgAAGAAA+P" +
+            "///////4f/////Bx4AAAggAPz//////////////wceAAAAYAD+//////////////8HHgAAAGAA/v/9//////z///8/Bz4AACDgAP//+P///3/4" +
+            "////HwY+AABg4P//f/D///8/8P///w8EHgAAcAAAAAAAAAAAAAAAAAAAAB4AAHgAAAAAAAAAAAAAAAAAAAAeAAB4AAAAAAAAAAAAAAAAAAAAHg" +
+            "AAeAAAAAAAAAAAAAAAAAAAAB4AAHgAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAAAAAAAAAAAAAAAHgAAAPz//8D//wAAAP//B+ADBB4AAAD8B/7h" +
+            "/38AAAD4/wfgAwQ+AAAA/AP88/9/AAAA8P8DwAMEfgAAAPwD/P//fwAAAPD/AYADBP4AAAD8A/z//38AAADw/wGAAwTOAQAAgAP8//9/AAAA8P" +
+            "8BgAMEhgEAAAAA/P//fwAAAPj/AYADBoYBAAAAAPz//x8AAAD+/wGAAweGAQAAAAD8//8PAAAA/v8BgIcHBgAAAAAM/P//DwAAAOD/AYD/BwYA" +
+            "ACAAD/z//w8AAADA/wGA/wcGAAAwAAz8//8PAAAAwP8BgP8HBgAAOAAY/v//HwAAAMD/AYD/BwYAADgA+P///38AAADA/wGA/wcGAABwAPD///" +
+            "9/AAAAwP8BgP8HBgAAIADg////fwAAAMD/AYD/BwYAAAAA4P///38AAADg/wGA/wcGAAAAAOD///9/AAAA/gECwP8HBgAAAADg//8ffwAAAP4A" +
+            "BAAAAAYAAAAA4P//D34AAAD+AAQAAAAMAAAAAOD//wd+AAAA/gAEAAAAGAAAAADgPz8DfAAAAAAABAAAABAAAAAA4B8eBnwAAAAAAAQAAAAQAA" +
+            "AAAOAPDCxyAAAAAAAMAAAAGAAAAADgDwz8YQAAAAAA/Afj/xwAAAAA8B8e/kAAAAAAADyPwPw/AAAAAPg/APxAAAAAAAAeXgD4fwAAAAD4HwD4" +
+            "4QAAAADwD3wA8H8AAAACwAAAAAAAAAAA4A8AIPB/AAAAAAAAAAAAAAAAAMAfAGD4fwAAAAAAAAAAAAAAAADADwAAAEAAAAAAAAAAAAAAAADg4Q" +
+            "cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAA==";
+        static readonly Vector2[] L04Homes = new[] { new Vector2(125.5f, -153.5f), new Vector2(47.5f, -170.5f), new Vector2(22.5f, -46.5f), new Vector2(114.5f, -51.5f), new Vector2(151.5f, -170.5f), new Vector2(109.5f, -199.5f), new Vector2(99.5f, -168.5f) };
+        const string L04Roam =
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAABwAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAGAAAAAAAAAAAAAAAAA4AAAAAAAAAwAEAAAAAAAAAAAAAAGAAAAAAAAAAAB4AAA" +
+            "AAAAAAAAAAAAAGAAAAAAAAAPADAAAAAAAAAwAAAABgAAAA+P8DgP9/OAAAwB8efvgD8OEfBgAAAP8/APD/AwEAAPjAwAMAAA/8YQAAAAD8AwD/" +
+            "PxAAAIAPDDwAAPDAHwYAAACAPwCA/4cBAAD44eEHAAAf/mEAAAAEwAMA8AMcAACAAAD8AADw8x8CAAAQADgAAB/gAQAAAACAPwAA//8BAAAAAI" +
+            "ADAPAAHAAAAAAA8AMA+P8TAAAAAAI8AAAHgAEAAAgAAA4A/4cfAgAAgOA/BgAwABgAAIABAGAA8D/w4QEAAB//wT8AAYABAAA4AAAGAP8BHx4A" +
+            "APD/H/wDAAAYAACA/wEgAPgP8MEBAAD//8E/AADAAQAA+D8AAYD/AB8YAADw/w/4BwAAHgAAgP8fGAD4D/gBAQAA//+A/38A4AEAAPj/wwGA/8" +
+            "AfAAAA8P8f/P8HAB4AAID//xAA+B/+AQAAAIcf9v//APABAAD4/wcAgP//AQAAADjwwP//H4AfAACA/z8AAPj/DwAAAPgBD/x/+AP8AQAA+P8B" +
+            "AIDh/wAAAIAP8MD/A/8PHwAAgP8PAAAI/A8AAAD4AA78H/B/4AEAAPh/AACAwP8AIACAD8Dh/wD/Ax4AAID/BwAACPwPAAQA+AD8/w/gH+ABAA" +
+            "D4/wAAgMD/AIAAgB/A//8A/AEMAAAA/38AABj+DwAAAMgP+P8PwB+AAAAA8P8HAID/fwAAAAD4Af//AfwBCAAAAP9/AAD4/wMAAAAAP/D//8A/" +
+            "gAAAAPD/DwPA/z8AAwQA8AP//x/+BwgAAAD//38A/v8DMOgAgD/wgf///4AAAADw4f8H4IE/AAEPgPyHDwAAAAAAAAAAAAAAAADwAwDgAPj/fw" +
+            "AAAAAAAAAAAAAAAAAAPgAADID//wcAAAAAAAAAAAAAAAAA4AMAwAD4/38AAAAAAAAAAAAAAAAAAD4AAA6A//8HAAAAAAAAAAAAAAAAAOAHEPIA" +
+            "/P9/AAAAAAAAAAAAAAAAAAD+/+EPgP//BwA/cPgPDAD///8/8B/g/wwwAPD/fyDwh///YQDg////h/8H/gQAAAD//wcC//z/PwcA/v////x/4A" +
+            "cAAAD4/38g4P//h38A4P//////Bz6AAADI//8HBvz/P/AHAP7/////f+ADAACA//9/4MD//wN/AOD//////wd+AAAA+P//Bw78/z/wBwD+////" +
+            "/3/gTwAAwP//f+DA//8DfwDg//////8H/AcAAPD+/Ace/v9/OAcA/v////9/gH8AAADABz7g//9/+GEA4P//////B/APAAAAeMAB/v//Ax8GAP" +
+            "7/////fwD/AQAAgA8M4P//P/BzAOD//////wf4PwAAAPjAAP7/8AP/BwD+/8P//3/A8wcAAIAPGOD/Bz7wfwDg/x/4H/4DHk4AAAD8AAP+P+CH" +
+            "/wcA/v+A/8Af4GEAAAD4D3Bg+AH+//8A8P8H+A/4AD4AAACA/wAHAh/g//8fgP9/gP8AH+ADAAAA+A9wIPAB/v//Afj/B/gP8AM+AAAAgP8ABw" +
+            "IfwP//P8D/f4D/AX/gAwQAADgAcCDwAfj//////wf4P/AHPvAAAIABgAeGH4AA/P///wCA/4d/4IccAAAYgH/g/wEEgP///wcA+P//B/6HAQCA" +
+            "APAH/h8gAMADAEAAgP//f+B/EAAAAAB+4P8DAQAYAAAIAPgf/gf+BwAAAADgB/5/CAAAAQCAAYD/wH/gfwAAAAAAYOD/TwAAIAAAOAD4D/wHfg" +
+            "gAAAAAAAT+/wcAAAQAAB+A/8B/4AMDAAAAAEDg//8AAAAAAOAD/A8cBj4QAAAAAAAE/v8fYAAAeAB+4P/hQOADAQAAAABAYPj/Aw8AwA/wD///" +
+            "BwQeAAAAAAAABgIf/49/wND/////PwAAAAAAAAAAMCDw4H/wHwb4/3/y/wMAAAAAAAAAAAECD/4H/38A//8D/j8AAAAAAAAIAAAg8OB/8P8H+P" +
+            "8/4P8DAAAAAACAAYAAhh//j/9zwP//B+N/AAAAAAAAGIAf4P////8fBv7/cQD8fwDgPwAAgAM8Av4/AD8AYOD/DwbB/wcA/gcAAPiHQSDAAeAB" +
+            "AAb+/+Ac/H8A4P8AAIA/EAQAGAAOAEDgAADw4w8EAAIAAAD8AUAAgAFgAAAABgAA/n8AAAAAAACAEwAGABAABgAAYAAAAAAAAAAAAAAAEAB4AA" +
+            "AAYAAABAYAAAAAAAAAAAAAAAEABwAAAAYAYGAAAAAAAAAAAAAAADgBYAAAAPAAAAYGAAAAAAAAAAAAAAgfAAYAAID+AWBgAAAAAAAAAAAAAIDh" +
+            "AWAAAAAAHwAGDgAAAAAAAAAAAAAIAAAGAAAA4AFg4AEAAAAAAAAAAAAAAABgAAAAAB4ABj4AAAAAAAAAAAAAAAAABgAAgOABQOD/AQAAAAAAAA" +
+            "AAAAAAcAAAABgfAAQOEAAAAAAAAAAAAAAAgAcAAMDDAUBgAAAAAAAAAAAAAAAAAHgAAAAeGDAGBgAAAABAAAAAAAAAAIAHAADggYF/IAAAAAAA" +
+            "BgAAAAAAAAB8AAACHzjwBwAAAAAAYAAAAAAAAADgBwDg/4EffgAAAOB/AAYAAAAAwAAAPgAA/x/4wAcAAACGB2AAAAAAAHAA4AEAAAAAAAAAAA" +
+            "AgcAAGAACAAAAGAAgAAAAAAAAAAAAAAgdwAAAAAABgAAAAAAAAAAAAAAAAIDCABwAAAAAABgAQAAAAAAAAAAAAAAIB+AAAAAAAQAAAAwAAAAAA" +
+            "AAAAAGAYgB8AAAAAAACAeAAAAAAAAAAAAAD+AfgAAAAAAAAA+Af+/z/8/38AAAAAAIAPAAAAAAAAgGGAx/+B//8HAAAAAAD4AQAAAAAAAAgEMA" +
+            "AAAPwPAAAAAAAAIwAAAAAAAIBAAAIAAIBhAAAAAAAAAAQAAAAAAAAABAAAAAAIBAAAAAAAAEAAAAAAAAAAQAAGAACAQAAAAAAAAAAEAAAAAAAA" +
+            "AAbgAAAAAAQAAAAAAABiIAAAAAAIAH4ABgAAAEAAAAAAAADgB/4BAACAAQAHAgAAAAAGAAAAAAgAfCAOAAAAGABgYAAAAAB4AOAHAAAAgAdAAA" +
+            "AAgAEABgYAAAAABAACAHgAAHgAAAAAABgAYGAAAAAAAAAAAIADCIAHAAAAAIAAAAYGAAAAAAAAAAAwgAFwIAAAAAAAAGBgAAAAAAAAAAAAghwA" +
+            "BgbAAAAAAAAGBgAAAAAAAAAAAMAAYGAAHgAAAABgYAAAAAAAAAAAAAAAAAYG8AMAAAAABgYAAAAAAAAAAAAAAGBggH8AAAAAMOAAAAAAAAAAAA" +
+            "AAAAAGBvgPAAAAgAEeAAAAAAAAAAAAAABgYAD/AQAAAAjgAQAAAAAAAAAAAAAABgbgHwAAAAABDgAeAAAAAAAAAAAAYGAA/AEAAAAgYAAQAQAA" +
+            "AAAAAAAAAAMGgB8AAAAABgaAAAAAAABAAAAAABhgAPgBAAgAcOAADAIAAAAgCAAAwIAADsAfAAAM4Af+/+AHgAcAhn8A4H8A4P//AQCAAH/g/x" +
+            "//AHwAYDAPAP8HAf7HPwAAGP8H/v////8HAILh//9/MOA/+AcAgP9/4P////9/ACAI/P//jwd+g/8AOPj/BwAAAAAAAAAAAAAAAADgI/gfgMf/" +
+            "fwAAAAAAAAAAAAAAAAAADsT8Afj//wcAAAAAAAAAAAAAAAAAYOCHH4D8/z8AAAAAAAAAAAAAAAAAAAY+8AGA//8BAAAAAAAAAAAAAAAAAGDAAw" +
+            "8A8P8PAAAAAAAAAAAAAAAAAABufngAAP/AAP7//wP/////Dw78wEDg/w8AQPgHGADg/3/4/////2DADwwA/n8AAMB/gAMA/P/P/////x8D/MAA" +
+            "4P8HAAD+D3gAwP////////8/wA8MAP5/AADg/wEHAPz/AAA8AADAA/7hAeD/BwAA/h9gAMD/BwAAAAAAOPD/PwAeTgAAwPwBBgD+PwAAAAAAAI" +
+            "f//wfgQAAAAIA/YCDw/wEAAAAAAOD//38ADgAAAAD4BwYC/xMAAAAAAAD+//8D4AAAAABI+HAg8B8CAAAAAADw//8/AAaEAACAA/8Hhv9gAAAA" +
+            "AOD/////AyDAHAAAPPB/4P8HBgAAAAD/////PwAC/AMAgAMPB/5/QAAAAODw/////wcgwH8AADBwYAD+BwAAAAAG/v////8HAvwHAACHAwbAfw" +
+            "AAAAAg4P////9/IMB/AAD4H2AA/AcAAAYAAP7/////BwL8BADI/wAGwH8AAGAAAOD/////f2DgBwCA/wdwAPwHAAAGAAD+/////wf+PwAA+EOA" +
+            "B+B/AABgAADg/////3/g/wMAwB8IeOD/DwgABwAA/v////8H/n8IAACAgQf+/4EBeAAA4P////9/4P/PAQAAODzg/x8cgAcAAv//////A/7/Hw" +
+            "AAgP8B/v8hAHwAYPj/////H+D//wAAAPgP4P8/AfgPAM//////gQD+/wcAAAD/AP7/HwD/Afj/////DwDg/z8AAADwH+D//wPgH4D//////wAB" +
+            "/j8BAAAA/wP+/38A/gP8/////w8w4P8BAAAA8H/g//8P8P//////f/gABv4PAAAAAP8Hzv///////////wMfQOD/AAAAAAB4YPj/Pv///////z" +
+            "/wDwT+HwAAAAAAA4T/x+H///////8D/0Dg/xMAAAAAMMD8Pwj8//////8/8A8E/v8BAAAAAAMAAAAAAAAAAAAAAAAA4P8fAACAAzAAAAAAAAAA" +
+            "AAAAAAAAAB7+AwCAPAADAAAAAAAAAAAAAAAAAODAfwAA+AMwAAAAAAAAAAAAAAAAAAAO/AMAgD8ABwAAAAAAAAAAAAAAAADgwB8AAPgDcAAAAA" +
+            "AAAAAAAAAAAAAAD/gBAIB/gAPA////PwAAAP/A/////wEPAAD4/x8A+P///wEAAPAf/v//fyDwAACA//8BgP///x8AAID/8////wMAHwAAyP8f" +
+            "APj///8BAAD4/////z8A8CcAAPj/AYD///8fAACA////wP8DhD8AAAB/GAD4////AQAA+P//B/g/wP8BAADwAwGA/z/wHwAAgP8PcAD/A/wfAA" +
+            "AAOBAA+P8BHgAAAOB/AA7gB8D/AQCAAAMBgP8fwAAAAAD8A8ABPgD+HwAAPDAQAPj/AwgAAADAHwA44AP//wEAAACGAYD/c4AAAAAA/AEABz7w" +
+            "/x8AAADgHwD4Hw4IAAAAwB8A4PADH+ABAAAA/wGA/8GBAQAAAP4BAPx/+AAcAAAA+B8A+B84/AEAAPg/AID//w/AAwAAgP8BgP8B/x8AAID/Hw" +
+            "Dw//8AfAAAAPg/AAQY4P8BAAD4/wMA/gcIwAcAAAD8ByAAAPwfAACA/38A4D8AADwAAACAfwACAID/AQAA+P8HAP8DAMABAAAA+A8AAAD4HwAA" +
+            "gP9/APg/AAAcAAAAgP8AAACA/wEAAPj/D8D/AwDAAQAAAPAPAAAf+B8AAID/////PwABHgAAAADyAADww/8BAAD4/////wPw/wFwAAAADgAA//" +
+            "8fAACA////xz8A/x8AAwAAwAAA8P//AQAA+PM/P/gD8P8BAAAAAAxAgP//HwAAgB/+4Yd/gP8fAAAAAOEAzM///wEAAPjADzz4z//zAQAAADgD" +
+            "YHjIAxAAAIAP/MCHfzgcDgAAAIAf4AMDEAACAAD84R9++AOBQAAAAAD4ATwwAADAHwAAAADAzz8wAAAAYADAH4CHBwAA+AEAAAAA+P+HBwEAAA" +
+            "YAAAAIAAD4AQAAAAAAAAAAAAAAAOAAAAAAAADAPwAAAAAAAAAAAAAAAAAeAAB4AAAA/gcAAAAAAAAAAAAAAADgAADAzwAAwP8AAAAAAAAAAAAA" +
+            "AAAAhvyH/P/8TwgAAAAAAAAAAAAAAAAAIIA8gP+EfwAAAAAAAAAAAAAAAAAAAACAAPgEyAcAAAAAAAAAAAAAAAAAAAAIAMgHQPgEAAAAAAAAAA" +
+            "AAAAAAAADIA8h/AIf/BAAAAAAAAAAAAAAAAAA=";
         void DecodeMask()
         {
-            mw = DesertCrittersData.Width; mh = DesertCrittersData.Height;
-            var bytes = System.Convert.FromBase64String(DesertCrittersData.MaskB64);
+            bool first = game.level == "L01";
+            mw = first ? 128 : DesertCrittersData.Width; mh = first ? 172 : DesertCrittersData.Height;
+            string encoded = first ? L01Roam : DesertCrittersData.MaskB64;
+            if (game.level == "L03") { mw = 152; mh = 196; encoded = L03Roam; }
+            if (game.level == "L04") { mw = 172; mh = 220; encoded = L04Roam; }
+            var bytes = System.Convert.FromBase64String(encoded);
             mask = new bool[mw * mh];
             for (int i = 0; i < mask.Length; i++) { mask[i] = (bytes[i >> 3] & (1 << (i & 7))) != 0; if (mask[i]) roamCells++; }
         }
@@ -128,7 +284,12 @@ namespace OpenZ
         bool Mask(float x, float z)
         {
             int i = Mathf.FloorToInt(x), j = Mathf.FloorToInt(-z);
-            return i >= 0 && j >= 0 && i < mw && j < mh && mask[j * mw + i];
+            if (i < 0 || j < 0 || i >= mw || j >= mh || !mask[j * mw + i]) return false;
+            if (!checkSnowBank) return true;
+            // Snow shelves round over the tile boundaries. Test the actual
+            // goal and quarter-metre hop samples, leaving burrow sites intact.
+            var shore = OzFrontier.Active;
+            return !shore || !shore.Ready || shore.DistanceToWater(x, z) >= 0.65f;
         }
 
         /// <summary>A spot a critter may stand on: roam mask and outside every parked-unit obstacle.</summary>
@@ -174,7 +335,8 @@ namespace OpenZ
 
         void BuildHomes()
         {
-            var h = DesertCrittersData.Homes; var cnt = DesertCrittersData.HomeCount; var kind = DesertCrittersData.HomeIsSnake;
+            var h = game.level == "L03" ? L03Homes : game.level == "L04" ? L04Homes : game.level == "L01" ? L01Homes : DesertCrittersData.Homes; var cnt = DesertCrittersData.HomeCount; var kind = DesertCrittersData.HomeIsSnake;
+            if (OzWinter.Wildlife(game.level)) OzL10Life.HareHomes(game, mask, mw, mh, out h, out cnt, out kind);   // 1.6 kit l10_u7u8: three burrows by the pines
             var rng = new System.Random(seed);
             for (int i = 0; i < h.Length; i++)
             {
@@ -184,7 +346,20 @@ namespace OpenZ
                 var b = DetailKit.Model("L02C_Burrow", root);
                 if (b)
                 {
-                    b.transform.SetPositionAndRotation(p + Vector3.down * 0.005f, Quaternion.Euler(0f, hm.yaw, 0f));
+                    var face = Quaternion.Euler(0f, hm.yaw, 0f);
+                    var rootPos = p + Vector3.down * 0.005f;
+                    if (game.level == "L03" || game.level == "L04")
+                    {
+                        // A level decal intersects the slope on both dune maps. Use the actual
+                        // tangent at each den and leave a millimetre of clearance at its lip.
+                        float d = hm.snake ? 0.24f : 0.36f;
+                        Vector3 normal = new Vector3(
+                            Ground(p.x - d, p.z) - Ground(p.x + d, p.z),
+                            2f * d, Ground(p.x, p.z - d) - Ground(p.x, p.z + d)).normalized;
+                        face = Quaternion.FromToRotation(Vector3.up, normal) * face;
+                        rootPos = p + Vector3.up * 0.0015f;
+                    }
+                    b.transform.SetPositionAndRotation(rootPos, face);
                     b.transform.localScale = Vector3.one * (hm.snake ? 0.7f : 1.1f);          // mound 3.6 cm high at most
                     DetailKit.SetMat(b, burrowMat, false);
                 }
@@ -208,13 +383,14 @@ namespace OpenZ
             public float lookYaw, lookTarget, lookT, earTw, earTwSide, nibble, alertK, rise; public Vector3 threat;
         }
         readonly List<Rabbit> rabs = new List<Rabbit>();
-        const float EnterRadius = 0.6f;                                                           // REVIEW-FIX: down the burrow only this close
+        const float EnterRadius = 0.6f;                                                                                                         
 
         Rabbit NewRabbit(int home, int idx)
         {
             var go = DetailKit.Model("L02C_Rabbit", root);
             if (!go) return null;
             DetailKit.SetMat(go, furMat, true);
+            if (OzWinter.Wildlife(game.level)) OzL10LifeR3.HareDress(go);   // 1.6 kit l10_u7u8 round 3: the winter coat with its markings + a contact shadow
             var r = new Rabbit { home = home, idx = idx, rng = new System.Random(seed * 31 + idx * 7919 + 17), go = go, tr = go.transform };
             r.body = DetailKit.Find(r.tr, "Body"); r.head = DetailKit.Find(r.tr, "Head");
             r.earL = DetailKit.Find(r.tr, "EarL"); r.earR = DetailKit.Find(r.tr, "EarR"); r.tail = DetailKit.Find(r.tr, "Tail");
@@ -222,7 +398,7 @@ namespace OpenZ
             if (r.body) { r.qBody = r.body.localRotation; r.bodyScale0 = r.body.localScale; }
             if (r.head) r.qHead = r.head.localRotation; if (r.earL) r.qEarL = r.earL.localRotation; if (r.earR) r.qEarR = r.earR.localRotation;
             if (r.legBL) r.qBL = r.legBL.localRotation; if (r.legBR) r.qBR = r.legBR.localRotation; if (r.legFL) r.qFL = r.legFL.localRotation; if (r.legFR) r.qFR = r.legFR.localRotation;
-            r.tr.localScale = Vector3.one * rabbitScale;
+            r.tr.localScale = Vector3.one * rabbitScale * (OzWinter.Wildlife(game.level) ? OzL10LifeR3.HareScale : 1f);   // 1.6 kit l10_u7u8 round 3: the winter hare x 1.5 (a speck at 35 m)
             r.turnRate = Rf(r.rng, rabbitTurnRate.x, rabbitTurnRate.y);
             r.st = RS.Hidden; r.t = 1f + (float)r.rng.NextDouble() * 12f;                                    // stagger the first appearance
             r.pos = homes[home].pos; go.SetActive(false);
@@ -304,8 +480,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>The hops ran out or the next one is blocked: into the burrow only when right at it (<= 0.6 m, REVIEW-FIX: a
-        /// hare never sinks into bare sand), else it sits down where it is and tries again later.</summary>
+                                                                                                                                
+                                                                                                            
         void ArriveOrIdle(Rabbit r, Vector3 home)
         {
             if (r.fleeHome && Flat(r.pos, home) < EnterRadius * EnterRadius) { r.st = RS.Enter; r.t = 0f; }
@@ -380,7 +556,7 @@ namespace OpenZ
         void PoseRabbit(Rabbit r, float dt, float now)
         {
             if (!r.go.activeSelf) return;
-            // REVIEW-FIX: the drawn body turns smoothly to the hop heading (700-1100 deg/s) instead of snapping up to 90 deg a hop
+                                                                                                                                   
             r.drawYaw = Mathf.MoveTowardsAngle(r.drawYaw, r.yaw, r.turnRate * dt);
             float bury = (1f - r.rise) * 0.42f * rabbitScale;
             r.tr.SetPositionAndRotation(r.pos + Vector3.down * bury, Quaternion.Euler(0f, r.drawYaw, 0f));
@@ -560,7 +736,7 @@ namespace OpenZ
                     else if (close) StartSnakeFlee(s, home);
                 }
             }
-            // REVIEW-FIX time limits: a flight ends after snakeFleeMax s (home if close, else a rest), a roam after snakeRoamMax s
+                                                                                                                                   
             if (s.st == SS.Flee && s.stateT > snakeFleeMax) { if (Flat(s.head, home) < 1.5f * 1.5f) GoHome(s, home, 0.5f); else { SetState(s, SS.Rest); s.t = 0f; s.dur = Rf(s.rng, 3f, 8f); s.speed = 0f; } }
             else if (s.st == SS.Out && s.stateT > snakeRoamMax) GoHome(s, home, 0.35f);
             switch (s.st)
@@ -690,8 +866,8 @@ namespace OpenZ
             SetState(s, SS.Enter); s.targetSpeed = 0.35f;
         }
 
-        /// <summary>REVIEW-FIX: a validated flight target: away from the threat, else a fan of directions either side (25 deg
-        /// steps up to 100 deg) at 8, 5.5 and 3.5 m, each on the roam mask with a free straight line.</summary>
+                                                                                                                              
+                                                                                                                
         bool FleeGoal(Snake s, Vector3 away, out Vector3 goal)
         {
             away.y = 0f; away = away.sqrMagnitude > 1e-4f ? away.normalized : Quaternion.Euler(0f, s.heading, 0f) * Vector3.forward;
@@ -783,15 +959,15 @@ namespace OpenZ
             if (verbose) Debug.Log($"[OpenZ] DesertCritters: snake {s.idx} killed, back in {s.t:F0} s");
         }
 
-        // ================================================================== threats, obstacles, hits
-        /// <summary>REVIEW-FIX (every 0.2 s): each unit view's position is tracked; a robot or vehicle that moved (0.35 m from its
-        /// last anchor, or moving in the sim) within the last movedWithin s is a threat (critters flee it, a moving vehicle runs them
-        /// over); parked vehicles and cannons are parkedObstacle-m obstacles and standing robots robotObstacle-m ones that critters
-        /// go round. Cannons never move, so they never scare anything. No allocation after warm-up.</summary>
+                                                                                                      
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                              
         void RefreshUnits()
         {
             unitCount = 0; obsCount = 0; stamp++;
-            foreach (var kv in game.Views)
+            foreach (var kv in game.LiveViews)
             {
                 var v = kv.Value;
                 if (!v || v.Dying || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
@@ -801,7 +977,7 @@ namespace OpenZ
                 tr.seen = stamp; tracks[kv.Key] = tr;
                 bool moved = o.Kind != ZKind.Cannon && clock - tr.lastMove < movedWithin;
                 bool fired = o.Kind != ZKind.Cannon && lastFire.TryGetValue(kv.Key, out var lf) && clock - lf < firedWithin;
-                bool standing = o.Kind != ZKind.Cannon && !moved && !fired;
+                bool standing = o.Kind != ZKind.Cannon && !moved && !fired;                 // task_critters_flee_sandworm: a few metres around standing units too
                 if (moved || fired || standing)
                 {
                     if (unitCount == unitPos.Length) { System.Array.Resize(ref unitPos, unitCount * 2); System.Array.Resize(ref unitVeh, unitCount * 2); System.Array.Resize(ref unitK, unitCount * 2); }
@@ -835,7 +1011,7 @@ namespace OpenZ
 
         void AddNoise(Vector3 at) { noisePos[noiseHead] = at; noiseT[noiseHead] = clock; noiseHead = (noiseHead + 1) % noisePos.Length; }
 
-        /// <summary></summary>
+        /// <summary>task_critters_flee_sandworm: gunfire / a blast within r m in the last `within` s (the nearest one).</summary>
         bool NoiseNear(Vector3 p, float r, float within, out Vector3 at)
         {
             at = Vector3.zero; float best = r * r; bool hit = false;
@@ -866,7 +1042,7 @@ namespace OpenZ
             {
                 var e = ev[i];
                 if (e.type == ZEventType.MissileFired)
-                {
+                {   // task_critters_flee_sandworm: a rocket / shell launch is loud gunfire too
                     lastFire[e.objId] = clock;
                     if (game.Views.TryGetValue(e.objId, out var mv) && mv) AddNoise(mv.transform.position);
                     continue;

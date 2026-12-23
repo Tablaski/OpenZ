@@ -1,4 +1,5 @@
 // OpenZ (GPL-3.0) - Commander Zod cameo: the voice lines (Resources/OpenZ/Zod/zod_lines.json = Materials/zod/voice/lines.json,
+// word timings + subtitle cues from whisper) and the performance script (Resources/OpenZ/Zod/zod_beats.json: gestures, camera
 // shots and effects anchored on words of each line). Plain data; ZodBriefing plays it.
 using System;
 using System.Collections.Generic;
@@ -21,11 +22,11 @@ namespace OpenZ
     [Serializable] public class ZodGesture : ZodBeatAt { public string clip; public bool bed; public float fade = 0.25f; public float hold = -1f; }
     /// <summary>Briefing camera shot (ZodFlyover.Shots) from a moment on; smooth = SmoothDamp time.</summary>
     [Serializable] public class ZodShot : ZodBeatAt { public string shot; public float smooth = 1.2f; }
-    /// <summary>Effect at a moment: "badge" (30th-anniversary stamp), "puff" (cigar glow + smoke), "exhale" (smoke cloud),
-    /// "chatter" (laugh jaw for `value` seconds), "framing:tight|medium|wide". v2 transmission fx: "punch" (zoom punch-in on his
-    /// face, value = strength, hold = seconds), "pull" (pull-out for `value` seconds), "thrust" (the fist jabs at the camera, hold
-    /// `value` s after the jab), "glitch" (signal burst: static, tearing, colour split + a static crackle; value = strength,
-    /// hold = seconds), "kick" (a jolt of the hand-held camera).</summary>
+                                                                                                                           
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                             
+                                                                           
     [Serializable] public class ZodFx : ZodBeatAt { public string fx; public float value = 1f; public float hold = -1f; }
     [Serializable]
     public class ZodBeatLine
@@ -38,7 +39,7 @@ namespace OpenZ
     }
     [Serializable] public class ZodBeatFile { public int version; public ZodBeatLine[] lines; }
 
-    /// <summary>Lines + beats loaded once per session from Resources; voice clips loaded on demand (Resources/OpenZ/Zod/Voice/&lt;id&gt;).</summary>
+                                                                                                                                                     
     public sealed class ZodLibrary
     {
         public const string LinesPath = "OpenZ/Zod/zod_lines", BeatsPath = "OpenZ/Zod/zod_beats", VoicePath = "OpenZ/Zod/Voice/";
@@ -74,7 +75,7 @@ namespace OpenZ
             Groups ??= new ZodLineGroups();
         }
 
-        public ZodLine Line(string id) => id != null && lines.TryGetValue(id, out var l) ? l : null;
+        public ZodLine Line(string id) => id != null && lines.TryGetValue(id, out var l) ? l : OzL10Briefing.RedLineFor(id);   // 1.6 kit l10_briefings: level 10's red line (its cue sheet)
         public ZodBeatLine Beats(string id) => id != null && beats.TryGetValue(id, out var b) ? b : new ZodBeatLine { id = id };
 
         public AudioClip Clip(string id)
@@ -82,6 +83,7 @@ namespace OpenZ
             if (string.IsNullOrEmpty(id)) return null;
             if (clips.TryGetValue(id, out var c) && c) return c;
             c = Resources.Load<AudioClip>(VoicePath + id);
+            if (!c) c = OzL10Briefing.RedClipFor(id);   // 1.6 kit l10_briefings: level 10's red clip (L10Cut/Voice/scene_L10_red)
             if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
             clips[id] = c;
             return c;
@@ -109,18 +111,22 @@ namespace OpenZ
         /// <summary>Random line of a group without repeats: every line of the group plays once, in random order, before any line
         /// comes back (a shuffle bag kept in PlayerPrefs, so across matches too), and a new round never opens with the line
         /// that was played last. Only lines whose clip exists.</summary>
-        public string Pick(string group)
+        public string Pick(string group) => Pick(group, null);
+        internal string Pick(string group, string[] extra)
         {
             var all = new List<string>();
             foreach (var id in Group(group)) if (Line(id) != null && Clip(id)) all.Add(id);
-            if (TeamColors.Swap && all.Exists(id => !TeamColors.NamesColour(Line(id).text))) all.RemoveAll(id => TeamColors.NamesColour(Line(id).text));
+            if (TeamColors.Swap && all.Exists(id => !TeamColors.NamesColour(Line(id).text))) all.RemoveAll(id => TeamColors.NamesColour(Line(id).text));   // task_team_color_setting
+            if (extra != null)
+                foreach (string id in extra)
+                    if (!all.Contains(id) && Resources.Load<TextAsset>("OpenZ/Zod/FieldReports/" + id + "_Cues")) all.Add(id);
             if (all.Count == 0) return null;
-            string key = "oz_zod_last_" + group, bagKey = "oz_zod_bag_" + group, last = PlayerPrefs.GetString(key, "");
+            string key = "oz_zod_last_" + group, bagKey = (extra == null ? "oz_zod_bag_" : "oz_zod_reports17_") + group, last = PlayerPrefs.GetString(key, "");
             var bag = new List<string>();
             foreach (var id in PlayerPrefs.GetString(bagKey, "").Split(',')) if (id.Length > 0 && all.Contains(id) && !bag.Contains(id)) bag.Add(id);
-            if (bag.Count == 0) bag.AddRange(all);                                    // a new round: every line again
-            // The most recent half of the group is never picked while another line is free, so a line cannot come back after
-            // only one or two others when a new round starts (it stays in the bag for later in the round).
+            if (bag.Count == 0) bag.AddRange(all);                                                                    
+                                                                                                                             
+                                                                                                           
             string recentKey = "oz_zod_recent_" + group;
             var recent = new List<string>();
             foreach (var id in PlayerPrefs.GetString(recentKey, "").Split(',')) if (id.Length > 0) recent.Add(id);

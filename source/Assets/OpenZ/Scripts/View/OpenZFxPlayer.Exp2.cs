@@ -4,36 +4,44 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary></summary>
+                                                                                                                       
     public enum Exp2Kind { None = 0, Small = 1, Medium = 2, Big = 3, Salvo = 4, BuildingHit = 5 }
 
-    /// <summary>
-    /// blown-out white core at 40-50 % of its peak inside an orange body at 70 %+ with a red halo, no pre-flash, no fade-in; the
-    /// core keeps growing 200-600 ms, holds, drops sharply; the fireball NEVER rises (bottom pivot, it shrinks toward its base)
-    /// and cools white, gold, saturated orange, red-orange, crimson; hundreds of long velocity-stretched sparks with yellow-white
-    /// heads and red bodies, light drag + gravity, sliding on the ground, outliving the fireball by ~1 s; a strong orange point
-    /// light for ~1-2 s; one small camera kick through the existing gated shake. Per-variant layer timelines are keyed in real ms
-    /// (spec sections 3, 4, 5, 6, 7) and baked into each channel's size / colour over lifetime; every instance gets its own
-    /// deterministic variation (size, timing, spark count / speed, light, billow layout, rotation) so no two read the same.
-    /// Picked per event alongside the current blast (LegacyMatch / MlrsSalvo, spec section 9) with Exp2Chance; Exp2Force is a
-    /// session-only QC override (-1 mix, 0 all current, 1 all exp2). Budget: 3 Big + 6 Medium + 12 salvo balls alive, over it
-    /// the current explosion plays. Sounds = our existing banks layered per spec section 8.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                
+                                                                                                                                 
+                                                                                                                                
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                                  
+                                                                                                                            
+                                                                                                                            
+                                                                                                                              
+                                                                                                                              
+                                                                                            
+                  
     public partial class OpenZFxPlayer
     {
-        // ------------------------------------------------------------------------------------------------ knobs (session only)
-        /// <summary>Spec section 9 default 0.45: scales every per-event chance (vehicle 0.45, salvo 0.5, building 0.4, ...).</summary>
+                                                                                                                                
+                                                                                                                                       
         public static float Exp2Chance = 0.45f;
-        /// <summary>QC override, session only (never saved): -1 = the normal mix, 0 = every event current, 1 = every event exp2.</summary>
+                                                                                                                                           
         public static int Exp2Force = -1;
         public static bool Exp2LogConsole;
         public static int Exp2Total, Exp2Fallbacks;
+                                                                                                                                                   
+                                                                                                                                                 
+                                                                                                                                                 
+                                                                                                                                                
+                                                                                                                    
+        public static bool E2SmokeGrey = true;
         public static readonly int[] Exp2ByKind = new int[6];
         public static readonly List<string> Exp2Log = new List<string>();
         public const int Exp2MaxBig = 3, Exp2MaxMedium = 6, Exp2MaxSalvo = 12;
 
-        // ------------------------------------------------------------------------------------------------ timelines (ms, U)
-        // Medium = E2 (spec 3.1 / 6), Big = E3 (4 / 7), Small = S3 (7), Salvo = E1 A-C (5.1 / 7, decay borrowed from D)
+                                                                                                                             
+                                                                                                                        
         static readonly float[] M_Core = { 0, .28f, 33, .30f, 67, .37f, 100, .40f, 133, .49f, 200, .58f, 300, .67f, 467, .78f, 633, .80f, 667, .61f, 800, .54f, 1000, .50f, 1100, 0f };
         static readonly float[] M_Rim = { 0, .43f, 67, .52f, 133, .64f, 200, .73f, 300, .82f, 467, .93f, 633, .95f, 667, .76f, 800, .69f, 1000, .65f, 1100, .55f, 1250, .40f };
         static readonly float[] M_Body = { 0, .81f, 133, 1.07f, 200, 1.20f, 633, 1.22f, 667, 1.04f, 833, .88f, 967, .79f, 1133, .64f, 1267, .49f, 1367, .33f, 1467, .14f, 1533, 0f };
@@ -51,7 +59,7 @@ namespace OpenZ
         static readonly float[] V_Rim = { 0, .34f, 33, 1.10f, 100, 1.37f, 167, 1.50f, 300, 1.60f, 467, 1.70f, 633, .60f, 967, 0f };
         static readonly float[] V_Body = { 0, .91f, 33, 1.96f, 67, 2.05f, 100, 2.33f, 300, 2.40f, 467, 2.40f, 633, 1.70f, 900, 1.20f, 1100, .80f, 1250, .95f, 1400, .55f, 1633, 0f };
         static readonly float[] V_Halo = { 0, 1.8f, 100, 2.4f, 500, 2.6f, 1000, 1.6f, 1400, 1.0f, 1900, 0f };
-        // L11 light, normalised (spec 6 Medium, 7 Big / Small)
+                                                               
         static readonly float[] M_Light = { 0, .55f, 67, .55f, 167, .65f, 267, .85f, 367, .97f, 467, 1f, 633, 1f, 767, .97f, 867, .92f, 1133, .45f, 1500, .12f, 2000, 0f };
         static readonly float[] B_Light = { 0, .6f, 67, .75f, 200, 1f, 300, 1f, 500, .9f, 700, .65f, 1000, .4f, 1400, .15f, 1800, 0f };
         static readonly float[] S_Light = { 0, .5f, 133, 1f, 400, 1f, 900, 0f };
@@ -95,10 +103,10 @@ namespace OpenZ
             var g = new Gradient(); g.SetKeys(ck, ak); return g;
         }
 
-        /// <summary>Spec section 6 spark ramp (linear RGB x HDR, normalised by the x6 head; green of the 15-75 % keys lowered
-        /// per the spec's tuning rule so the body fringe reads red, R-G >= 150).</summary>
+                                                                                                                              
+                                                                                           
         static Gradient SparkRamp(float alphaFrom)
-        {
+        {   // task_exp2_sparks_fix: young sparks orange at once (the x6 additive yellow-white keys read as pale white needles on the
             // sand); the white-hot read now comes from the comet head (shader _CoreColor), the body cools orange -> red -> crimson
             return Grad(new[] { Lin(1f, .42f, .12f, 1f), Lin(1f, .16f, .03f, .6f), Lin(1f, .06f, .012f, .42f), Lin(.9f, .025f, .02f, .27f), Lin(.7f, .01f, .03f, .12f) },
                         new[] { 0f, .1f, .35f, .7f, 1f }, new[] { 1f, 1f, 0f }, new[] { 0f, alphaFrom, 1f });
@@ -131,10 +139,10 @@ namespace OpenZ
                 cooling = cooling, heatBias = 0f, heatOpacity = true, opacityRim = opRim, opacityCore = opCore,
                 noiseAmt = noise, noiseScale = 2.1f, boil = 1.2f, spin = 0.35f, sizeCurve = FxSizeCurve.Constant, alphaCurve = FxAlphaCurve.One };
 
-        /// <summary>
-        /// The old def was a 0.6 alpha-over streak at x2.5 (head 2.5, body ~1.2 = under the 1.25 bloom
-        /// threshold, and it darkened the sand behind it) drawn as a uniform box; now pure additive at the spec's x6 head, drawn as a
-        /// comet (round white-hot HDR head + tapered dimming tail, shader _StreakTaper) on a short base length.</summary>
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                          
         static FxChannelDef SparkDef(string name, int cap, float gravity) =>
             new FxChannelDef { name = name, shape = FxShape.Streak, capacity = cap, queue = 3049, opaqueness = 0f, tint = Color.white,
                 intensity = 6f, coreColor = Hx("#FFF4D8"), coreMix = 0.7f, squareness = 0.55f, stretch = true, lengthScale = 3f,
@@ -144,11 +152,11 @@ namespace OpenZ
         /// <summary>Spark taper: head (1 + x) brighter than the body front.</summary>
         public static float Exp2SparkTaper = 0.6f;
 
-        /// <summary>
-        /// drag 2.5 takes 10 m/s to 8.75 m/s in 0.5 s, 1 m/s to 0 in 0.4 s), not the exponential 1/s rate the spec's spark model
-        /// (and this code) assumed, so the old 0.6-1/s "drag" left 15-50 m/s sparks practically ballistic: they flew 3-10U and fell
-        /// like rain. The spark channels now get a real exponential drag v *= exp(-k dt) per particle in StepExp2 (k in
-        /// [dragLo, dragHi] by the particle's random seed); gravity stays Unity's, so falling sparks reach g / k, then slide.</summary>
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                        
+                                                                                                                                        
         void SparkPhysics(Channel c, float velScale, float dragLo, float dragHi)
         {
             if (c == null) return;
@@ -182,7 +190,7 @@ namespace OpenZ
             if (e2Ready || !fxShader) return;
             e2Ready = true;
             var W = Color.white;
-            // ---- white cores (L2): additive, HDR white x8, the last share yellowing (spec 3.2 / 4 / 7)
+                                                                                                         
             var gM = Grad(new[] { Hx("#FDFDFA"), Hx("#FDFDFA"), LinK(Hx("#FEF7C7"), 3f / 8f) }, new[] { 0f, .82f, 1f }, new[] { 1f, 1f, 0f }, new[] { 0f, .9f, 1f });
             var gB = Grad(new[] { Hx("#FDFDFD"), Hx("#FDF9D8"), LinK(Hx("#F9F5C2"), .55f) }, new[] { 0f, .5f, 1f }, new[] { 1f, 1f, 0f }, new[] { 0f, .9f, 1f });
             var gS = Grad(new[] { Hx("#FDFDFA"), Hx("#FDFDFA"), LinK(Hx("#FDF8B7"), .6f) }, new[] { 0f, .71f, 1f }, new[] { 1f, 1f, 0f }, new[] { 0f, .9f, 1f });
@@ -204,8 +212,9 @@ namespace OpenZ
             // ---- orange bodies (L4): noise-eroded billows on a per-variant heat ramp that cools orange -> red-orange -> crimson
             // (Big -> dark maroon smoke, Salvo -> crimson, never grey); the cool shell occludes, the hot heart is additive
             var aBody = Grad(new[] { W, W }, new[] { 0f, 1f }, new[] { 1f, 1f, .75f, 0f }, new[] { 0f, .6f, .85f, 1f });
-            // (G / B too high); the ramps are authored in linear with low green / no blue (like fx_v2's FireV2*) so the screen shows
-            // the spec's saturated orange #EF7B34-#F97B3C, red-orange edge and crimson end
+                                                                                                                                       
+                                                                                                                                     
+                                                                                           
             Color L(float r, float g, float b) => new Color(r, g, b, 1f);
             e2Body[1] = E2Ch(BodyDef("e2s_body", L(2.4f, .62f, .1f), L(2.0f, .36f, .03f), L(1.6f, .18f, .01f), L(.9f, .06f, .01f), L(.25f, .03f, .02f), .7f, .9f, .35f, .28f),
                 KeyCurve(S_Body, out mul), mul, aBody, .5f);
@@ -215,8 +224,8 @@ namespace OpenZ
                 KeyCurve(B_Body, out mul), mul, aBody, .3f);
             e2Body[4] = E2Ch(BodyDef("e2v_body", L(2.4f, .62f, .1f), L(2.0f, .34f, .03f), L(1.6f, .16f, .01f), L(.9f, .05f, .02f), L(.45f, .03f, .02f), .75f, .7f, .25f, .30f),
                 KeyCurve(V_Body, out mul), mul, aBody, .5f);
-            for (int i = 1; i < 5; i++) if (e2Rim[i] != null) e2Rim[i].mat.SetVector("_Color", i == 3 ? new Vector4(1f, .5f, .08f, 1f) : new Vector4(1f, .45f, .1f, 1f));   // gold / peach rim, linear
-            // ---- red halos (L5): radial inner #F03C0C -> outer #B73713, x1.2 -> x1.5 (267-500) -> 0 (spec C9); salvo = crimson afterglow
+            for (int i = 1; i < 5; i++) if (e2Rim[i] != null) e2Rim[i].mat.SetVector("_Color", i == 3 ? new Vector4(1f, .5f, .08f, 1f) : new Vector4(1f, .45f, .1f, 1f));                              
+                                                                                                                                           
             var hA = Grad(new[] { W, W }, new[] { 0f, 1f }, new[] { .8f, 1f, 1f, .667f, .4f, 0f }, new[] { 0f, .14f, .26f, .53f, .74f, 1f });
             var hAB = Grad(new[] { W, W }, new[] { 0f, 1f }, new[] { .7f, 1f, .7f, .35f, 0f }, new[] { 0f, .3f, .62f, .8f, 1f });
             var hV = Grad(new[] { Hx("#FFFFFF"), Hx("#E0B0A8"), Hx("#D08A8A") }, new[] { 0f, .5f, 1f }, new[] { .8f, 1f, .7f, 0f }, new[] { 0f, .25f, .7f, 1f });
@@ -234,10 +243,11 @@ namespace OpenZ
                     e2Halo[i].mat.SetVector("_Color", i == 4 ? new Vector4(.7f, .03f, .02f, 1f) : new Vector4(.85f, .06f, 0f, 1f));
                     e2Halo[i].mat.SetVector("_CoreColor", i == 4 ? new Vector4(1.3f, .08f, .02f, 1f) : new Vector4(1.5f, .13f, 0f, 1f));
                 }
-            // ---- sparks (L6 crown, L7 ballistic + fast 15 %, Big starburst, L8 embers): spark ramp, light drag, gravity 2.5U/s^2, slide
-            // ~2.5/s drag (the old 0.6-1/s drag + 6-10U/s fast ones flew 3-10U = "rain going too far"); stretch 0.12 s (was 0.16 s on
-            // 6-10U/s = 1-1.6U lines), gravity ~1.8-2.2U/s^2 at the usual U 5 m (was up to 16 m/s^2 = falling rain)
-            // stretch 0.06-0.07 s: a short comet (head + 0.1-0.3U tail early, ~0.13U late), not a line
+                                                                                                                                          
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                    
+                                                                                                       
             var sDef = SparkDef("e2_spark_s", 700, 4.5f); sDef.minWidth = .12f;
             e2SparkS = E2Ch(sDef, null, 1f, SparkRamp(.7f), 0f); SparkPhysics(e2SparkS, .06f, 2.4f, 3f);
             e2SparkM = E2Ch(SparkDef("e2_spark_m", 2600, 9f), null, 1f, SparkRamp(.7f), 0f); SparkPhysics(e2SparkM, .07f, 2.2f, 2.8f);
@@ -257,7 +267,7 @@ namespace OpenZ
             e2FireRing = E2Ch(new FxChannelDef { name = "e2_firering", shape = FxShape.BandUV, capacity = 40, queue = 3031, opaqueness = .6f, tint = Color.white,
                 intensity = 1.4f, bandInner = .72f, bandSides = 0f, flat = true, sizeCurve = FxSizeCurve.Lerp, sizeEnd = 1.15f, alphaCurve = FxAlphaCurve.One },
                 null, 1f, Grad(new[] { Hx("#FFC97C"), Hx("#F48325") }, new[] { 0f, 1f }, new[] { 1f, 1f, 0f }, new[] { 0f, .7f, 1f }), 0f);
-            if (e2FireRing != null) e2FireRing.mat.SetVector("_Color", new Vector4(1f, .25f, .02f, 1f));
+            if (e2FireRing != null) e2FireRing.mat.SetVector("_Color", new Vector4(1f, .25f, .02f, 1f));   // Play check 03:20: saturated orange over the sand (white read as a pale disc)
             var roll =BodyDef("e2_roll", LinHdr("#FFC97C", 2.8f), LinHdr("#F48325", 2.3f), LinHdr("#E12401", 1.6f), LinHdr("#9D170C", 1.0f), LinHdr("#5C1C1D", .8f), 1f, .9f, .15f, .35f);
             roll.capacity = 120; roll.sizeCurve = FxSizeCurve.Lerp; roll.sizeEnd = 1.6f; roll.alphaCurve = FxAlphaCurve.BillowFade;
             e2Roll = E2Ch(roll, null, 1f, null, .4f);
@@ -280,6 +290,19 @@ namespace OpenZ
         }
 
         int CountExp2Channels() { int n = 0; foreach (var k in channels.Keys) if (k.StartsWith("exp2_")) n++; return n; }
+
+        /// <summary>1.6 kit perf16_exp2_warm (View/OzExp2Warm.cs, switch OzExp2Warm.On): EnsureExp2 run ahead, in the level's first
+        /// frames: the same channels and lights (emitting nothing, lights off), only made before the match instead of in the frame of
+        /// the first big explosion. Returns the ms of work, -1 = nothing built (no effect player yet, or built already).</summary>
+        public static double WarmExp2()
+        {
+            var z = I; if (!z || !z.enabled || z.e2Ready || !z.fxShader) return -1;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            z.EnsureExp2();
+            return sw.Elapsed.TotalMilliseconds;
+        }
+        /// <summary>Checks: the big explosion's channels exist.</summary>
+        public static bool Exp2Built => I && I.e2Ready;
 
         // ------------------------------------------------------------------------------------------------ L11 lights
         sealed class E2Light { public Light l; public float age = 99f, life, peak, refreshAt = -1f; public float[] curve; }
@@ -308,7 +331,7 @@ namespace OpenZ
             return best;
         }
 
-        // ------------------------------------------------------------------------------------------------ pick (spec section 9)
+                                                                                                                                 
         struct E2Cell { public int n; public float t; }
         readonly Dictionary<long, E2Cell> e2Cells = new Dictionary<long, E2Cell>();
         readonly List<(float end, Exp2Kind k)> e2Alive = new List<(float, Exp2Kind)>();
@@ -340,9 +363,9 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Spec section 9: does this event play exp2 (want) instead of the current blast? chance = the event's table value
-        /// x Exp2Chance / 0.45, deterministic per event id; water, budget and the 10 m cell rule (never more than 2 exp2 in a row in
-        /// one cell within 1 s) fall back to the current explosion.</summary>
+                                                                                                                                    
+                                                                                                                                     
+                                                                              
         public static Exp2Kind Pick(Exp2Kind want, float chance, Vector3 at, int id)
         {
             var z = I; if (want == Exp2Kind.None || !z || !z.isActiveAndEnabled || !z.fxShader || Exp2Force == 0) return Exp2Kind.None;
@@ -350,7 +373,7 @@ namespace OpenZ
             z.e2Cells.TryGetValue(key, out var cell);
             bool roll = Exp2Force == 1 || Hash01(id) < chance * Exp2Chance / 0.45f;
             if (!roll) { z.e2Cells[key] = new E2Cell { n = 0, t = now }; return Exp2Kind.None; }
-            if (IsWaterTile(at) && z.WetAt(at)) return Exp2Kind.None;
+            if ((IsWaterTile(at) || OzLava.SurfaceAt(at, out _)) && z.WetAt(at)) return Exp2Kind.None;
             if (Exp2Force != 1 && cell.n >= 2 && now - cell.t < 1f) { z.e2Cells[key] = new E2Cell { n = 0, t = now }; return Exp2Kind.None; }
             if (!z.BudgetOk(want)) { Exp2Fallbacks++; return Exp2Kind.None; }
             z.e2Cells[key] = new E2Cell { n = cell.n + 1, t = now };
@@ -376,12 +399,13 @@ namespace OpenZ
         sealed class SalvoBall { public Vector3 pos; public float U, last; public E2Light light; }
         readonly List<SalvoBall> salvoBalls = new List<SalvoBall>();
 
-        /// <summary>One exp2 explosion. U = the spec's size unit in metres (LegacyMatch derives it from the event, spec 7 scale guide);
-        /// s = the event's M12 strength (camera kick, ground light, scorch use the current gates with it); overlay = drawn on top of
-        /// the current blast (building destruction): no events / shake / scorch of its own. vehicle = dark metal debris + maroon smoke.</summary>
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                                  
         public bool Exp2(Vector3 at, float U, Exp2Kind k, int id, float s, FxBlastKind kind, bool overlay = false, bool vehicle = false)
         {
             if (!enabled || k == Exp2Kind.None) return false;
+            if (!e2Ready) { var ozSw = System.Diagnostics.Stopwatch.StartNew(); EnsureExp2(); Debug.Log("[OpenZ Perf] exp2 channels built at the first big explosion: " + ozSw.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms in that frame"); }   // 1.6 kit perf16_exp2_warm: log only
             EnsureExp2();
             if (e2Core[2] == null) return false;
             if (id < 0) id = ++serial;
@@ -418,8 +442,8 @@ namespace OpenZ
             if (Exp2LogConsole) Debug.Log(line);
         }
 
-        /// <summary>Salvo: a hit within 0.5U and 300 ms of the last one on a spot refreshes that ball (new core / body set + a fresh
-        /// crown, its light back to the hold) instead of stacking a new ball (spec 7 Exp2_Salvo).</summary>
+                                                                                                                                     
+                                                                                                            
         bool SalvoRefresh(Vector3 at, float U, int id, float tj, float sk, float sv, float lk)
         {
             float now = Time.time;
@@ -502,7 +526,7 @@ namespace OpenZ
             }
             if (v == 3)
             {   // starburst spikes +100..+233, ground fire ring +267..+500 + rolling billows, 2-3 burning secondaries +600..+1000
-                int nsp = Mathf.RoundToInt((26 + 12 * Rand()));
+                int nsp = Mathf.RoundToInt((26 + 12 * Rand()));                       // task_exp2_sparks_fix: fewer, thicker glowing spikes
                 for (int i = 0; i < nsp; i++)
                 {
                     var d = RandDir(0.55f); var p = b + Vector3.up * (0.45f * pCore * U) + d * (0.5f * pCore * U);
@@ -545,7 +569,7 @@ namespace OpenZ
                 {
                     var o = new Vector3(Rand() - 0.5f, Rand() * 0.4f, Rand() - 0.5f) * (0.5f * pBody * U);
                     EmitP(e2Smoke, b + Vector3.up * (0.3f * U) + o, new Vector3((Rand() - 0.5f) * 0.2f * U, 0.3f * U, (Rand() - 0.5f) * 0.2f * U), 2.5f * tj,
-                        0.6f * U * (0.85f + 0.3f * Rand()), i % 2 == 0 ? Hx("#5C1C1D") : Hx("#381B21"), 0.9f, (0.7f + 0.25f * Rand()) * tj);
+                        0.6f * U * (0.85f + 0.3f * Rand()), E2SmokeGrey ? (i % 2 == 0 ? Hx("#4A443E") : Hx("#38332F")) : (i % 2 == 0 ? Hx("#5C1C1D") : Hx("#381B21")), 0.9f, (0.7f + 0.25f * Rand()) * tj);   // 1.5 pass 6b: dark grey-brown (was maroon)
                 }
             }
             if (k == Exp2Kind.BuildingHit)
@@ -571,7 +595,7 @@ namespace OpenZ
         void Sparks(Vector3 centre, float gy, float U, int v, float sk, float sv, float tj, float pCore, bool refresh)
         {
             var W = Color.white;
-            float width = Mathf.Clamp(0.02f * U, 0.09f, 0.2f);
+            float width = Mathf.Clamp(0.02f * U, 0.09f, 0.2f);                  // task_exp2_sparks_fix: the channel floor (0.15 m, Small / crown 0.12) rules at U 5 (was 0.07 m lines)
             // L6 crown: short streaks from the core rim at +100..+300, uneven (2-3 sectors favoured), drag 3/s, no gravity
             int crown = Mathf.RoundToInt((v == 1 ? 35 : v == 4 ? 100 : 100) * sk);
             if (v != 3)
@@ -605,7 +629,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>
+        /// <summary>task_exp2_sparks_fix: a fanned spray, not a sphere of rain: 40 % clumped into two favoured sectors per blast, the
         /// rest all round; 75 % at 7-38 deg elevation, 25 % steeper (to ~70 deg), never straight up; skidders leave near-flat and slide.</summary>
         Vector3 FanDir(float s0, bool skid)
         {
@@ -632,10 +656,10 @@ namespace OpenZ
             }
         }
 
-        // ------------------------------------------------------------------------------------------------ proof helper
+                                                                                                                        
         ParticleSystem.Particle[] e2Buf;
-        /// <summary>
-        /// drawn = width x lengthScale + speed x velocityScale), how many left 1 / 2 / 3U, and the hottest HDR head value.</summary>
+                                                                                                                                     
+                                                                                                                                     
         public string Exp2SparkStats(Vector3 c, float U)
         {
             if (!e2Ready) return "exp2 not built";
@@ -668,7 +692,7 @@ namespace OpenZ
         }
         static float Qt(List<float> l, float q) => l[Mathf.Clamp(Mathf.RoundToInt(q * (l.Count - 1)), 0, l.Count - 1)];
 
-        // ------------------------------------------------------------------------------------------------ sound (spec section 8)
+                                                                                                                                  
         void Sounds(Vector3 at, float U, Exp2Kind k, bool vehicle, float tj, bool quiet)
         {
             var ad = AudioDirector.I; var au = CombatAudio.I;
@@ -732,7 +756,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Proof helpers: live exp2 particles per layer group and the active exp2 lights.</summary>
+                                                                                                             
         public string Exp2Census()
         {
             if (!e2Ready) return "exp2 not built";

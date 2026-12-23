@@ -5,31 +5,34 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Scaled from its 5.4 m napalm pool to a flamer patch of 1.3-2.6 m (readable at the RTS zoom):
-    /// <list type="bullet">
-    /// <item>the burning surface (v3NapalmSurface): a seeded three-lobe footprint, near-black char, hot flowing fBm spots, glowing
-    /// cracks and an HDR orange heart, emissive x5.2, diffuse x (1 - a); drawn as a ground-conforming grid 4 cm over the terrain
-    /// the light budget gives it no real light);</item>
-    /// <item>upright flame tongues (NAPALM_POINT_VERTEX / FRAGMENT): camera-right x world-up quads rooted in the ground, each with
-    /// its own life cycle (fract(seed + t speed .52)), height mix(1.1, 3.6) x the patch scale, sway, feathered tongue shape,
-    /// HDR yellow core; embers rising 1.55 life^2 and shrinking;</item>
-    /// <item>fade in .25 s, out over the last .75 s, rise .55 -> 1, flicker .82 + .14 sin(1.85 t) + .04 sin(7.9 t) (update());</item>
-    /// <item>dark smoke every .5 s off the patch ('dark', v (.12, 1.6, .06), 1.6 s, 1.1).</item>
-    /// </list>
-    /// A new hit within reach of a live patch refreshes it and lets it grow (up to MaxRadius) instead of stacking patches.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                 
+                                                                                                                
+                            
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                            
+                                                        
+                                                                                                                                   
+                                                                                                                             
+                                                                        
+                                                                                                                                      
+                                                                                                                       
+               
+                                                                                                                           
+                  
     public sealed class OpenZPyroGroundFire
     {
         public const int MaxPatches = 24, Flames = 26, Embers = 6, PerPatch = Flames + Embers;
-        /// <summary>Single flame tongues outside any patch (the few flames on and beside a burning wreck): their owner hands them in
-        /// every frame (Loose), they are drawn in the same mesh as the patches' tongues and are gone the frame the owner stops.</summary>
+                                                                                                                                     
+                                                                                                                                          
         public const int MaxLoose = 192;   // 96 for burning wrecks as before, up to 72 for the ground fires of burning ruins (OzRuinFires), the rest spare
-        public const float MinRadius = 4.0f, MaxRadius = 5.4f;
+        public const float MinRadius = 4.0f, MaxRadius = 5.4f;                                                                                              
         public const float Life = 7f, NapalmRadius = 5.4f;
-        /// <summary>
-        /// A patch is pinned where it was lit (no drift, no growth: a refresh only extends its life),
-        /// fades in over FadeIn s and out over FadeOut s (was .25 / .75: popped in and out).</summary>
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                       
         public const float FadeIn = 0.6f, FadeOut = 1.6f;
         /// <summary>Off = the old refresh (drift 12 % toward the new hit, grow 12 cm).</summary>
         public static bool Pinned = true;
@@ -52,7 +55,7 @@ namespace OpenZ
         readonly TVert[] tverts = new TVert[(MaxPatches * PerPatch + MaxLoose) * 4];
         struct LooseTongue { public Vector3 root; public float seed, size, speed, fade, hs, ss; }
         readonly LooseTongue[] loose = new LooseTongue[MaxLoose]; int looseN;
-        /// <summary>Loose tongues drawn by the last Step (proof readout).</summary>
+                                                                                    
         public int LooseDrawn { get; private set; }
         /// <summary>One upright tongue rooted at `root` for the next drawn frame: seed 0..1 (its cycle, height and sway), size = its
         /// width factor (a patch uses .55-1.5), speed = its cycle speed (a patch uses .42-1.14), fade 0..1, hs / ss = height /
@@ -64,7 +67,7 @@ namespace OpenZ
         }
         readonly Mesh tongueMesh;
 
-        public float Time { get; private set; }                 // time.value (accumulated, pauses with the game)
+        public float Time { get; private set; }                 // napalm-ground.js time.value (accumulated, pauses with the game)
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
         static readonly Vector2[] Quad = { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };   // uv; position = (uv.x - .5, uv.y)
 
@@ -90,7 +93,7 @@ namespace OpenZ
         public int ActiveCount { get { int n = 0; foreach (var p in patches) if (p.active) n++; return n; } }
 
         // ------------------------------------------------------------------------------------------------ the seeded footprint
-        /// <summary>napalmShape: three Gaussian lobes, rotated by seed x 2.399.</summary>
+        /// <summary>napalmShape (napalm-ground.js:6-10): three Gaussian lobes, rotated by seed x 2.399.</summary>
         public static float Shape(float x, float z, float seed)
         {
             float a = seed * 2.399f, c = Mathf.Cos(a), s = Mathf.Sin(a), px = (x * c + z * s) * 0.92f, pz = (-x * s + z * c) * 1.14f;
@@ -132,7 +135,7 @@ namespace OpenZ
             created = true;
             slot.active = true; slot.c = at; slot.r = Mathf.Clamp(radius, MinRadius, MaxRadius); slot.builtR = -1f; slot.start = now; slot.lastRefresh = now;
             slot.life = Life * (0.9f + 0.2f * Rand()); slot.seed = Rand() * 10f; slot.lastSmoke = now - Rand() * 0.5f; slot.halo = 1f;
-            // tongue roots: rejection-sampled inside the seeded footprint, embers anywhere in it
+            // tongue roots: rejection-sampled inside the seeded footprint (napalm-ground.js:67-70), embers anywhere in it
             for (int j = 0; j < PerPatch; j++)
             {
                 float dx = 0, dz = 0; bool ok = false;
@@ -157,7 +160,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>update(): fades, rise, flicker and the tongue vertex stream.</summary>
+        /// <summary>update(): fades, rise, flicker (napalm-ground.js:48-51) and the tongue vertex stream.</summary>
         public int Step(float dt, float now, float heightScaleK)
         {
             Time += Mathf.Max(0f, dt);
@@ -171,9 +174,10 @@ namespace OpenZ
                 float rise = 0.55f + 0.45f * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, remaining / FadeOut));
                 float flicker = 0.82f + 0.14f * Mathf.Sin(Time * 1.85f + p.seed * 0.37f) + 0.04f * Mathf.Sin(Time * 7.9f + p.seed);
                 p.rise = rise;
-                fade = Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, remaining / FadeOut)) * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, age / FadeIn));
+                fade = Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, remaining / FadeOut)) * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, age / FadeIn));   // bundle_exe2_fx: eased in and out
                 p.fadeX = fade * (0.90f + 0.10f * Mathf.Sin(Time * 2f + p.seed));
                 p.fadeZ = fade * flicker;
+                // scale of the shooter project's 5.4 m pool's tongues for this patch: heights mix(1.1, 3.6) x hs, widths aSize x ss
                 float hs = Mathf.Clamp(p.r / 2.6f, 0.5f, 0.85f) * heightScaleK, ss = Mathf.Clamp(p.r / 2.9f, 0.45f, 0.8f);
                 float R = p.r * 1.12f;
                 for (int j = 0; j < PerPatch; j++)
@@ -233,8 +237,9 @@ namespace OpenZ
         readonly List<Vector3> bv = new List<Vector3>(); readonly List<Vector2> bu = new List<Vector2>(); readonly List<Color> bc = new List<Color>(); readonly List<int> bt = new List<int>();
         const int Seg = 32;
 
-        /// <summary>(Re)builds a patch's ground grid when it is new or grew by 10 cm: polar rings out to the halo, heights from the
-        /// r x 1.12; UV2.x = distance / halo radius for the glow.</summary>
+                                                                                                                                    
+                                                                                                                                                
+                                                                            
         public void BuildSurface(Patch p, float haloMul, System.Func<float, float, float> ground, System.Func<Vector3, bool> wet)
         {
             if (p.surf != null && !NeedsRebuild(p)) return;

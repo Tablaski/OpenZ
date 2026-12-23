@@ -15,66 +15,67 @@ namespace OpenZ.Sim
         public int seq;
         public ZShuttleNoteKind kind;
         public int id, x, y, aboard;
-        /// <summary>It was hit by an enemy in the last <see cref="ZWorld.ShuttleUnderFireSec"/> s (a landing "coming in hot").</summary>
+                                                                                                                                         
         public bool underFire;
-        /// <summary>CannotLand / Aborted: why ("water", "rocks", "blocked", "units", "building", "flag", "bridge", "item", "map edge",
-        /// "repair bay busy", "new order"); Landed: <see cref="ZWorld.ShuttleWhyRepairPad"/> on a repair landing, else "".</summary>
+                                                                                                                                       
+                                                                                                                                     
         public string why;
         public double time;
     }
 
-    /// <summary>
-    /// OpenZ deviation DV118 (level 16, a new unit that Zod does not have): the robots' shuttle beside the red fort is the player's
-    /// transport. One switch, <see cref="ZWorld.ShuttlePlayableDeviation"/> (the game: on, off in 'Zod exact'; headless default off,
-    /// so every older counted check keeps its numbers), and the GAMEPLAY option SHUTTLE (<see cref="ZWorld.ShuttleOn"/>: off = no
-    /// shuttle on level 16 at all, read when a level starts).
-    ///  * The unit: a vehicle of type <see cref="ZWorld.ShuttleType"/>, created at map load in the place of the decoration of DV95
-    ///    (the middle of its square, in the same place of the creation order, so every later object keeps its id), owned by the
-    ///    player's team (<see cref="ZWorld.ShuttleTeam"/>), facing <see cref="ZWorld.L16ShuttleHeadingDeg"/> (the scene's ship). Hit
-    ///    points of the light tank, no weapon, never sniped (its pilot sits inside the closed cockpit): the pilot is the game's usual
-    ///    one crew robot of an owned vehicle; he never comes out and never shoots. It closes no tile (a unit, not a barrier): the
-    ///    pathing layer treats it as a parked hull of radius <see cref="ZWorld.ShuttleRadiusPx"/> on the ground (robots plan round
-    ///    it, never through it) and leaves it out of the ground traffic while it is up.
-    ///  * Boarding and unloading through the rear ramp (ZWorld.ShuttleRamp.cs): one squad (heroes too, DV108), ordered into it as into
-    ///    the APC (DV15's passenger rules), only while it stands on the ground. The squad walks round the hull to its slots behind the
-    ///    ship; the ramp comes down when the first is near; the leader boards at the ramp foot once it is fully down and the squad
-    ///    goes in one by one; the ramp then shuts. EXIT brings the ramp down and the squad stands in a line behind the ship; refused
-    ///    while it is up, while hovering and while a squad is still walking in (the HUD greys the button: CanEjectCrew).
-    ///  * Flight (ZObject.ShuttleStep, instead of Zod's movement; the eased flight model of ZWorld.ShuttleFlight.cs): a move order =
-    ///    the ramp shut first, then climb <see cref="ZWorld.ShuttleClimbSec"/> s straight up to <see cref="ZWorld.ShuttleCruiseM"/> m
-    ///    while it turns toward the target, fly there in a smooth curve at up to the jeep's speed x <see cref="ZWorld.ShuttleJeepFactor"/>
-    ///    (speeding up gently and braking on a planned stop, the acceleration eased at both ends: an S-curve), then descend
-    ///    <see cref="ZWorld.ShuttleDescendSec"/> s and land. Nobody gets out by himself. A target where it cannot land
-    ///    (<see cref="ZWorld.ShuttlePadFree"/>: a 6 x 6 m pad of ground or road tiles with no building, rock, hut, tree, detail, water,
-    ///    bridge, flag, crate or unit on it): it HOVERS there until the next move order. A new order on the way: it takes the new
-    ///    target (climbing back first if it was coming down); STOP: it brakes and lands where the braking ends, or hovers there.
-    ///  * Under fire (ZWorld.ShuttleEvade.cs): up in the air, the first projectile aimed at it makes it glide a few metres sideways off
-    ///    its line or hover spot, away from the shooters, in ONE eased move; it holds there while the fire goes on and drifts back slowly
-    ///    once it stops (never a zig-zag); its flight plan goes on unchanged, it never leaves the map and it does not strafe while it comes
-    ///    down to land (the descent waits until it is back).
-    ///  * A repair station (ZWorld.ShuttleRepair.cs): it lands ON the station's deck, turned onto <see cref="ZWorld.ShuttleDeckHeadingDeg"/>
-    ///    in a slow hover turn before the descent, once the station's crane has moved out of the way (<see cref="ZWorld.ShuttleCraneMoveSec"/>).
-    ///  * The landing: about one in <see cref="ZWorld.ShuttleRoughEvery"/> (by the landing's number, never on a repair station) is a rough
-    ///    one: the crash at the touchdown (<see cref="ZWorld.ShuttleRoughCrashSec"/>), resting tilted
-    ///    (<see cref="ZWorld.ShuttleRoughRestSec"/>), the levelling (<see cref="ZWorld.ShuttleRoughLevelSec"/>); EXIT, the ramp and a
-    ///    take-off wait until it stands level (ShuttleLevelledAt). No hit points are lost.
-    ///  * The map edge: every target is clamped to the map, <see cref="ZWorld.ShuttleEdgeTiles"/> tiles in from each edge, and the
-    ///    flight never takes its middle nearer than one tile (plus half its box) to an edge.
-    ///  * Flags: it never captures one (only robots who came out of it do).
-    ///  * Fire: every weapon can hit it. Rifles, lasers, flame, the jeep's and the gatling's guns are direct hits on the target (no
-    ///    height in the rules), and while it is up no wall, cliff or building on the ground hides it (ZSight.ClearFrom) and no closed
-    ///    tile under or before it stops a shot (the engage barrier test is skipped for it: parts/sim_c.py). Rockets,
-    ///    shells, grenades, the howitzer, missiles and the fort gun fly at its place with the game's own lead (its flight velocity is
-    ///    its Dx / Dy): a blast aimed at it up there hurts only the shuttle; a blast on the ground never reaches it while it is up.
-    ///  * Destroyed (in the air or on the ground): everyone aboard is lost (robots still waiting at their slots outside live); one
-    ///    row per lost robot goes into ZWorld.ShuttleLostCrew (type, hero, place, the moment, the ship's height and velocity) for the
-    ///    view, which throws their bodies out among the pieces.
-    ///  * The CPU never uses it: the CPU's order rounds leave it out (ZBot.CollectOurUnits_3), an order from a CPU team is refused,
-    ///    and only a human team's squad can board it.
-    ///  * More of them: the testing panel drops more shuttles (<see cref="ZWorld.SpawnShuttle"/>), each the same full unit on any level;
-    ///    every rule here is per ship (level 16's own ship stays <see cref="ZWorld.PlayableShuttle"/>).
-    /// No random draw, no frame time; every change goes through the existing commands (SEND_WAYPOINTS, EJECT_VEHICLE).
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                  
+                                                              
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                   
+                                                                                        
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                         
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                           
+                                                                                                                            
+                                                                                                                       
+                                                                                                                                        
+                                                                                                                                  
+                                                                                                                                 
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                            
+                                                             
+                                                                                                                                             
+                                                                                                                                                 
+                                                                                                                                           
+                                                                                                      
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                                     
+                                                                                                                                   
+                                                                                             
+                                                                            
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                     
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                      
+                                                                
+                                                                                                                                    
+                                                      
+                                                                                                                                         
+                                                                                                        
+                                                                                                                       
+                  
     public partial class ZObject
     {
         /// <summary>DV118: this is the playable shuttle.</summary>
@@ -97,7 +98,7 @@ namespace OpenZ.Sim
         /// <summary>DV118: off the ground (climbing, flying, hovering or coming down).</summary>
         public bool ShuttleAirborne => IsShuttle && (ShuttleState != ZShuttleState.Landed || ShuttleLift > 0);
         /// <summary>DV118: boarding and unloading are possible now (true for every other vehicle): standing on the ground, a human team's.</summary>
-        public bool ShuttleDoorOk => !IsShuttle || (ShuttleState == ZShuttleState.Landed && ShuttleLift <= 0 && World != null && World.IsHumanTeam(Owner));
+        public bool ShuttleDoorOk => !IsShuttle || (ShuttleState == ZShuttleState.Landed && ShuttleLift <= 0 && World != null && World.ShuttleTeamCanUse(Owner));   // DV138: a human team's, or with the rule on a computer's (Sim/ZBot.CpuShuttle.cs)
         /// <summary>DV118: its height above the ground in metres (the view, the checks).</summary>
         public double ShuttleHeightM => IsShuttle ? ShuttleLift * ZWorld.ShuttleCruiseM : 0;
 
@@ -125,7 +126,9 @@ namespace OpenZ.Sim
         void ShuttleDescentBegins()
         {
             int n = ShuttleLandings + 1;
-            ShuttleRoughLanding = ShuttleRepairTarget < 0 && (ZWorld.ShuttleRoughProofNext || ShuttleHash(Id, n) % ZWorld.ShuttleRoughEvery == 0);
+            bool rough = ShuttleLandingPick(n, out bool big);                                // 1.3 item 7 DV154: today's one in 4, or the big crash (switch off: exactly the old test; Sim/ZWorld.ShuttleBigCrash.cs)
+            ShuttleRoughLanding = ShuttleRepairTarget < 0 && rough;
+            ShuttleBigCrash = ShuttleRepairTarget < 0 && big;
             ShuttleRoughSide = (ShuttleHash(Id + 7, n) & 1) == 0 ? 1 : -1;
         }
 
@@ -139,8 +142,9 @@ namespace OpenZ.Sim
                 ShuttleRoughLandings++; ZWorld.ShuttleRoughProofNext = false;
                 ShuttleLevelStartAt = now + ZWorld.ShuttleRoughCrashSec + ZWorld.ShuttleRoughRestSec;
                 ShuttleLevelledAt = ShuttleLevelStartAt + ZWorld.ShuttleRoughLevelSec;
+                if (ShuttleBigCrash) ShuttleBigCrashHit();                                  // 1.3 item 7 DV154: a quarter of the full health, never under the safe floor, never destroyed (Sim/ZWorld.ShuttleBigCrash.cs)
             }
-            else { ShuttleRoughLanding = false; ShuttleLevelStartAt = ShuttleLevelledAt = now; }
+            else { ShuttleRoughLanding = false; ShuttleBigCrash = false; ShuttleLevelStartAt = ShuttleLevelledAt = now; }
         }
 
         /// <summary>Over its repair station's deck point, the pad free: the hover turn begins (state Cruise, no movement) and the station's
@@ -152,9 +156,9 @@ namespace OpenZ.Sim
             if (st != null && !(ShuttleCraneStation == st.Id && ShuttleCraneCallAt >= 0)) { ShuttleCraneStation = st.Id; ShuttleCraneCallAt = World.Time; ShuttleCraneCalls++; }
         }
 
-        /// <summary>The hover turn over the station: onto ZWorld.ShuttleDeckHeadingDeg at most ZWorld.ShuttleDeckTurnMaxDeg deg/s (eased); the
-        /// descent begins once only ZWorld.ShuttleDeckSeatLeftDeg are left, the turn is slow and the crane is out of the way. The bay taken
-        /// meanwhile (or anything on the pad): it hovers there ("repair bay busy"), as at the arrival.</summary>
+                                                                                                                                               
+                                                                                                                                            
+                                                                                                                 
         void ShuttleDeckStep(double dt)
         {
             var w = World;
@@ -212,7 +216,7 @@ namespace OpenZ.Sim
                         if (!far) { shuttleNewGoal = false; ShuttleTakeOffHeld = false; break; }
                         if (ShuttleRampPhase != ZShuttleRamp.Shut || ShuttleExitPending || w.Time < ShuttleRampHoldUntil || w.Time < ShuttleLevelledAt) { ShuttleTakeOffHeld = true; break; }   // the ramp first (and level after a rough landing): the order is kept and taken the moment it is shut
                         if (ShuttleLiftWait(dt) || ShuttleAirRoomWait()) { ShuttleTakeOffHeld = true; break; }   // K256e: a unit within 2 m of the footprint: it waits (at most 3 s), robots are blown aside (ZWorld.ShuttleGround.cs); K338: another ship up within 10 m: it waits, that ship gives way
-                        shuttleNewGoal = false; ShuttleTakeOffHeld = false; ShuttleRoughLanding = false;
+                        shuttleNewGoal = false; ShuttleTakeOffHeld = false; ShuttleRoughLanding = false; ShuttleBigCrash = false;
                         ShuttleState = ZShuttleState.Climb; ShuttleFlights++; ShuttleNoLand = ""; w.ShuttleNote(ZShuttleNoteKind.TakeOff, this);
                         break;
                     case ZShuttleState.Descend: shuttleNewGoal = false; ShuttleState = ZShuttleState.Climb; w.ShuttleNote(ZShuttleNoteKind.Aborted, this, "new order"); break;   // up again first, then on
@@ -303,7 +307,7 @@ namespace OpenZ.Sim
         /// <summary>DV118: the team that owns it (the game: the player's team).</summary>
         public static Team ShuttleTeam = Team.Red;
         public const double ShuttleCruiseM = 12.0, ShuttleClimbSec = 2.0, ShuttleDescendSec = 2.0, ShuttleJeepFactor = 2.5, ShuttleUnderFireSec = 5.0;
-        /// <summary>The landing pad (tiles a side: 3 = 6 x 6 m), the tiles kept free at each map edge, the distance that is "here" (px).</summary>
+                                                                                                                                                   
         public const int ShuttlePadTiles = 3, ShuttleEdgeTiles = 2, ShuttleSameSpotPx = 12;
         const int ShuttleNotesKept = 64;
 
@@ -326,6 +330,7 @@ namespace OpenZ.Sim
         {
             if (!ShuttleOn) { L16ShuttleOptionOff = true; sight = null; return true; }
             if (!ShuttlePlayableDeviation) return false;
+            if (L16PocketForBlue()) { L16ShuttleOptionOff = true; sight = null; return true; }   // 1.2 item 111 DV144: the player commands blue: the red fort's pocket stays empty, his ship stands by the blue fort (ZWorld.SideShuttles.cs)
             var q = L16ShuttleSquare;
             PlayableShuttle = CreatePlayableShuttle((q[0] * 2 + q[2]) * 8, (q[1] * 2 + q[3]) * 8, ShuttleTeam);   // the middle of the decoration's square
             sight = null;
@@ -341,6 +346,7 @@ namespace OpenZ.Sim
             s.MaxHealth = s.Health = ShuttleHpFrom(light != null ? light.MaxHealth : 3378);   // DV131 (K443): the light tank's hit points x 1.2, the same for every team (Sim/ZWorld.ShuttleHp.cs)
             s.MoveSpeed = (int)Math.Round((jeep != null ? jeep.move_speed : 17) * ShuttleJeepFactor);
             s.RealMoveSpeed = s.MoveSpeed;
+            CustomShuttle(s);                                                               // 1.2 item 60 DV142: a Custom level's shuttle hit points and speed, as the Unit editor sets them (ZWorld.CustomStats.cs); off: nothing
             s.Damage = 0; s.AttackRadius = 0; s.DamageRadius = 0; s.CanSnipe = false; s.CanBeSnipedFlag = false; s.HasLid = false;
             s.ShuttleState = ZShuttleState.Landed; s.ShuttleLift = 0; s.ShuttleHeadingDeg = headingDeg;
             s.ShuttlePlace(cx, cy);
@@ -349,11 +355,11 @@ namespace OpenZ.Sim
             return s;
         }
 
-        /// <summary>The testing panel (P, drag and drop): one more full playable shuttle for `team`, standing on the nearest free 6 x 6 m pad
-        /// (ShuttlePadFree) within 6 tiles of the dropped point (px), facing headingDeg. The same unit as level 16's (CreatePlayableShuttle:
-        /// its pilot, the light tank's hit points x 1.2 (DV131), the next free id); the CPU never uses it (a CPU team's one just stands there). null + why:
-        /// the shuttle rule off ('Zod exact'), no free pad near ("no room"). The neutral team: an EMPTY shuttle, no pilot (K256f: only an
-        /// order puts a squad in, its leader becomes the pilot, Sim/ZWorld.ShuttleEmpty.cs).</summary>
+                                                                                                                                              
+                                                                                                                                             
+                                                                                                                                                            
+                                                                                                                                          
+                                                                                                       
         public ZObject SpawnShuttle(int px, int py, Team team, float headingDeg, out string why)
         {
             why = "";
@@ -404,7 +410,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        /// <summary>DV118: a target point (px) moved inside the map, <see cref="ShuttleEdgeTiles"/> tiles in from each edge, onto its tile's middle.</summary>
+                                                                                                                                                               
         public (int x, int y) ShuttleClamp(int x, int y)
         {
             if (Map == null) return (x, y);
@@ -413,10 +419,10 @@ namespace OpenZ.Sim
             return (tx * 16 + 8, ty * 16 + 8);
         }
 
-        /// <summary>DV118, the repair deck's landing rule (K256e: every other spot is ZWorld.ShuttleLandSpot, Sim/ZWorld.ShuttleGround.cs): every
-        /// tile of the 6 x 6 m pad round (cx, cy) is ground or road, open for vehicles, and no unit (but itself), building or map item stands on
-        /// it; on its repair station's deck point (item 271 / 317) the station's own tiles and the station itself are a landing place, but its
-        /// bay must be free for it ("repair bay busy"). why = the first thing in the way.</summary>
+                                                                                                                                                  
+                                                                                                                                                 
+                                                                                                                                               
+                                                                                                    
         bool ShuttleDeckPadFree(int cx, int cy, ZObject self, out string why)
         {
             why = "";

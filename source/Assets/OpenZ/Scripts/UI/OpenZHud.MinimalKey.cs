@@ -2,24 +2,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The MINIMAL UI key (OzAction.MinimalUi, default U, changed in the main menu's CONTROLS like every other key): in a match it
-    /// flips the setting of the OPTIONS switch MINIMAL UI through the switch's own setter (OzSettingTips.MinimalUi), so it is saved
-    /// at once (oz_minimal_ui), the HUD fades its always-on panels out or in (TickMinimal) and the switch shows the new state the
-    /// next time OPTIONS is open (the row reads the setting every frame).
-    ///
-    /// The key does nothing while a menu owns the keyboard (OpenZHud.Modal: the pause menu, the end screen, the
-    /// arrange mode), while a yes / no question is up, while the HUD is hidden as a whole (its own key, a briefing) and once the
-    /// match is over. With Ctrl or Alt held it is not this key (OpenZHud.Update tests them, as for the factory list key).
-    ///
-    /// Feedback: the switch's own sounds (ui_toggle_on / ui_toggle_off) and one message plate in the toast style,
-    /// "MINIMAL UI ON · KEY U" / "MINIMAL UI OFF · KEY U" (the bound key's name). MINIMAL UI hides the message plates; this one is
-    /// the answer to the player's own key press, so it is drawn in both states (ToastView.keep) for MinimalNoteHold seconds. A
-    /// press while the plate is still up rewrites that plate in its slot: ten quick presses never stack ten plates.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                  
+                                                                          
+       
+                                                                                                                
+                                                                                                                                 
+                                                                                                                          
+       
+                                                                                                                  
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                    
+                  
     public partial class OpenZHud
     {
-        /// <summary>Seconds the key's note stays (the feedback toasts' own time).</summary>
+                                                                                            
         public const float MinimalNoteHold = 2.2f;
         /// <summary>Checks: times the key flipped MINIMAL UI since the game started.</summary>
         public static int MinimalKeyFlips { get; private set; }

@@ -5,22 +5,25 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Replaces, for bullets hitting robots, vehicles, cannons and buildings, the old hit look (M12 bolt impact = 5 fixed
-    /// 1 m streaks on a golden-angle star + 8 round LEG glow dots + a ball core, all at constant length and no fade).
-    ///
-    /// One burst = 12-30 tiny stretched-billboard streaks (length grows with speed: motion-blur look), HDR white-hot -> orange -> red
-    /// over a 0.14-0.5 s life (gain in linear space on OpenZ/FxAdditive shape 1, so the peak sits ~6-9 over the ~1.3 bloom
-    /// threshold and the orange keeps its hue under ACES), gravity, world collision with the walkable ground (bounce + dampen
-    /// 0.3-0.5, life lost per bounce), a few slow glowing embers that hop on the ground, a 0.05 s hot core flash with a soft halo,
-    /// a small pooled URP point light (range ~2.5 m, 0.08 s flicker, capped), a faint smoke puff on armour, and a varied metal
-    /// Spray = the shot reflected about a jittered surface normal facing the shooter, in a cone (+ a few wide ones).
-    /// Scale per weapon: rifle / bolt small, gatling medium, sniper and driver hits big. Lasers keep their own green impact,
-    /// ground hits keep their dust (hard ground: a few dim chips instead of the old star).
-    /// Pooled: two ParticleSystems + a light pool built once, fixed pending ring, no per-hit allocation; bursts per frame / second
-    /// capped (starved bursts shrink instead of vanishing), off-screen hits skipped, fewer streaks with distance / a full pool.
-    /// Hooks: OpenZFxPlayer.Shot (Take), OpenZFxPlayer.Impact bolt block (Chips), CombatView.DriverHit / Sniped (Driver).
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                      
+       
+                                                                                                                                      
+                                                                                                                           
+                                                                                                                              
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                          
+                                                                                                                     
+                                                                                                                             
+                                                                                           
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                          
+                  
     [DefaultExecutionOrder(112)]
     public class OpenZHitSparks : MonoBehaviour
     {
@@ -28,9 +31,9 @@ namespace OpenZ
         /// <summary>Creates the component in every scene that has a ZGame (like OpenZFxPlayer).</summary>
         public static bool AutoCreate = true;
         public static bool Active => I != null && I.ready && I.isActiveAndEnabled;
-        /// <summary></summary>
+        /// <summary>CombatAudio key of the ricochets (CombatAudio.Info: Impacts bus, shooter-project gunshot curve, prio 1, 3 voices).</summary>
         public const string SoundKey = "hit_ricochet";
-        /// <summary></summary>
+                                                                                                                                                                  
         public static readonly string[] Whine = { "v3-armor-ricochet-a", "hs_ricochet_a", "hs_ricochet_b", "hs_ricochet_c", "hs_ricochet_d" };
         public static readonly string[] Tink = { "hs_tink_a", "hs_tink_b", "hs_tink_c" };
         public static readonly string[] Bank = { "v3-armor-ricochet-a", "hs_ricochet_a", "hs_ricochet_b", "hs_ricochet_c", "hs_ricochet_d", "hs_tink_a", "hs_tink_b", "hs_tink_c" };
@@ -145,8 +148,8 @@ namespace OpenZ
             IdFireRamp = Shader.PropertyToID("_FireRamp");
 
         // ------------------------------------------------------------------------------------------------ public API
-        /// <summary>OpenZFxPlayer.Shot: a bullet / bolt that will reach a robot (Unit) or a vehicle, cannon or building (Metal) at time
-        /// `at`. False = not handled (other surface or no spark system): the caller keeps its own impact.</summary>
+                                                                                                                                        
+                                                                                                                    
         public static bool Take(float at, Vector3 pos, Vector3 dir, FxWeapon w, FxSurface s)
         {
             if (!Active || (s != FxSurface.Unit && s != FxSurface.Metal)) return false;
@@ -482,6 +485,7 @@ namespace OpenZ
             int inWindow = 0;
             for (int j = 0; j < soundTimes.Length; j++) if (now - soundTimes[j] < 1f) inWindow++;
             if (inWindow >= maxSoundsPerSecond) return;
+            if (!OzHitFeedback.RicochetVoice(at)) return;                                                     // 1.5 kit hit_feedback_sounds_r8 (A31): the ricochets share the cap of impact voices at once (View/OzHitFeedback.cs)
             // robots: more pings off small plates; vehicles: more whining ricochets; snipers: always the long whine
             bool whine = kind == Kind.Sniper || R() < (surf == FxSurface.Unit ? 0.45f : 0.65f);
             var bank = whine ? Whine : Tink;
@@ -491,7 +495,7 @@ namespace OpenZ
                 idx = Mathf.Min(bank.Length - 1, (int)(R() * bank.Length));
                 if (off + idx != lastClipA && off + idx != lastClipB && au.HasClip(bank[idx])) break;
             }
-            if (!au.HasClip(bank[idx])) { idx = 0; bank = Whine; off = 0; }
+            if (!au.HasClip(bank[idx])) { idx = 0; bank = Whine; off = 0; }                     // procedural takes not imported: the shooter project's ricochet
             lastClipB = lastClipA; lastClipA = off + idx;
             one[0] = bank[idx];
             float pitch = Mathf.Lerp(0.92f, 1.12f, R());                                              // x CombatAudio's +-3.5 %: ~0.89-1.16

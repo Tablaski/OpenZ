@@ -1,23 +1,23 @@
-// OpenZ (GPL-3.0) - Level 16, the LOSE ending: the bigger robot tosses his can away (the beat "can_toss" of the endings' cue sheet).
-// The beat plays his clip "can_toss" (data file, clips row): he draws the can back beside his shoulder, flicks it forward and away,
-// the empty hand drops back into his lap, he looks back at the smaller robot and holds (hold_freeze). At the row's release second the
-// can leaves his hand: it is parented to his lounger and follows the data file's "tosses" row, keyed every 1/60 s in the lounger's own
-// space (measured off-line from the clip itself: the can's place and speed in the hand at the release): thrown, tumbling, a contact with
-// the ground, a small bounce, it skids and rolls a little on its side and stops on the grass in front of them.
-//  - this runs in Update BEFORE the robot's graph is evaluated: the hand (and the can in it) read at the release is LAST frame's pose.
-//    The can's place and turn are therefore set against the path at that moment (its first segment carried back by that frame's
-//    time), not against its first key: the can goes on from where it really is, it is not left a frame behind in his palm;
-//  - what is left of that offset (place and turn) fades out before the first contact, so the can lands and lies with the path's own
-//    turn (flat on its side, not on one rim);
-//  - the fingers stay closed until the can is clear of them (TossOpenAfter s after the release), then open in 0.12 s: the open
-//    hand's straight fingers would run through the can while it is still at the palm;
-//  - a key's "ground" share follows the level's own ground under it (1 = lying on it), and the can's lowest point (from its turn, its
-//    radius and half length) is never under the ground (TossClearance: how near it came before it was held on it);
-//  - the contacts play the row's sound event at the can, on their frame (written into the sound log as "end_can_toss_hit");
-//  - the hand that threw it stays open (SetHand: a hand whose can has left it does not close again in this ending);
-//  - Play check TossSteps: the largest turn of the thrower's neck and head from one frame to the next (per 1/60 s) from 0.26 s before
-//    the sheet's toss beat to 0.34 s after it (no snap when the beat cuts into the fade before it).
-// WRITTEN BY READING ONLY: compiled off-line with the project's code, never run in the engine. Remove this line once it runs.
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                               
+                                                                                                                                       
+                                                                                                                                
+                                                                                                                           
+                                                                                                                                    
+                                              
+                                                                                                                               
+                                                                                      
+                                                                                                                                      
+                                                                                                                   
+                                                                                                                            
+                                                                                                                    
+                                                                                                                                      
+                                                                                                    
+                                                                                                                              
 using UnityEngine;
 
 namespace OpenZ

@@ -5,12 +5,13 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// makes M_BS01_Kit (TeamLit mode 3 like the body, vertex AO) and bakes each kit into its Z_bs01_* prefab through
-    /// BS01TypeKit (anchors parented to the humanoid bones, per-type Model scale, feed belt / fuel hose cables, the pyro's
-    /// hazard-yellow flamer tank). Run after "BS-01: 1 Import" and "BS-01: 2 Controller + prefabs"; re-running rebuilds
-    /// cleanly (the previous kit is removed first). Scene instances of the prefabs update by themselves.
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                      
+                                                                                                                           
+                                                                                                                        
+                                                                                                         
+                  
     public static class OpenZBS01Types
     {
         const string Dir = "Assets/OpenZ/Models/BS01/Types", Tex = Dir + "/Textures", Pref = "Assets/OpenZ/Prefabs", Mat = "Assets/OpenZ/Materials/Units";

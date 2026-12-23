@@ -19,7 +19,7 @@ namespace OpenZ.Sim
         /// <summary>Approach of a short chokepoint's zone (px each side; lanes: LaneApproach 40); its keep-clear area is the zone itself.</summary>
         public const int ShortApproach = 24;
 
-        /// <summary>Lane rebuilds so far (EnsureLanes; pathing v3 keeps its master list of the lanes per build, ZPathV3.cs SyncLanes).</summary>
+                                                                                                                                                 
         internal int lanesBuilds;
 
         /// <summary>The squad of unit a is already passing lane L in direction d (its leader or a mate in the zone going d, or its
@@ -42,10 +42,10 @@ namespace OpenZ.Sim
 
         static bool InZoneGoing(ZLane L, ZObject x, int d) => !x.Destroyed && x.Waypoints.Count > 0 && BoxInZone(L, x.LocX + x.XOver, x.LocY + x.YOver, x.WidthPix, x.HeightPix) && TravelDir(L, x) == d;
 
-        // ------------------------------------------------------------------ a squad passes a chokepoint as one (review 2: head-on)
-        /// <summary>Lanes a squad is passing: the direction and the squad's leader, since when. Admitting one member of a squad into a
-        /// lane's zone reserves the lane for the whole squad in that direction until every member with the order has passed its far end
-        /// (or SquadResMax s): traffic the other way waits outside the keep-clear area instead of meeting the squad inside it.</summary>
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                         
         readonly System.Collections.Generic.Dictionary<ZLane, (int dir, ZObject leader, double since)> squadRes = new System.Collections.Generic.Dictionary<ZLane, (int, ZObject, double)>();
         /// <summary>A squad's hold on a lane lasts at most this long (s): a squad stuck in it never locks the lane for good.</summary>
         public const double SquadResMax = 30;

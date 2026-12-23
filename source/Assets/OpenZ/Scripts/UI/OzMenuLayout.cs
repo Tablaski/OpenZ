@@ -1,14 +1,15 @@
 namespace OpenZ
 {
-    /// <summary>
-    /// Front-end numbers (UI_STYLE_GUIDE.md 9.14 main menu, 9.15 level select, 9.16 loading screen, and the kit mock-ups
-    /// kit_main_menu / kit_level_select), in canvas units on the 1080 u tall reference canvas, top-left origin. OzRects with
-    /// a TR / BR / TC anchor are measured on the 1920 u canvas and keep their distance to that edge on other widths (OzRect).
-    /// these numbers, so the offline preview IS this file.
-    /// </summary>
+                 
+                                                                                                                         
+                                                                                                                             
+                                                                                                                              
+                                                                                                                              
+                                                           
+                  
     public static class OzMenuLayout
     {
-        // @layout begin
+                        
         // ---- main menu (guide 9.14): left column
         public const float MenuX = 110, EyebrowX = 112, EyebrowY = 150, EyebrowSize = 12;
         public const float LogoY = 176, LogoPad = 40, LogoW = 517, LogoH = 187, UnderlineGap = 22;
@@ -17,6 +18,7 @@ namespace OpenZ
         public const float RailX = 61, RailW = 3, RailH = 46, RailDY = -2;
         public const float HintGap = 18, HintDY = 17, HintSize = 11;
         public const float FooterY = 1020, FooterSize = 9;
+        // version label R<build>.<DDMM>, bottom-right (task_menu_version_feedback): right edge CW - 60 like the caption plate, under it
         public const float VersionRX = 60, VersionY = 1046;
         // preview caption plate, bottom-right (CW - 420, 954)
         public static readonly OzRect Caption = new OzRect(OzAnchor.BR, 1500, 954, 360, 66);
@@ -54,6 +56,6 @@ namespace OpenZ
         // ---- loading screen (guide 9.16): content block at x 96, bottom 96
         public const float LoadX = 96, LoadTop = 716, LoadW = 460, LoadCap = 96;
         public const float LoadWordY = 740, LoadGoalY = 858, LoadMeterY = 896, LoadBarY = 918, LoadBarH = 5, LoadTipY = 944;
-        // @layout end
+                      
     }
 }

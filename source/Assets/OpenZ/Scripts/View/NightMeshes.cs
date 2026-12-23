@@ -50,7 +50,7 @@ namespace OpenZ
             if (m.HasProperty("_Degreen")) m.SetFloat("_Degreen", 0f);
             return m;
         }
-        /// <summary>Gunmetal housings (searchlights, floods, beacon bases), the buildings' neutral metal.</summary>
+                                                                                                                    
         public static Material Housing() => housingMat ? housingMat : housingMat = Lit("NightHousing", new Color(0.33f, 0.34f, 0.36f), 0.45f, 0.35f);
         /// <summary>Fallback street-lamp post (no lamp prop to clone): the L17 lamps' deep teal paint.</summary>
         public static Material LampPostMaterial() => lampPostMat ? lampPostMat : lampPostMat = Lit("NightLampPost", new Color(0.24f, 0.36f, 0.38f), 0.3f, 0.2f);
@@ -203,7 +203,23 @@ namespace OpenZ
                 Box(v, n, t, new Vector3(0f, -0.65f, -armLength + 0.04f), new Vector3(0.44f, 0.6f, 0.08f));      // wall plate
                 Box(v, n, t, new Vector3(0f, -0.62f, -armLength * 0.5f), new Vector3(0.08f, 0.08f, armLength * 1.05f)); // strut
             }
-            else Box(v, n, t, new Vector3(0f, -0.52f, 0f), new Vector3(0.16f, 0.3f, 0.16f));             // roof post
+            else
+            {
+                // Both factory roofs slope sharply across the outer corner.
+                // Keep the search pivot at its measured clearance, but carry
+                // the post 39 cm inboard onto the level patch of roof.
+                int first = v.Count;
+                Box(v, n, t, new Vector3(0f, -.47f, 0f), new Vector3(.169f, .22f, .17f));
+                Box(v, n, t, new Vector3(.175f, -.564f, 0f), new Vector3(.55f, .139f, .155f));
+                Box(v, n, t, new Vector3(.39f, -.624f, 0f), new Vector3(.156f, .18f, .19f));
+                Box(v, n, t, new Vector3(.39f, -.694f, 0f), new Vector3(.266f, .133f, .274f));
+                var turn = Quaternion.Euler(0, 45, 0);
+                for (int i=first; i<v.Count; i++)
+                {
+                    v[i] = turn*v[i];
+                    n[i] = turn*n[i];
+                }
+            }
             return Build(v, n, t);
         });
 

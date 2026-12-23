@@ -5,58 +5,58 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The view of a playable shuttle (rule DV118, Sim/ZWorld.Shuttle.cs and its flight / ramp partials). Level 16's own ship (the
-    /// scene's prefab L16_Shuttle with its lights, exhaust and team colour) becomes the unit's view: ZGame binds a UnitView to it and this
-    /// component draws it. More shuttles (the testing panel, any level) get the same view from a copy of that prefab
-    /// (<see cref="SpawnView"/>): every one is drawn, sounded and lit the same way. ONE POSE PER FRAME: the whole placement runs in Update
-    /// at order 200, after UnitView's own placement (60) and before every LateUpdate, so the selection ring, the frame, the health bar and
-    /// its name chip, the boarding figures, the birds and the ground marks all see the ship where it is drawn (landed or 12 m up).
-    ///  * WHERE: the rules' middle (moved on by the part of the tick already elapsed); the facing = the rules' heading (they own it at
-    ///    all times, so the ramp the rules use is the ramp that is drawn), eased in 0.12 s, exact when it stands.
-    ///  * HEIGHT: the rules' lift eased into 0 .. 12 m over the ground (over a repair station's deck: over the deck); while it flies it also
-    ///    clears what stands under its way (the fort, the pyramids, trees, cliffs: OzShuttleSkyTop; up at most 4 m/s, down at most 2 m/s)
-    ///    and bobs (0.7 m: a slow 3 s wave and a quicker one, with a roll and pitch drift of 1.5 degrees; the clearances carry the bob;
-    ///    calmer with CALM SCREEN: OzPlayableShuttle.Flight.cs); coming down, any
-    ///    extra height is gone by the last 30 % of the descent, so it touches down exactly when the rules land it. Standing, it sits on its
-    ///    four pads (a plane through the ground, or the station's deck, under them).
-    ///  * TILT: it leans into its turns from the rules' turn rate (up to 20 degrees, never faster than 26 deg/s), but only while it
-    ///    really flies (scaled by its speed:
-    ///    turning on the spot it stays level), the inner side down; into a sideways strafe it leans with the glide (its sideways speed
-    ///    and a little of its acceleration, eased and rate-limited, at most 10 degrees: one smooth lean, no rocking); its nose dips (up to
-    ///    7 degrees) while it speeds up and lifts while it brakes (the rules' eased acceleration: level while it cruises), a little nose-up
-    ///    while it climbs.
-    ///  * THRUSTERS, DUST, SHADOW, SEARCHLIGHTS, TREES, BIRDS: OzShuttleJets (two downward rocket jets, always on in flight),
-    ///    OzShuttleDownwash (a soft dust cloud rolling out over the ground, spray over water), OzShuttleShadow (the dark mark under it in
-    ///    the air, red and bouncing where it cannot land), OzShuttleSearchlights (two belly lamps at night), OzFloraDownwash (the
-    ///    plants lean out under it), JungleFauna.Ship (the parrots keep out of its way).
-    ///  * THE REAR RAMP: ShuttleRearDoor (the modelled door kit; the ramp follows the rules' ramp state).
-    ///  * LANDINGS: about 1 in 4 is rough, as the rules decide it (a crash landing, OzPlayableShuttle.Crash.cs: a scripted pose on the
-    ///    rules' clock: it wobbles in, slams down on the side the rules name, that side rebounds, the other side bangs down, the first
-    ///    side's struts give, it slumps onto them and slides with a scrape, rests crooked 13.7 degrees, then the hydraulic rights it on the
-    ///    rules' clock; the ramp, EXIT and a take-off wait for that in the rules); never on a repair station. The landing lamps and
-    ///    the pads' neon rings at the feet ride on their legs (they never sink into the ground when a strut gives).
-    ///  * THE REPAIR STATION: it lands ON the deck where the rules put it, turned on the rules' deck heading, while the station's crane
-    ///    rolls out of its way (OzStationCrane).
-    ///  * SOUNDS (the sound table rows shuttle_*): spool-up and take-off at the take-off, the hover loop and the jet burn loop while it
-    ///    is up, a thruster whoosh when it starts a strafe (softer as it drifts back), the landing thump, the fall when it is shot down;
-    ///    the door's sounds belong to the ramp.
-    ///  * VOICES (Alan): "All aboard!" as the ramp closes after a boarding, "Everybody out!" when EXIT is given, "Touchdown!" /
-    ///    "Nice landing!" ("Coming in hot!" when it was hit in the last 5 s; a crash landing: "Coming in hot!" about 1 s before it hits,
-    ///    never the landing line), "Can't land here!" with the error blip. RACHEL (the
-    ///    announcer): K407, ONE landing voice per landing, the robot's line OR hers, never both (OzPlayableShuttle.LandingVoice.cs: a
-    ///    seeded coin, never 3 in a row the same, hers only on screen and at most once per 15 s), through the announcer's queue;
-    ///    never on a repair landing. While her line plays no robot line starts
-    ///    (AudioDirector.ShuttleVoice.cs holds them).
-    ///  * DESTROYED: it falls apart into its modelled pieces (OzShuttleBreakup, at the drawn kill moment).
-    ///  * The option SHUTTLE off, or no playable shuttle: <see cref="TakeOver"/> hides the scene's ship (off) or leaves the decoration
-    ///    as it was ('Zod exact').
-    /// View only: nothing here changes the rules.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                           
+                                                                                                                     
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                  
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                        
+                                                                                  
+                                                                                                                                            
+                                                                                     
+                                                                                                                                    
+                                             
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                            
+                           
+                                                                                                                              
+                                                                                                                                          
+                                                                                                                                  
+                                                                                         
+                                                                                                          
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                    
+                                                                                                                    
+                                                                                                                                        
+                                                 
+                                                                                                                                        
+                                                                                                                                         
+                                                
+                                                                                                                                
+                                                                                                                                         
+                                                                                       
+                                                                                                                                      
+                                                                                                                                 
+                                                                               
+                                                      
+                                                                                                           
+                                                                                                                                       
+                                   
+                                                  
+                  
     [DefaultExecutionOrder(200)]
     public sealed partial class OzPlayableShuttle : MonoBehaviour
     {
-        /// <summary>Level 16's own ship (else the first one drawn); <see cref="Of"/> finds the view of any shuttle.</summary>
+                                                                                                                              
         public static OzPlayableShuttle I { get; private set; }
         static readonly List<OzPlayableShuttle> all = new List<OzPlayableShuttle>();
         /// <summary>Every drawn shuttle (level 16's own ship and the ones the testing panel drops).</summary>
@@ -81,13 +81,13 @@ namespace OpenZ
             for (int i = 0; i < all.Count; i++) { var s = all[i]; if (s && s.Obj != null && s.Obj.Id == id) return s; }
             return null;
         }
-        /// <summary>Proof switches (tests only): Rachel's landing line on every landing; the next landing rough.</summary>
+                                                                                                                           
         public static bool ProofRachelEvery;
-        /// <summary>The next landing is a rough one (the rules' proof switch, ZWorld.ShuttleRoughProofNext).</summary>
+                                                                                                                       
         public static bool ProofRoughNext { get => ZWorld.ShuttleRoughProofNext; set => ZWorld.ShuttleRoughProofNext = value; }
         /// <summary>The unit prefab for more shuttles (a copy of the level 16 ship's prefab, in Resources so any level can draw one).</summary>
         public const string UnitPrefabPath = "OpenZ/Vehicles/L16_ShuttleUnit";
-        /// <summary>Proof: shuttle views made from the unit prefab; frames a ship stood under 7.5 m over a station's deck before its crane was away.</summary>
+                                                                                                                                                               
         public static int Spawned, SpawnFailures;
 
         [Tooltip("degrees from the root's forward to the ship's nose (the dome looks along the root's forward: 0)")] public float noseYaw = 0f;
@@ -108,9 +108,9 @@ namespace OpenZ
         public float TurnBankDeg { get; private set; }
         /// <summary>The part of the bank that leans into the rules' sideways strafe (deg; + = the +x side up).</summary>
         public float StrafeLeanDeg { get; private set; }
-        /// <summary>Proof: frames the rules' ramp moved while a rough landing was still being drawn (0: it opens only once level).</summary>
+                                                                                                                                             
         public static int RampWhileRighting;
-        /// <summary>Proof: frames a shuttle stood within 7.5 m over a station's deck before that station's crane had rolled fully away.</summary>
+                                                                                                                                                  
         public static int CraneInTheWay;
         public float PitchNowDeg { get; private set; }
         public float YawDeg => yaw;
@@ -159,7 +159,7 @@ namespace OpenZ
         public static void Spawn(ZGame g)
         {
             var s = g != null && g.World != null ? g.World.PlayableShuttle : null;
-            if (s == null) return;
+            if (s == null || g.World.L16ShuttleOptionOff) return;                                 // 1.2 item 111 DV144: the red fort's pocket is empty (a blue player): his ship by the blue fort is drawn from the unit prefab (OzShuttleEmptyLook.SpawnMapShuttles)
             var ship = Object.FindFirstObjectByType<L16Shuttle>(FindObjectsInactive.Include);
             if (!ship) { if (ZWorld.L17DrawnFromPrefab(g.World)) return; Debug.LogWarning("[OpenZ] shuttle: no ship in the scene to draw the playable shuttle with"); return; }   // K444: level 17's ships are drawn from the unit prefab (OzShuttleEmptyLook.SpawnMapShuttles)
             var go = ship.gameObject;
@@ -221,7 +221,7 @@ namespace OpenZ
             if (w.L16ShuttleOptionOff)
             {
                 ship.gameObject.SetActive(false);
-                Debug.Log("[OpenZ] shuttle: the option SHUTTLE is off: no shuttle on this level");
+                Debug.Log(w.PlayableShuttle != null ? "[OpenZ] shuttle: the red fort's pocket stays empty: the player commands blue, his shuttle stands by the blue fort (DV144)" : "[OpenZ] shuttle: the option SHUTTLE is off: no shuttle on this level");
                 return true;
             }
             ship.enabled = false;                                                                 // the playable shuttle's view drives the ship
@@ -381,7 +381,7 @@ namespace OpenZ
             if (st == ZShuttleState.Descend && lastState != ZShuttleState.Descend)
             {
                 roughArmed = Obj.ShuttleRoughLanding;                                                   // the rules decide (never on a repair station)
-                hotSaid = false;                                                                        // K256e: "Coming in hot!" once per rough descent
+                hotSaid = false;                                                                                                                         
                 if (roughArmed) { roughSide = Obj.ShuttleRoughSide >= 0 ? 1f : -1f; touch.Arm(roughSide); }
                 descendOff = haveY ? Mathf.Max(0f, drawnY - ruleY) : 0f;
             }
@@ -394,7 +394,7 @@ namespace OpenZ
                 case ZShuttleState.Cruise: case ZShuttleState.Hover:
                 {
                     float skyY = sky.Wanted(p, vel, true, out _, out _);
-                    float target = Mathf.Max(ruleY, skyY);
+                    float target = Mathf.Max(ruleY - OzUePlatformViews.UnderM(p.x, p.z), skyY);   // 1.3 the Unit editor: the rule height keeps to the real floor over a ramp platform, only the sky top lifts the ship (View/OzUePlatformView.cs); 0 in every level
                     if (!haveY) drawnY = target;
                     if (target > drawnY) drawnY = Mathf.SmoothDamp(drawnY, target, ref yVel, 0.5f, climbMaxMps, dt);   // K256j (M11): 3.6 -> climbMaxMps 3.2 m/s (OzPlayableShuttle.Climb.cs)
                     else drawnY = Mathf.SmoothDamp(drawnY, target, ref yVel, 1.2f, 2f, dt);
@@ -405,7 +405,7 @@ namespace OpenZ
                     float off = descendOff * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, lift));
                     float tau = lift * (float)ZWorld.ShuttleDescendSec;
                     float h = ruleY - by;
-                    if (roughArmed) h = CrashDescent(tau, h, out rollAdd, out pitchAdd);               // K256e: the wobble, "Coming in hot!", the fast last 0.5 s (OzPlayableShuttle.Crash.cs)
+                    if (roughArmed) h = CrashDescent(tau, h, out rollAdd, out pitchAdd);                                                                                                       
                     y = by + h + off; drawnY = y; yVel = 0f; break;
                 }
                 case ZShuttleState.Climb:
@@ -499,13 +499,14 @@ namespace OpenZ
         void DyingPose(float dt)
         {
             dyingT += dt;
+            if (FeetHeight < 0.5f && OpenZEnding.Holds(Obj.Id)) dyingT = Mathf.Min(dyingT, 1.6f);                                                                                                                                                                                                                                     
             float k = Mathf.Clamp01(1f - dyingT / 1.6f);
             dyingPos += dyingVel * (k * dt);
             var gy = game.GroundY(dyingPos.x, dyingPos.z);
             if (dyingPos.y < gy) dyingPos.y = gy;
             transform.position = dyingPos;
             if (dyingT > 2.5f && !BrokenUp)
-            {   // the break-up never came (no pieces): the old whole fall, and the proof reads the error
+            {                                                                                            
                 Debug.LogError("[OpenZ] shuttle: destroyed but no break-up within 2.5 s: the whole ship falls");
                 dying = false; crashFrom = transform.position; crashT = 0f; crashing = true;
             }
@@ -542,7 +543,7 @@ namespace OpenZ
             if (lights)
             {
                 float upk = Mathf.Clamp01(lift * 3f);
-                lights.enginePeriod = Mathf.Lerp(enginePeriod0, 0.35f, upk); lights.engineGain = engineGain0 * Mathf.Lerp(1f, 2.2f, upk);
+                lights.enginePeriod = Mathf.Lerp(enginePeriod0, 0.35f, upk); lights.engineGain = Vector2.Lerp(IdleEngineGain(), engineGain0 * 2.2f, upk);   // 1.5 N20: on the ground a soft idle glow by day too (OzPlayableShuttle.IdleGlow.cs); in the air as before
                 lights.groundGlowScale = 1f / (1f + (FeetHeight / 2.5f) * (FeetHeight / 2.5f));          // the grass does not glow under a ship in the air
             }
             FootGlow();
@@ -582,7 +583,7 @@ namespace OpenZ
             if (jetLoopOn) ad.SetLoop(jetKey, 0.35f + 0.65f * T, 0.9f + 0.15f * T);
         }
 
-        /// <summary>The ramp's voices (its sounds are the door's): "All aboard!" as it closes after a boarding, "Everybody out!" on EXIT.</summary>
+                                                                                                                                                    
         void Ramp()
         {
             var ph = Obj.ShuttleRampPhase;
@@ -603,7 +604,7 @@ namespace OpenZ
                 switch (n.kind)
                 {
                     case ZShuttleNoteKind.TakeOff: if (BrokenUp) break; Sound("shuttle_spool_up"); Sound("shuttle_takeoff"); jets.TakeOff(); wash.Burst(1f); break;
-                    case ZShuttleNoteKind.CannotLand: if (BrokenUp) break; Voice("vo_shuttle_no_land"); AudioDirector.UI("ui_error"); LastSound = "ui_error"; break;
+                    case ZShuttleNoteKind.CannotLand: if (BrokenUp) break; Voice("vo_shuttle_no_land"); if (!CpuShipQuiet) AudioDirector.UI("ui_error"); LastSound = "ui_error"; break;   // DV138: the player's error beep only for a ship that is not another side's
                     case ZShuttleNoteKind.Landed: if (!BrokenUp && !Obj.Destroyed) Landed(w, n); break;   // K418: destroyed at the touchdown: no landing sound, spring or voice for it
                     case ZShuttleNoteKind.Aborted: roughArmed = false; break;
                     case ZShuttleNoteKind.Crashed: case ZShuttleNoteKind.Wrecked:
@@ -661,7 +662,7 @@ namespace OpenZ
                 CrashBegin(dir, (float)(Obj.ShuttleLevelStartAt - Obj.ShuttleTouchdownAt), (float)(Obj.ShuttleLevelledAt - Obj.ShuttleTouchdownAt));   // K256e (OzPlayableShuttle.Crash.cs)
             }
             if (pad) { hotSaid = false; return; }                                                    // on the repair station: no landing line, no joke
-            LandingOneVoice(w, n, rough);                                                            // K407: ONE landing voice, the robot's OR Rachel's, never both (View/OzPlayableShuttle.LandingVoice.cs)
+            if (!CpuShipQuiet) LandingOneVoice(w, n, rough);                                                            // K407: ONE landing voice, the robot's OR Rachel's, never both (View/OzPlayableShuttle.LandingVoice.cs); DV138: none for another side's ship
         }
 
         /// <summary>Rachel's landing line: one frame, then while any voice speaks (at most 3.5 s), then 0.3 s, then the announcer's queue
@@ -696,9 +697,9 @@ namespace OpenZ
         }
 
         void Sound(string id) { LastSound = id; AudioDirector.Fire(id, transform.position, Obj != null ? Obj.Id : -1); }
-        void Voice(string id) { LastVoice = id; if (id == "vo_shuttle_landed" && (crashOn || roughArmed)) CrashLandedLines++; AudioDirector.Say(id); }
+        void Voice(string id) { LastVoice = id; if (id == "vo_shuttle_landed" && (crashOn || roughArmed)) CrashLandedLines++; if (CpuShipQuiet) return; AudioDirector.Say(id); }                                                                                                
 
-        /// <summary>For the cursor (the "cannot land here" mark): can the selected shuttle land at this world point, and why not.</summary>
+                                                                                                                                            
         public static bool LandableAt(ZWorld w, ZObject s, Vector3 world, out string why)
         {
             why = "";

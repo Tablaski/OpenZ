@@ -2,18 +2,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// One tick of the fort ruin blaze (OzFortInferno calls it every ~0.1 s): several large
-    /// layered fire columns (three stacked leg_fire tongues each, 2.4-5 m, rising 3.5-7 m/s, the wreck flame ramp white-yellow ->
-    /// orange -> red, additive glow = HDR bloom), embers and sparks pouring up with a swirl, a pulsing hot core glow at the heart and
-    /// thick dark smoke rising from the fire (leg_smoke, the 8-variant smoke atlas with per-puff variant / rotation). k = strength
-    /// (1 at the fall, settling to ~0.55, never dying to tiny flames).
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                   
+                                                                       
+                  
     public partial class OpenZFxPlayer
     {
-        public static float InfernoScale = 1.35f;
+        public static float InfernoScale = 1.35f;  // first Play check: x1 read as glowing blobs from the RTS camera, not columns; bundle_ending_bugs_rest: 1.9 -> 1.35 (the tall InfernoFlame columns carry the shape now, these are the glow body)
         public int InfernoFlames { get; private set; }
-        /// <summary>
+        /// <summary>task_endings_fix_v3 (4): the hottest tongue / ember colour: a saturated yellow-orange (the old WreckFlameA #ffef9b x 1.8
         /// leg_fire gain bloomed to white from the RTS camera).</summary>
         public static readonly Color InfernoCore = new Color(1f, 0.69f, 0.2f), InfernoEmber = new Color(1f, 0.42f, 0.1f);
         public int InfernoSmokePuffs { get; private set; }
@@ -32,7 +33,7 @@ namespace OpenZ
                 for (int j = 0; j < 3; j++)
                 {
                     var vel = new Vector3((Rand() - 0.5f) * 1.4f, (3.5f + Rand() * 3.5f) * (0.75f + 0.35f * k), (Rand() - 0.5f) * 1.4f);
-                    var c = j == 0 ? InfernoCore : j == 1 ? OpenZFxCatalog.WreckFlameB : OpenZFxCatalog.WreckFlameC;
+                    var c = j == 0 ? InfernoCore : j == 1 ? OpenZFxCatalog.WreckFlameB : OpenZFxCatalog.WreckFlameC;   // task_endings_fix_v3 (4): no pale-yellow tongue (read white)
                     EmitP(fire, basePos + Vector3.up * (j * 0.8f * lick * 0.4f), vel, 0.55f + Rand() * 0.55f, lick * (1f - 0.18f * j), c, 1f / Mathf.Max(1f, fireGlowNow), j * 0.06f + Rand() * 0.04f);   // the blaze piles dozens of these tongues: it keeps its own brightness while the single puffs get the day gain
                 }
                 InfernoFlames++;
@@ -48,7 +49,8 @@ namespace OpenZ
                 }
             if (core != null && Rand() < 0.4f)
                 EmitP(core, new Vector3(centre.x, gy + 1.6f, centre.z), Vector3.zero, 0.5f + Rand() * 0.3f, radius * (1.1f + 0.5f * Rand()) * k, OpenZFxCatalog.WreckCore, 0.55f);
-            // the flame tips, bigger, sooty (no pale burn-smoke tone, which the sun lit to beige), higher alpha
+                                                                                                                                          
+                                                                                                                
             if (sm != null)
             {
                 int n = Rand() < 0.4f ? 2 : 1;
@@ -67,7 +69,7 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
+    /// <summary>bundle_ending_bugs (11): the destroyed fort's centre burns as a roaring blaze for the rest of the ending: OpenZFxPlayer
     /// .InfernoTick every 0.1 s, a bright warm flickering point light on the ruin and its surroundings, a deep fire roar loop
     /// (sd_fire_crackle_loop + flame_loop1 an octave-ish down, 3D, broad). Full strength 20 s, then settling over 60 s to 0.55 and
     /// holding there (never tiny); gone with the scene (or after MaxLife s).</summary>
@@ -77,6 +79,7 @@ namespace OpenZ
         public static int Spawned { get; private set; }
         public static OzFortInferno Last { get; private set; }
         Vector3 centre; float radius, born, next; Light lt; AudioSource crackle, roar, crackle2;
+        // task_endings_fix_v2 (W2 + (5)): the roar fades under Zod's end lines / the end screen (eased in dB, never back up in the ending)
         static float duckFromDb, duckToDb, duckT0 = -10f, duckDur = 1f;
         public static float DuckDbNow => Mathf.Lerp(duckFromDb, duckToDb, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - duckT0) / duckDur)));
         /// <summary>Fades the inferno roar + crackle down to db over seconds (only ever deeper; reset when a new inferno starts).</summary>
@@ -87,6 +90,7 @@ namespace OpenZ
             duckFromDb = now; duckToDb = db; duckT0 = Time.unscaledTime; duckDur = Mathf.Max(0.1f, seconds);
             Debug.Log($"[OpenZ] fort inferno: roar duck {now:F1} -> {db:F1} dB over {seconds:F1} s ({why}){(Last ? "" : " (no inferno burning)")}");
         }
+        // task_endings_fix_v2 (15): the 4.75 s crackle loop no longer repeats on a fixed clock: two copies crossfade, the idle one jumps
         // to a random point every 1.8-3.6 s, with a slow random level and pitch drift
         float xw = 1f, xTarget = 1f, nextSwap;
         public float K { get; private set; }
@@ -99,7 +103,7 @@ namespace OpenZ
             f.centre = centre; f.radius = Mathf.Clamp(radius, 3f, 12f);
             go.transform.position = centre;
             Spawned++; Last = f;
-            duckFromDb = duckToDb = 0f; duckT0 = -10f;
+            duckFromDb = duckToDb = 0f; duckT0 = -10f;                                                   // task_endings_fix_v2: a new blaze starts at full roar
             Debug.Log($"[OpenZ] fort inferno: the ruin centre {centre} burns (radius {f.radius:0.0} m, light {LightIntensity:0} / {LightRange:0} m, roar loop)");
             return f;
         }
@@ -113,6 +117,7 @@ namespace OpenZ
             var lg = new GameObject("InfernoLight"); lg.transform.SetParent(transform, false); lg.transform.position = centre + Vector3.up * 4.5f;
             lt = lg.AddComponent<Light>(); lt.type = LightType.Point; lt.color = new Color(1f, 0.55f, 0.22f); lt.range = LightRange;
             lt.intensity = 0f; lt.shadows = LightShadows.None; lt.renderMode = LightRenderMode.ForcePixel;
+                                                                                                                              
             crackle = Loop("OpenZ/Audio/Sfx/sd_fire_crackle_loop", 1f, 0.42f);
             crackle2 = Loop("OpenZ/Audio/Sfx/sd_fire_crackle_loop", 1.04f, 0.42f);
             roar = Loop("OpenZ/Audio/Sfx/flame_loop1", 0.62f, 0.5f);
@@ -176,6 +181,8 @@ namespace OpenZ
             if (hazeQuad) Destroy(hazeQuad);
         }
 
+        // ------------------------------------------------------------------------------------------------ bundle_ending_bugs_rest (11)
+        // Tall licking flame columns (OpenZ/InfernoFlame: vertical billboards 4-6.5 m, the earlier project's flame flipbook scrolled up through a
         // noise-licked tongue, HDR heat ramp) rooted in the ruin centre, plus a rising heat-shimmer plume over the blaze (OpenZ/HeatDistort
         // mode 2). One static mesh, one draw call; the shader animates every column.
         public static int Columns = 16;
@@ -258,6 +265,7 @@ namespace OpenZ
                 hazeQuad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
                 hazeQuad.triangles = new[] { 0, 2, 1, 0, 3, 2 }; hazeQuad.RecalculateBounds();
             }
+            // task_endings_fix_v3 (4): the orange ember bed under the columns (InfernoFlame _Mode 1, a flat quad just over the ruin floor)
             bedMat = new Material(colMat) { name = "InfernoEmberBed (runtime)", renderQueue = colMat.renderQueue - 1 };
             bedMat.SetFloat("_Mode", 1f); bedMat.SetFloat("_SoftFade", 0.45f); bedMat.SetFloat("_Gain", 1f);
             float br = radius * 1.35f + 1.5f, by = (game ? game.GroundY(centre.x, centre.z) : centre.y) + 0.3f;

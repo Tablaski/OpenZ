@@ -1,3 +1,4 @@
+// task_intro_cutscene: the P07C star field. Additive soft star quads: vertex colour = tint x brightness, vertex alpha = 4-point
 // spike strength (the few bright stars); _Gain lifts the bright ones over the bloom threshold.
 Shader "OpenZ/Intro/Star"
 {

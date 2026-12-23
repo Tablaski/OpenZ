@@ -7,15 +7,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// combatview test stage (play mode, L02 open field south-west of the centre bridges like FightStage, or the map centre
-    /// on L17): every armed unit type in RED lines; spawned views face south (prefab rotation, model front -z), the BLUE
-    /// targets stand NORTH of them, so every gun has to turn around before its first shot. Blue: three unkillable, harmless heavy tanks (punching bags for every weapon),
-    /// a killable grunt squad and a killable jeep (ragdolls, wreck, turret toss, pop-outs, scorch). One red grunt squad
-    /// turn, the longest hold, the worst muzzle error at the moment each shot left, plus grenades thrown, scorch marks and
-    /// pop-outs. Start: menu OpenZ/Stage Weapon Line-Up (combatview), or CombatViewCheck.Begin() in play mode.
-    /// Uses only the normal sim API (CreateObject / CreateRobotGroup, game.SpawnUnitView), no orders: Zod's passive engage.
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                         
+                                                                                                                                                                          
+                                                                                                                        
+                                                                                                                           
+                                                                                                                           
+                                                                                                               
+                                                                                                                            
+                  
     public class CombatViewCheck : MonoBehaviour
     {
         public const float Duration = 30f;
@@ -96,6 +97,7 @@ namespace OpenZ
             sb.AppendLine("# combatview check (staged weapon line-up)");
             sb.AppendLine();
             sb.AppendLine($"{System.DateTime.Now:yyyy-MM-dd HH:mm}, level {game.level}, {Duration:F0} s. Every red gun starts facing away from its targets.");
+                                                                                                                                    
             // included); the level's own units (L02 armies, the blue targets) fire too and are listed apart, outside the verdict
             int n = 0, h = 0, to = 0, sn = 0; float sum = 0f, worst = 0f; string worstWho = "-";
             var rows = new StringBuilder();
@@ -121,7 +123,7 @@ namespace OpenZ
             sb.AppendLine("| Unit | Members fired | Shots | Held | Longest hold | Worst error at fire | Worst shot | Tolerance | Off-target / snapped |");
             sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
             sb.Append(rows);
-            // everything else that fired in the level during the test, grouped by owner + type
+                                                                                               
             var other = new SortedDictionary<string, UnitAim.ShotStat>(); int on = 0; float oworst = 0f; string oWho = "-";
             foreach (var kv in UnitAim.StatById)
             {

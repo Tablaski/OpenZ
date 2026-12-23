@@ -3,30 +3,34 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    ///
-    /// Zod's only engagement test besides range is EngageBarrierBetween (zmap.cpp:2266-2295: a destroyable rock / hut / map
-    /// object between two tiles, both Bresenham directions); it is kept unchanged. DV23 adds, for DIRECT fire only, the same
-    /// symmetric tile walk (ZPathFinder.Bresenham from the shooter's centre tile to the target's centre tile and back) over a
-    /// sight grid: cliffs (tile class Impassable), building tiles whose mesh covers >= 40 % (ZClearance table, forts incl.
-    /// their walls, factories, repair, radar; bridges never; a destroyed building no longer blocks), rocks (the pillar tile),
-    /// huts and the tall map objects (desert rocks: map_object >= 9 on L02; city blocks: L17 map_object except 11 barrel,
-    /// 12 crate, 13 stop sign; the view builds the same models, OpenZSetup.Spawn). The two end tiles never block, and neither
-    /// do the tiles of the target building / rock itself, nor the shooter's or target's own fort for a cannon on a fort tower
-    /// (elevated: tower guns see over their fort's walls, and can be seen). Arcing fire needs no line: howitzer, Mobile
-    /// Missile (MLRS), the DV7 fort gun and every grenade throw (a robot whose squad carries grenades throws them).
-    ///
-    /// Hooks (ZObject): WithinAttackRadius / WithinAgroRadius (auto-targeting, attack-move, agro and the view's aim all skip a
-    /// blocked target), ProcessAttackDamage (never fires a direct shot without a line), ProcessAgroWP (line lost = the agro
-    /// ends: the unit picks another visible target), ProcessAttackWP (an ordered target without a line: path to the nearest
-    /// spot in range with a clear shot, found by a breadth-first walk of the unit's own A* graph; none anywhere = the order
-    /// ends), the DV9 duel headings (end point must keep the line). Zod's damage, ranges, rates and rolls are untouched.
-    ///
-    /// Cheap and deterministic: a result depends only on the two tiles, the exemptions and which blockers are alive, so it is
-    /// memoised per (shooter tile, target tile, exemptions); the memo is dropped whenever a blocker dies or revives (a
-    /// signature over the blockers, checked once per sim tick at the first query). Pure sim: tile grid, no Unity physics, no
-    /// frame time. Toggle: ZWorld.LosDeviation (static; PlayerPrefs oz_los_sim, off in 'Zod exact').
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                
+                                                                                                                               
+                                                                                                                  
+       
+                                                                                                                            
+                                                                                                                             
+                                                                                                                              
+                                                                                                                           
+                                                                                                                              
+                                                                                                                          
+                                                                                                                              
+                                                                                                                              
+                                                                                                                        
+                                                                                                                    
+       
+                                                                                                                               
+                                                                                                                            
+                                                                                                                            
+                                                                                                                            
+                                                                                                                         
+       
+                                                                                                                              
+                                                                                                                       
+                                                                                                                             
+                                                                                                     
+                  
     public sealed class ZSight
     {
         readonly ZWorld W;
@@ -48,19 +52,20 @@ namespace OpenZ.Sim
             tileObj = new int[w * h];
             for (int ty = 0; ty < h; ty++)
                 for (int tx = 0; tx < w; tx++)
-                    if (world.Map.ClassAt(tx, ty) == ZClass.Impassable) tileObj[ty * w + tx] = -1;
+                    if (world.Map.ClassAt(tx, ty) == ZClass.Impassable && !world.Map.LavaAt(tx, ty) && !world.LowPitNoWall(tx, ty)) tileObj[ty * w + tx] = -1;   // level 7 (DV152 data): a lava pit is flat ground, never a wall for sight; 1.5 DV205 (kit pits_no_block_r3): nor a low pit, ravine, gorge or moat tile (Sim/ZWorld.LowPits.cs)
             foreach (var o in world.Objects) Add(o);
             world.L16ShuttleSightTiles(tileObj, blockers);                                      // level 16 DV95 (ZWorld.L16Shuttle.cs): the standing shuttle's square under its own id, as the hut it replaces blocked on its tile
+            world.PlatformSightTiles(tileObj, blockers);                                        // 1.3 the Unit editor's ramp platforms (Sim/ZWorld.Platforms.cs): nothing in a level
             world.L16SightTiles(tileObj, blockers);                                             // level 16 DV89 (ZWorld.L16Pyramids.cs): a pyramid's square under its own id (it blocks direct fire while it stands and can be fired at); the tiles under the level's low pieces never block
         }
 
-        /// <summary>Register a building / map item as a sight blocker (map load; ZWorld.CreateObject for later objects).</summary>
+                                                                                                                                   
         internal void Add(ZObject o)
         {
             var cl = W.Clearance;
             if (o.Kind == ZKind.Building)
             {
-                if (o.IsBridge)
+                if (o.IsBridge)                                                                // bundle_bugs_ai_combat (13): a bridge never blocks, its rail tiles
                 {                                                                              // (tile class Impassable along the deck) included
                     // the map also draws the deck's side face as Impassable tiles one tile outside the rect (east of a vertical bridge,
                     // south of a horizontal one): BridgeSide tiles round the rect are cleared too, so fire passes both ways
@@ -112,12 +117,13 @@ namespace OpenZ.Sim
             if (s != signature || memo.Count > MemoCap) { signature = s; memo.Clear(); }
         }
 
-        /// <summary>The object whose blocking tiles are ignored for this end of a line: a building / map item itself; for a
-        /// cannon on a fort (its centre inside the fort's rect: the 4 tower pads) that fort. 0 = none.</summary>
+                                                                                                                            
+                                                                                                                 
         public int ExemptOf(ZObject o)
         {
             if (o == null) return 0;
             if (o.Kind == ZKind.Building || o.Kind == ZKind.MapItem) return o.Id;
+            { int pl = W.PlatformSeatId(o); if (pl != 0) return pl; }                         // 1.3 the Unit editor: a unit on a ramp platform sees over it and can be seen, as a tower gun (Sim/ZWorld.Platforms.cs); 0 in every level
             if (o.Kind == ZKind.Vehicle && ZWorld.RepairInPlaceDeviation && o.OnAnyRepairPad) return o.Waypoints[0].refId;   // DV62: fires out of its repair bay
             if (o.Kind == ZKind.Vehicle && ZWorld.RepairInPlaceDeviation && ZWorld.RepairBayFireDeviation && o.Waypoints.Count > 0 && o.Waypoints[0].mode == WpMode.UnitRepair
                 && o.InRepairBay(o.Waypoints[0].refId)) return o.Waypoints[0].refId;       // DV77: on its way in and out of the bay too
@@ -169,7 +175,7 @@ namespace OpenZ.Sim
 
         bool Dir(int sx, int sy, int ex, int ey, int exA, int exB)
         {
-            foreach (var (x, y) in ZPathFinder.Bresenham(sx, sy, ex, ey, w, h))
+            foreach (var (x, y) in new ZPathFinder.TileLine(sx, sy, ex, ey, w, h))
             {
                 if (x == ex && y == ey) break;                                                  // the end tiles never block
                 int id = tileObj[y * w + x];
@@ -266,15 +272,19 @@ namespace OpenZ.Sim
             (Kind == ZKind.Robot && (Grenades > 0 || (Leader != null && Leader.Grenades > 0)));
         /// <summary>DV23 applies to this unit's fire right now (deviation on, direct fire).</summary>
         public bool LosActive => ZWorld.LosDeviation && World != null && !ArcingFire;
-        /// <summary>DV23: a clear line to t for this unit's weapon (always true for arcing fire or with the deviation off).</summary>
-        public bool HasLineOfSight(ZObject t) => t == null || !LosActive || World.Sight.Clear(this, t);
-        /// <summary>
-        /// The unit's EYES, whatever its weapon
-        /// (arcing fire included): the same DV23 tile line. Every automatic move toward something (idle agro, attack-move picks,
-        /// auto-grab of flags, empty vehicles / cannons and grenade crates) needs it; explicit player orders never do. Off with
-        /// the DV23 switch ('Zod exact': Zod's blind radius checks).</summary>
+        // The squad inventory alone cannot decide visibility. The sniper's robot interaction always uses the
+        // direct action under the normal robot rule, even when a squad pickup is still available.
+        internal bool NeedsSightTo(ZObject t) => LosActive ||
+            (ZWorld.LosDeviation && World != null && ZWorld.SniperSteadyDeviation && ZWorld.GrenadeRuleDeviation &&
+             IsRobot && Type == "sniper" && GrenadeRuleType != "grunt" && t != null && t.IsRobot);
+        public bool HasLineOfSight(ZObject t) => t == null || !NeedsSightTo(t) || World.Sight.Clear(this, t);
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                                
+                                                                               
         public bool CanSee(ZObject t) => t == null || !ZWorld.LosDeviation || !AutoSight || World == null || World.Sight.Clear(this, t);
-        /// <summary></summary>
+        /// <summary>bundle_ai_paths switch (checks / A-B only; shipping = on): false = the old blind auto-reactions.</summary>
         public static bool AutoSight = true;
         /// <summary>Shots this unit held because the line to its target was blocked (checks).</summary>
         public int LosHeldShots { get; private set; }
@@ -297,7 +307,7 @@ namespace OpenZ.Sim
         /// Returns false when no reachable spot has a shot: the order ends (the unit picks another visible target).</summary>
         bool LosPlanAttack(ZObject t, bool zodDirect, ref int ex, ref int ey)
         {
-            if (!LosActive) return true;
+            if (!NeedsSightTo(t)) return true;
             bool line = HasLineOfSight(t);
             double d = Dist(CenterX, CenterY, t.CenterX, t.CenterY);
             if (zodDirect && (line || d > AttackRadius + LosPlanBand)) return true;

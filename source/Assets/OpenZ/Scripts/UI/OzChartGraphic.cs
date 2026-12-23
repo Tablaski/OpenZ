@@ -4,6 +4,7 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
+                                                                                                                  
     // AddComponent can fail in the editor and the FORCES OVER TIME chart stayed empty
     /// <summary>The FORCES OVER TIME chart (guide 9.13): red and blue unit counts (0..70) as 2 u lines over 24 % fills, 3 grid
     /// lines, amber markers at the winner's zone captures; `Reveal` draws it left to right.</summary>
@@ -11,7 +12,7 @@ namespace OpenZ
     {
         public List<(float t, int red, int blue)> Samples; public List<float> Marks = new List<float>();
         public float Duration = 1f, Reveal = 1f;
-        /// <summary></summary>
+        /// <summary>task_endings_fix_v3 (13): the y scale (units at the top line); OpenZEndScreen sets peak + 10 % rounded to a nice step.</summary>
         public float YMax = 70f;
         protected override void OnPopulateMesh(VertexHelper vh)
         {
@@ -20,7 +21,7 @@ namespace OpenZ
             for (int g = 1; g <= 3; g++) Quad(vh, r.xMin, r.yMin + h * g / 4f - 0.5f, w, 1f, OzUi.A(OzUi.Khaki, 0.07f));
             if (Samples == null || Samples.Count == 0) return;
             float end = Mathf.Max(1f, Duration), cut = r.xMin + w * Mathf.Clamp01(Reveal);
-            Series(vh, r, end, cut, true, OzUi.A(OzUi.TeamPaint(Team.Blue), 0.24f), OzUi.Mark(Team.Blue));
+            Series(vh, r, end, cut, true, OzUi.A(OzUi.TeamPaint(Team.Blue), 0.24f), OzUi.Mark(Team.Blue));   // task_team_color_setting
             Series(vh, r, end, cut, false, OzUi.A(OzUi.TeamPaint(Team.Red), 0.24f), OzUi.Mark(Team.Red));
             foreach (var t in Marks)
             {

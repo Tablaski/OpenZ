@@ -3,29 +3,29 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV118, the shuttle's strafe under fire (called from ZObject.ShuttleStep; deterministic: no random draw, no frame time):
-    ///  * The watch: every step up in the air it looks at the projectiles in flight (ZWorld.PendingMissiles: rockets, tank shells,
-    ///    missiles, the fort gun's and the guns' shells, grenades; never the debris of a death) that an enemy aimed at it. Each one is
-    ///    counted once, when it is first seen; from it the ship is "under fire" for ZWorld.ShuttleHeavyFireHoldSec s.
-    ///  * ONE smooth glide: on the first projectile it eases ZWorld.ShuttleStrafeM sideways to its facing, to the side away from the
-    ///    shooters, over ZWorld.ShuttleStrafeSec (a quintic: speed and acceleration 0 at both ends). The side is chosen once for the threat
-    ///    and kept until the ship is back on its line. While the fire goes on it holds there (no zig-zag); once the fire has stopped it
-    ///    drifts back onto its line slowly, eased, over ZWorld.ShuttleStrafeBackSec. A glide is never reversed or cut short, and two changes
-    ///    of the sideways direction are at least ZWorld.ShuttleStrafeMinFlipSec apart (counted from the moment the sideways motion really
-    ///    turns); fired at again during the drift back it eases to a stop and holds there (it never turns back out: one change of direction
-    ///    per threat), then drifts on back once the fire has stopped. Its flight plan is untouched: the point on the line (ShuttleBaseX /
-    ///    ShuttleBaseY) goes on to the goal, so it never leaves its order and never goes far.
-    ///  * Where: only up in the air (the lift at least ZWorld.ShuttleStrafeMinLift; climbing, cruising or hovering). It never leaves the map
-    ///    (the side's room to the edge limits the offset; no room on either side = no glide). Coming down to land it does not strafe: the
-    ///    drift back finishes first and the descent waits for it, so it always lands on the tested pad.
-    ///  * The game's own missile rules decide the hits: a projectile flies to the point it was aimed at (with the game's lead from the
-    ///    ship's real velocity, the strafe included) and its blast reaches the ship only within its radius. A ship that has moved off that
-    ///    point takes less, or nothing.
-    ///  * Outputs: ShuttleStrafePx / ShuttleStrafeVelPx / ShuttleStrafeAccelPx (+ = right of the facing), ShuttleStrafeStage,
-    ///    ShuttleStrafeSide, ShuttleUnderHeavyFire, ShuttleThreatsSeen, ShuttleStrafes (glides out begun), ShuttleStrafeReturns. The offset is
-    ///    part of the ship's place (CenterX / CenterY, Dx / Dy).
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                      
+                                                                                                                                     
+                                                                                                                                            
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                          
+                                                                                              
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                        
+                                                                                                                                       
+                                                                                                                                           
+                                        
+                                                                                                                              
+                                                                                                                                               
+                                                                 
+                  
     public partial class ZObject
     {
         List<ZMissile> shuttleSeen;                               // projectiles aimed at it that are still in flight and already counted

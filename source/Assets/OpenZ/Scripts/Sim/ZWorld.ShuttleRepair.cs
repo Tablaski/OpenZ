@@ -2,22 +2,22 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV118, the playable shuttle at a repair station (item 271: repaired at a repair station like the other vehicles, there and back
-    /// with R or sent there by hand; item 317: it lands ON the station, turned to fit, the crane moved out of its way). The shuttle has
-    /// no driving path, so it is not sent through the vehicles' UNIT_REPAIR waypoint (ZObject.Buildings.cs / ZObject.RepairBay.cs);
-    /// its own flight takes it there and the station's own pad repair (DV62, RepairBayTick) heals it, at the same rate and in the same
-    /// ticks as a vehicle on the pad:
-    ///  * a repair order (the R key, or a right click on the own station: the UNIT_REPAIR waypoint) = it flies to the station's deck
-    ///    point (ZObject.ShuttleDeckPoint: the place where the whole ship fits on the deck), hovers there and turns slowly onto
-    ///    ZWorld.ShuttleDeckHeadingDeg while the station's crane moves out of its way (ZWorld.ShuttleCraneMoveSec), comes down onto the
-    ///    deck, is repaired, and then flies back to where it stood when the order was given (as the vehicles come back after DV62's trip);
-    ///  * a plain move order onto an own repair station (by hand) = it lands on the deck the same way and is repaired there; it stays;
-    ///  * the bay taken by another vehicle: it hovers over the station, turns onto the deck heading while it waits
-    ///    and tries again every 0.5 s, coming down by itself once the bay is free; any new order calls it off at once; the passengers
-    ///    stay inside the whole time; the station lost or destroyed ends the repair. The landing note says ZWorld.ShuttleWhyRepairPad.
-    /// No random draw, no frame time; the CPU never uses the shuttle (DV118), so this is the human player's only.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                    
+                                                                                                                                       
+                                      
+                                                                                                                                     
+                                                                                                                                
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                  
+                  
     public partial class ZObject
     {
         /// <summary>DV118 + item 271: the repair station the shuttle is flying to or standing on (-1 = none).</summary>

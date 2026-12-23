@@ -56,31 +56,32 @@ namespace OpenZ.Sim
         internal double jamX, jamY, jamSince;                                                   // dead-jam last resort (UnstickDeadJams)
     }
 
-    /// <summary>
-    /// A Zod bridge deck is 2 tiles between impassable rails (bbridge.cpp:168-190): one vehicle wide.
-    /// Zod lets units drive through each other (research 7.4), so it never needed a rule; with sim-side spacing two columns
-    /// meeting on a deck jam. Deliberate OpenZ change (parity report DV8); speeds and Zod's paths are untouched:
-    ///  - One direction at a time. A vehicle whose path runs over a deck within RequestLook px and that would not be let on
-    ///    queues right there; every unit asks again where it enters the bridge's keep-clear area (5.5 tiles before the deck).
-    ///    It is let on when the crossing is free or already reserved for its direction, nobody at its end waited longer, the
-    ///    other end has not waited long (ConvoyGrace, at most MaxConvoy per turn) and the way out at the far end is clear (a
-    ///    box junction rule). Admitted units hold the reservation until their box has left the far approach.
-    ///  - Waiting vehicles go to a bay BESIDE the road near where they are: on their own bank, outside every keep-clear area
-    ///    and every approach band (3.5 tiles either side of the axis, 12 tiles out), off the road when possible. When the deck
-    ///    is free, the end whose first unit has waited longest gets it (longest wait first).
-    ///  - Robots do not need a bridge: Zod lets them wade (water 0.7x speed). Robots never queue for a deck unless it is
-    ///    clearly faster: a squad leader (its minions copy the choice) whose path runs over a busy deck (reserved the other
-    ///    way, or with a queue) wades instead unless the deck is clearly faster (RobotBridgeAdvantage, time-weighted A*: road
-    ///    1/1.689, water 1/0.7); over a free deck Zod's path stays unless wading is faster anyway; a robot refused at a deck
-    ///    re-plans to wade at once. Wading robots keep right and off the keep-clear area. On a deck robots walk its centre
-    ///    line: a squad crosses single file, then re-forms (regroup / follow-through).
-    ///  - Waiting too long re-plans: a vehicle queued VehicleReplanAfter s takes another way when it is not slower than the
-    ///    time already waited; after BridgeGiveUpAfter s its order resolves to the nearest reachable spot on its side.
-    ///  - Safety nets: a granted unit that never gets onto the deck is re-queued (GrantTimeout); a unit idle on a deck is
-    ///    sent off it; idle units in the way out are sent aside; a destroyed bridge drops its queue (units re-path; ZReach
-    ///    resolves the far side). Helper moves never cross a deck and never pick a spot across water.
-    /// BridgeQueueEnabled = false restores the older lane rule for bridges (ZLanes.LaneConflict).
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                             
+                                                                                                                            
+                                                                                                                 
+                                                                                                                            
+                                                                                                                              
+                                                                                                                             
+                                                                                                                             
+                                                                                                             
+                                                                                                                             
+                                                                                                                               
+                                                                                             
+                                                                                                                         
+                                                                                                                            
+                                                                                                                              
+                                                                                                                             
+                                                                                                                           
+                                                                                       
+                                                                                                                            
+                                                                                                                       
+                                                                                                                          
+                                                                                                                           
+                                                                                                      
+                                                                                                  
+                  
     public sealed partial class ZPathing
     {
         public static bool BridgeQueueEnabled = true;
@@ -112,7 +113,7 @@ namespace OpenZ.Sim
             int i = q.queued.Decks.IndexOf(q.deck);
             return q.queued.Objects[i >= 0 ? i : 0];
         }
-        /// <summary>Waiting in a bridge queue (not admitted): an orderly wait, never "stuck".</summary>
+                                                                                                        
         internal bool BridgeWaitOk(ZObject o) => BridgeQueueEnabled && o.PS.bridge.queued != null;
         /// <summary>Stands still waiting for a bridge turn (bay or keep edge): for detours it is a parked unit.</summary>
         internal bool BridgeParked(ZObject o) => BridgeQueueEnabled && o.PS.bridge.queued != null && !OnHelper(o);
@@ -196,6 +197,7 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ lanes -> crossings (BeginTick, after EnsureLanes)
         void EnsureBridges()
         {
+            using var gridKindHold = W.Path.Kind(ZPathFinder.GridZod);   // 1.5 DV192 / DV193 (kit sim_notes11): the bridge lanes are shared: Zod's grids
             if (bridgesVersion == W.Path.Version) return;
             bridgesVersion = W.Path.Version;
             var old = new List<ZBridgeLane>(bridges);
@@ -396,7 +398,7 @@ namespace OpenZ.Sim
                     }
                     bool inTheWay = !OnHelper(o) && (KeepClearAt(o.CenterX, o.CenterY) != null || InAnyApproachBand(CX(o), CY(o), BayLateralMin));
                     bool ownMouth = inTheWay && InKeepAny(b, CX(o), CY(o)) && i == 0;           // first in line in its own mouth: stays, goes next
-                    bool follow = BridgeOneWayFollow && o.Kind == ZKind.Vehicle && !OnBay(o) && OneWay(b, e);
+                    bool follow = BridgeOneWayFollow && o.Kind == ZKind.Vehicle && !OnBay(o) && OneWay(b, e);   // bundle_ai_paths: waits in line at the bridge
                     if (follow) { }
                     else if (o.Kind == ZKind.Vehicle && (!q.hasBay || inTheWay && !ownMouth) && now >= q.nextBayTry)
                     {
@@ -429,19 +431,19 @@ namespace OpenZ.Sim
                     if (!hit) continue;
                     int d = CrossDir(b, o);
                     if (WouldAdmit(b, o, d)) continue;
-                    if (BridgeOneWayFollow && OneWay(b, d)) continue;
+                    if (BridgeOneWayFollow && OneWay(b, d)) continue;                          // bundle_ai_paths: only its own way busy: drives on, asks at the keep-clear edge
                     Enqueue(b, o, d);
                     break;
                 }
             }
         }
 
-        /// <summary>
-        /// The first plan already takes the deck; the detour was the queue's
-        /// waiting bay (beside / behind the road) for a vehicle that only waited behind traffic going ITS way (a group sent over
-        /// together, 0.1-4 s turns). With nobody queued at the other end and the deck free or reserved this way, a vehicle queues
-        /// in line at the bridge instead (no early queue, no bay, no step-out); the moment the other end has a waiter the bay rules
-        /// apply again (the road must be clear for the traffic coming off the deck). Deterministic; false = the old rule.</summary>
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                    
         public static bool BridgeOneWayFollow = true;
         bool OneWay(ZBridgeLane b, int d) => b.queue[1 - d].Count == 0 && (b.Dir < 0 || b.Dir == d);
 
@@ -805,7 +807,7 @@ namespace OpenZ.Sim
                         for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) if (W.Map.ClassAt(tx + i, ty + j) == ZClass.Road) road++;
                         double along = Math.Abs((L.Vertical ? py : px) - edge);
                         double du = Math.Sqrt((double)(px - o.CenterX) * (px - o.CenterX) + (double)(py - o.CenterY) * (py - o.CenterY));
-                        double back = BridgeOneWayFollow ? Math.Max(0, DeckDist(L, q.end, px, py) - DeckDist(L, q.end, o.CenterX, o.CenterY)) : 0;
+                        double back = BridgeOneWayFollow ? Math.Max(0, DeckDist(L, q.end, px, py) - DeckDist(L, q.end, o.CenterX, o.CenterY)) : 0;   // bundle_ai_paths: beside, not behind
                         long score = (long)(du + along * 0.5 + road * 24 + back * 2) * 4096 + ty * 256 + tx;
                         if (score < bestScore) { bestScore = score; bx = px; by = py; }
                     }
@@ -1078,9 +1080,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>A helper move (step aside, make way, back up) goes in a straight line: its spot must be reachable that way
-        /// (no wall or river in between: a spot on the other bank is not "aside"), and it never crosses a bridge deck the unit
-        /// is not on already.</summary>
+                                                                                                                               
+                                                                                                                               
+                                        
         internal bool HelperLegOk(ZObject u, int x, int y)
         {
             if (!Enabled || !BridgeQueueEnabled) return true;
@@ -1170,8 +1172,8 @@ namespace OpenZ.Sim
                     if (SegmentHits(L, o, x0, y0, x1, y1)) { W.Path.ForceSearch = true; return; }
         }
 
-        /// <summary>CheckPath: robots wade unless a deck is clearly faster (leaders decide, minions copy), robots on a deck
-        /// walk its centre line (single file), and an order told to avoid a crossing routes round it.</summary>
+                                                                                                                            
+                                                                                                                
         List<(int x, int y)> BridgePath(ZObject o, List<(int x, int y)> pts)
         {
             if (!BridgeQueueEnabled || bridges.Count == 0 || pts == null || pts.Count == 0 || o.Waypoints.Count == 0) return pts;
@@ -1265,14 +1267,14 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ time-weighted A* (road 1/1.689, water 1/0.7)
         int[] wg, wCame, wHeapNode, wHeapKey; bool[] wDone; int wHeapN; readonly List<int> wTouched = new List<int>();
 
-        /// <summary>A* on the Zod graph (footprint tiles, TileOk moves, the unit's grid) with travel-time weights: 100 per ground
-        /// tile, x 1/1.689 on road, x 1/0.7 in water (ZMapData.TileWalkSpeed). With <paramref name="block"/> its decks are
-        /// closed: approach zones for vehicles, the whole keep-clear areas for robots (wading robots cross the approach road
-        /// well away from the mouth). Returns Zod-style points (goal last when found) or, when the goal cannot be reached, the
-        /// path to the closest reached tile; cost = the path's weighted length. Deterministic (heap with node tie-break).</summary>
-        /// <summary>A wading route round a crossing for a robot travelling in direction d: keep right (east-bound robots wade
-        /// south of an E-W bridge, west-bound north; south-bound west of an N-S bridge, north-bound east), so squads wading
-        /// the two ways never meet head-on in the water beside the rails; without such a route, any wading route.</summary>
+                                                                                                                                  
+                                                                                                                           
+                                                                                                                             
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                              
+                                                                                                                            
+                                                                                                                            
         List<(int x, int y)> SearchWade(ZObject o, int gxp, int gyp, ZBridgeLane b, out bool found, out int cost)
         {
             int d = CrossDir(b, o);

@@ -3,20 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// View only. When a dead cannon throws its turret (UnitView.UpdateWreck, Zod's
-    /// ECannonDeath turret missile) the gunner's seat kit first breaks off as its own physics piece (WreckPieces.Single: tumbles,
-    /// clanks, settles, sinks away) and the flying head goes without it:
-    ///  * imported guns (gatling, howitzer, missile cannon): gunner_seats_v1 appended the seat kit (cushion, tray, backrest, post,
-    ///    deck, pole, console, levers, bracket) to the TurretYaw mesh, so the kit = the connected parts made of the appended
-    ///    vertices (index &gt;= kitFrom, models/manifest.json) on the seat's side of the turn axis (the gatling's ammo crate on the
-    ///    other side stays on the gun);
-    ///  * a tower gun's raised perch (GunnerPerch) and an old outrigger saddle (GunnerSaddle) are their own nodes: they go as they are.
-    /// The split meshes are cached per source mesh (built once, shared by every dead gun of that type).
-    /// </summary>
-    public static class GunChairDebris
+                 
+                                                                                                                                
+                                                                                                                                
+                                                                                                                                  
+                                                                         
+                                                                                                                                   
+                                                                                                                             
+                                                                                                                                    
+                                        
+                                                                                                                                                  
+                                                                                                                                        
+                                                                                                        
+                  
+    public static partial class GunChairDebris                                                       // 1.6 kit fx16_gun_head_solid_fix1 (N93 round 2): partial: + WarmRest (View/OzGunHeadSolid.Prewarm.cs)
     {
-        /// <summary>Proof counters: guns whose chair broke off, chair triangles thrown.</summary>
+                                                                                                  
         public static int Broken, Tris;
 
         struct Spec { public int verts, kitFrom; public Vector3 seat; }
@@ -26,13 +28,61 @@ namespace OpenZ
             ["howitzer"] = new Spec { verts = 9666, kitFrom = 7458, seat = new Vector3(0.10f, 0.95f, 1.62f) },
             ["missile_cannon"] = new Spec { verts = 2849, kitFrom = 545, seat = new Vector3(-2.42f, 0.15f, 0f) },
         };
+        // The two older kits have a free-floating backrest. Fold their
+        // small rear trim plate into a load-bearing diagonal. Keep every
+        // vertex index, seat boundary, texture, joint and split rule intact.
+        static readonly Dictionary<Mesh, Mesh> braced = new Dictionary<Mesh, Mesh>();
+        internal static void BraceSeat(Transform head, string type)
+        {
+            bool gatling = type == "gatling";
+            if ((!gatling && type != "howitzer") || !head.TryGetComponent<MeshFilter>(out var filter)) return;
+            var src = filter.sharedMesh;
+            if (!src || !src.isReadable || src.vertexCount != (gatling ? 10438 : 10050)
+                || src.name != (gatling ? "gatling_tilt_parts" : "howitzer_v2_parts")) return;
+            if (braced.TryGetValue(src, out var item) && item) { filter.sharedMesh = item; return; }
+            Vector3 old = gatling ? new Vector3(-1.50704f, 1.3082f, 1.5396f) : new Vector3(-.322f, 1.085f, 1.65f);
+            Vector3 top = gatling ? new Vector3(-1.492f, .963f, old.z) : new Vector3(-.310f, .823f, old.z);
+            Vector3 foot = gatling ? new Vector3(-1.249f, .745f, old.z) : new Vector3(-.126f, .658f, old.z);
+            var unroll = Quaternion.AngleAxis(8f,Vector3.forward);
+            var angle = Quaternion.FromToRotation(Vector3.up, top-foot);
+            float k = gatling ? 1.32f : 1f;
+            var stretch = new Vector3(3.96f, (top-foot).magnitude/(.2f*k), .68f);
+            var normalScale = new Vector3(1f/stretch.x,1f/stretch.y,1f/stretch.z);
+            var pos=src.vertices; var n=src.normals; var tangents=src.tangents;
+            int edited=0;
+            for (int i=0;i<pos.Length;i++)
+            {
+                var off=pos[i]-old;
+                if (Mathf.Abs(off.z)>.1301f*k || Mathf.Abs(off.x)>.0201f*k)continue;
+                var point=unroll*off;
+                if (Mathf.Abs(point.x)>.0061f*k || Mathf.Abs(point.y)>.1001f*k)continue;
+                pos[i]=(top+foot)*.5f+angle*Vector3.Scale(point,stretch);
+                if(n.Length==pos.Length)
+                    n[i]=angle*Vector3.Scale(unroll*n[i],normalScale).normalized;
+                if(tangents.Length==pos.Length)
+                {
+                    Vector4 tan=tangents[i];
+                    Vector3 adj=angle*Vector3.Scale(unroll*(Vector3)tan,stretch).normalized;
+                    tangents[i]=new Vector4(adj.x,adj.y,adj.z,tan.w);
+                }
+                edited++;
+            }
+            if(edited!=96)return;
+            item=Object.Instantiate(src); item.name=src.name; item.vertices=pos;
+            if(n.Length==pos.Length)item.normals=n;
+            if(tangents.Length==pos.Length)item.tangents=tangents;
+            item.RecalculateBounds(); braced[src]=item; filter.sharedMesh=item;
+        }
+
         static readonly Dictionary<Mesh, Mesh[]> cache = new Dictionary<Mesh, Mesh[]>();
 
         /// <summary>Breaks the seat kit off `turret` (call right before the turret is thrown). Returns the pieces made.</summary>
         public static int BreakOff(Transform turret, string type, int id)
         {
             if (!turret) return 0;
+            if (GunV2Seat.NoChair(turret, type)) return 0;                                         // k92, item 140: the gun v2 has no chair (View/OzGun.K92.cs)
             int n = 0, tris = 0; var centre = turret.position;
+            OzGunSeatWreck.Fit = true; try {                                                                                                            
             foreach (var mf in turret.GetComponentsInChildren<MeshFilter>())
             {
                 if (!mf.sharedMesh || !(mf.transform == turret || mf.name == "CannonTurretYaw_Surface")) continue;
@@ -58,6 +108,7 @@ namespace OpenZ
                 var t = turret.Find(nm);
                 if (t && WreckPieces.Single(t, centre, 1f, id)) n++;
             }
+            } finally { OzGunSeatWreck.Fit = false; }   // 1.5 kit gun_seat_wreck_r8
             if (n > 0)
             {
                 Broken++; Tris += tris;
@@ -101,7 +152,7 @@ namespace OpenZ
             {
                 var ctr = new Vector3(kv.Value.x, kv.Value.y, kv.Value.z) / kv.Value.w;
                 bool chair = gen ? allKit[kv.Key] && ctr.x * seat.x + ctr.z * seat.z > 0f          // the seat's side of the turn axis
-                                   : (ctr - seat).magnitude < 0.6f;
+                                   : (ctr - seat).magnitude < 0.7f;                                    // the shooter project's chair: seat pan + backrest; 1.2 v2 units: 0.7 (was 0.6): the gun v2's pan (0.34 m) and both its arms (0.61 m) go together; v1's parts the same (its pan 0.07 / backrest 0.48 m in, the next part 0.84 m out)
                 if (chair) chairRoots.Add(kv.Key);
             }
             if (chairRoots.Count == 0) return null;
@@ -111,21 +162,26 @@ namespace OpenZ
                 var dst = chairRoots.Contains(Find(tr[i])) ? seatTris : rest;
                 dst.Add(tr[i]); dst.Add(tr[i + 1]); dst.Add(tr[i + 2]);
             }
-            var mRest = Object.Instantiate(src); mRest.name = src.name + "_noseat"; mRest.SetTriangles(rest, 0, false);
-            var mSeat = Object.Instantiate(src); mSeat.name = src.name + "_seat"; mSeat.SetTriangles(seatTris, 0, true);
+            Mesh mRest, mSeat;
+            if (OzGunSeatWreck.On) { mRest = OzGunSeatWreck.Compact(src, rest, src.name + "_noseat", true); mSeat = OzGunSeatWreck.Compact(src, seatTris, src.name + "_seat", false); }                                                                                                                                                                                                                                                                                                                       
+            else {
+            mRest = Object.Instantiate(src); mRest.name = src.name + "_noseat"; mRest.SetTriangles(rest, 0, false);
+            mSeat = Object.Instantiate(src); mSeat.name = src.name + "_seat"; mSeat.SetTriangles(seatTris, 0, true);
+            }
             c = new[] { mRest, mSeat }; cache[src] = c;
             return c;
         }
     }
 
-    /// <summary>
-    /// Every drawn gatling round throws two brass casings out of the right side of the barrel drum (away from the
-    /// gunner's seat on the left) on the pooled weapons_v2 casing channel (wv2_casing: lit brass FX_Shell, gravity, bounce);
-    /// the tinkle is AudioDirector's wpn_casings (60 % of gatling rounds). View only.
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                                            
+                                                                                                                             
+                                                                                      
+                  
     public static class GatlingBrass
     {
-        /// <summary>Proof counter: casings thrown.</summary>
+                                                             
         public static int Casings;
         static readonly Dictionary<int, Transform> drums = new Dictionary<int, Transform>();
 

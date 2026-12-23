@@ -4,9 +4,9 @@ using UnityEngine.UI;
 
 namespace OpenZ.Intro
 {
-    /// <summary>
-    /// mapped over <see cref="uvRect"/> (the panel's bbox), so a panel's RenderTexture or comic background fills exactly its
-    /// angled shape. <see cref="inflate"/> > 0 grows the shape outward (the ink outline drawn under the panel).</summary>
+                                                                                                                                     
+                                                                                                                             
+                                                                                                                          
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class OzComicPoly : MaskableGraphic
     {
@@ -91,8 +91,8 @@ namespace OpenZ.Intro
             return o;
         }
 
-        /// <summary>An oval with a tail toward <paramref name="tip"/>: the tail's base sits inside the oval, its tip at the oval's edge
-        /// + 0.6 x the bubble height toward the speaker (STORYBOARD comic_rules.bubbles), one outline round both.</summary>
+                                                                                                                                        
+                                                                                                                            
         public static List<Vector2> Bubble(Vector2 c, float rx, float ry, Vector2 toward)
         {
             var dir = (toward - c); if (dir.sqrMagnitude < 1f) dir = new Vector2(-1, -1); dir.Normalize();

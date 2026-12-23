@@ -7,17 +7,17 @@ namespace OpenZ
     /// <summary>Button art states (UI_STYLE_GUIDE.md section 6); file suffix = the lower-case name (PrimaryHover = primary_hover).</summary>
     public enum OzButtonState { Normal, Hover, Pressed, Selected, Disabled, Alert, Primary, PrimaryHover, Danger, DangerHover }
 
-    /// <summary>
-    /// Loader + helpers for the OpenZ UI kit (Materials/ui/kit -> Assets/OpenZ/Resources/OpenZ/Kit, import settings by
-    /// OzKitImporter from kit.json). Sprites are 2x (200 PPU): with the HUD CanvasScaler (reference 1920x1080, match height,
-    /// reference PPU 100) Image.SetNativeSize gives the size in canvas units and 9-slice borders render at the guide's sizes.
-    /// Everything here only dresses RectTransforms; it never changes HUD logic or input.
-    /// </summary>
+                 
+                                                                                                                       
+                                                                                                                             
+                                                                                                                              
+                                                                                         
+                  
     public static class OzKit
     {
         public const string Root = "OpenZ/Kit/";   // NOT under Resources/OpenZ/UI: the staged UnitArt scans that folder recursively
         public static readonly Color32 ShadowTint = new Color32(2, 5, 3, 84);          // #020503 33 %, hard offset +5, +6 u
-        /// <summary></summary>
+                                                                                                                                 
         public static readonly Color32 Led = new Color32(255, 199, 102, 255), LedGlow = new Color32(255, 143, 42, 255);   // #FFC766, #FF8F2A
         static readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>();
         static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
@@ -29,7 +29,7 @@ namespace OpenZ
         /// <summary>Inter Tight ExtraBold (SIL OFL 1.1), the only UI font: replaces the OS fonts of HudFonts.</summary>
         public static Font Font => font ? font : font = Resources.Load<Font>(Root + "Fonts/InterTight-ExtraBold");
 
-        /// <summary>rel = path inside the kit without extension, e.g. "Panels/panel_lg", "Buttons/btn_s_hover".</summary>
+                                                                                                                          
         public static Sprite GetSprite(string rel)
         {
             if (!spriteCache.TryGetValue(rel, out var s)) { s = Resources.Load<Sprite>(Root + rel); spriteCache[rel] = s; }
@@ -76,12 +76,12 @@ namespace OpenZ
 
         public static int Cut(string size) => size == "lg" ? 12 : size == "md" ? 10 : 8;
 
-        /// <summary>
-        /// Dress a panel root (already sized, in canvas units) as an OpenZ plate (guide 4.1): hard shadow, 9-sliced body,
-        /// optional olive header band (height = header u), amber / alert tab, owner stripe and 4 rivets. The pieces are
-        /// inserted as the first children, so the panel's own content keeps drawing on top. Returns the body Image.
-        /// size = "lg" (chamfer 12), "md" (10), "sm" (8).
-        /// </summary>
+                     
+                                                                                                                          
+                                                                                                                        
+                                                                                                                    
+                                                          
+                      
         public static Image Plate(RectTransform panel, string size = "lg", float header = 0f, Color? tab = null, Color? owner = null, bool rivets = false, bool shadow = true)
         {
             int cut = Cut(size), i = 0;
@@ -178,10 +178,21 @@ namespace OpenZ
 
         static string curName; static int curFrame = -1, curSize;
 
-        /// <summary>
-        /// OzSoftCursor (256 px anti-aliased sources, sized to the screen and the UI SCALE, whole pixels); the hardware set below
-        /// stays as the fallback (PlayerPrefs oz_soft_cursor = 0, HD set not imported, window in the background).
-        /// Names: arrow, move, attack, enter, exit, grab, nono, repair, cannon, place. Frames 0..3 (0.2 s each).</summary>
+        // The OS adds the physical cursor after the framebuffer was copied.
+        // Retain the exact selected frame and hotspot for the F1 encoder.
+        internal static Texture2D CursorTile { get; private set; }
+        internal static Vector2 CursorHot { get; private set; }
+        internal static void ApplyPointer(Texture2D tile, Vector2 hot)
+        {
+            Cursor.SetCursor(tile, hot, CursorMode.Auto);
+            CursorTile = tile;
+            CursorHot = hot;
+        }
+
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                  
+                                                                                                                           
         public static void SetCursor(string name, int frame = 0)
         {
             if (OzSoftCursor.Show(name)) { curName = null; return; }                              // the software cursor animates its own frames
@@ -192,7 +203,7 @@ namespace OpenZ
         public static void ResetCursor()
         {
             OzSoftCursor.Hide();
-            Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+            ApplyPointer(null, Vector2.zero);
             curName = null;
         }
 
@@ -204,22 +215,45 @@ namespace OpenZ
         {
             int size = HardwareCursorSize;
             frame &= 3;
-            if (name == curName && frame == curFrame && size == curSize) return;
-            var tex = OzSoftCursor.HardwareTexture(name, frame, size);
+            string art = CursorArt(name);                                                            // 1.3 item 34: the blue twin on the blue side (red side: art == name)
+            if (art == curName && frame == curFrame && size == curSize) return;
+            var tex = OzSoftCursor.HardwareTexture(name, frame, size);                               // task_cursors_hires: baked from the 256 px HD set (move already green)
             if (tex == null)
             {
-                tex = GetTexture("Cursors/cur_" + name + "_" + size + "_" + frame);
+                tex = GetTexture("Cursors/cur_" + art + "_" + size + "_" + frame);
+                if (tex == null && art != name) tex = GetTexture("Cursors/cur_" + name + "_" + size + "_" + frame);   // 1.3 item 34: blue picture missing = the red one, never no cursor
                 if (tex == null) return;
                 if (GreenCursors.Contains(name)) tex = Green(tex);                               // endgame_ui_v1: move = green, red only to attack
             }
             var hot = name == "arrow" ? new Vector2(4f, 3f) * (size / 32f) : new Vector2(size * 0.5f, size * 0.5f);
-            Cursor.SetCursor(tex, new Vector2(Mathf.Floor(hot.x + 0.5f), Mathf.Floor(hot.y + 0.5f)), CursorMode.Auto);   // arrow (4,3) (6,5) (8,6)
-            curName = name; curFrame = frame; curSize = size;
+            ApplyPointer(tex, new Vector2(Mathf.Floor(hot.x + 0.5f), Mathf.Floor(hot.y + 0.5f)));   // arrow (4,3) (6,5) (8,6)
+            curName = art; curFrame = frame; curSize = size;
         }
 
-        /// <summary>
-        /// kit draws every cursor in the player's red; these get the kit's GO green instead (hue swap of the red paint, outline, white
-        /// core and shading kept). Recoloured once per texture (the cursor textures are Read/Write), cached.</summary>
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                                                        
+        public const string BlueCursorArt = "blue_";
+        public static bool BlueCursorFor(bool playBlue, bool matchHud, Team player) => playBlue && matchHud && player == Team.Blue;
+        public static bool CursorBlue { get { if (!OzPlayBlue.Active) return false; var h = OpenZHud.I; return BlueCursorFor(true, h != null, h != null ? h.Player : Team.Red); } }   // red side: one static bool read
+        static readonly Dictionary<string, string> blueArt = new Dictionary<string, string>();
+                                                                                                                               
+                                                                         
+        public static string CursorArt(string name) => CursorArt(name, CursorBlue);
+        public static string CursorArt(string name, bool blue)
+        {
+            if (!blue || string.IsNullOrEmpty(name) || GreenCursors.Contains(name)) return name;
+            if (!blueArt.TryGetValue(name, out var a)) { a = BlueCursorArt + name; blueArt[name] = a; }
+            return a;
+        }
+
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                       
         public static readonly HashSet<string> GreenCursors = new HashSet<string> { "move" };
         static readonly Dictionary<Texture2D, Texture2D> greenCache = new Dictionary<Texture2D, Texture2D>();
 
@@ -247,7 +281,7 @@ namespace OpenZ
             return g;
         }
 
-        /// <summary>Animated cursor: call every frame with the cursor Zod's decision tree picked.</summary>
+                                                                                                            
         public static void TickCursor(string name) => SetCursor(name, (int)(Time.unscaledTime / 0.2f));
     }
 }

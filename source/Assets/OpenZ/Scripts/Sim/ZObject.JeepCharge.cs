@@ -2,70 +2,70 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV121 "the jeep runs robots over". A jeep is too weak to win a fair gun fight against a strong robot, so it drives at him a
-    /// little faster than it drives anyway and runs him over (the run-over rule DV65, Sim/ZWorld.RunOver.cs: the hull's hit knocks him
-    /// down and takes a quarter of his health, driving on over him squashes him). Weak robots (Grunts, Psychos, Pyros) are shot as
-    /// before, unless one is CLOSE: that one is run over too. When the charge is over (the robot dead, lost or out of reach) the jeep
-    /// drives back to the spot where it began, unless it has an order to go on with or was given a new one. The Zod engine has no
-    /// run-over and no charge (refs/zod_engine/src: no crush code), so this is an OpenZ deviation; every number below is OpenZ's.
-    /// <para>WHO: a crewed jeep of any team, player or computer (never the APC, the tanks, the crane or the missile launcher). WHOM: an
-    /// enemy robot ON FOOT on the map (never a robot inside a vehicle, gun, fort or building, a fort's roof defender, nor one walking into
-    /// a building or through the fort door). STRONG = <see cref="ChargeStrong"/>: Toughs, Lasers, Electrobots, Snipers and every hero
-    /// squad member (the robots that win the gun fight against a jeep: Tough rockets of 1666 HP against its 1756, the Laser's 136 px and
-    /// the Sniper's 144 px reach beyond its 120 px gun, the Sniper also shoots its driver out of the open seat, the Electrobot's bolt
-    /// stuns it, the heroes' three times a grunt's health); weak = Grunts, Psychos, Pyros: only when the robot is within
-    /// <see cref="ZWorld.ChargeClosePx"/> of the jeep (a charge on a weak robot goes on while he stays within
-    /// <see cref="ZWorld.ChargeCloseKeepPx"/>). A Pyro is weak although its flame wins the duel: it reaches exactly as far as the jeep's gun
-    /// and burns 700 HP a second, so a drive at it from afar only takes the jeep into the flame sooner (counted: lost either way).</para>
-    /// <para>WHEN: (a) the jeep has no order and fights the robot from where it stands (its own target, CheckPassiveEngage): an AGRO
-    /// waypoint on him is put in front, as Zod's own chase does; while it shoots a robot it does not run over (a weak one farther off),
-    /// the closest one in range it does run over (a strong one, or a weak one that has come close) goes first; (b) its own chase or a
-    /// squad's call for help (an AGRO waypoint; a call for help reaches as far as the chase it gave); (c) an ATTACK order on that robot
-    /// (the player's named target, or the computer's); (d) an attack on the way of the computer's order. NOT on the way of the PLAYER's
-    /// own move or order (his order first, as the calm rules have it: it fires from its way as before), except with Ctrl held
-    /// (ZWaypoint.fightOnWay: the attack-move as it always was); not on HOLD POSITION, not in the calm start of a human team (DV69), not
-    /// while a crocodile makes it wary, not after the game is over.</para>
-    /// <para>HOW: inside the waypoint, where Zod stops dead and fires (ZObject.Duel.cs DuelStep), the jeep drives straight at the robot
-    /// and on past him (<see cref="ZWorld.ChargeOverPx"/> beyond his centre, re-aimed every tick, so it follows a robot that steps aside;
-    /// over him it keeps its heading, so the hull passes over him) at <see cref="ZWorld.ChargeSpeedMul"/> x its speed (RunSpeed, on top
-    /// of the ground's speed and its damage slow-down), and keeps firing its gun all the way (a vehicle fires while it moves). It does
-    /// not step aside for shells while it drives at him (<see cref="ZWorld.ChargeNoDodge"/>).</para>
-    /// <para>NEVER INTO TROUBLE (checked before it starts and every <see cref="ZWorld.ChargeCheckSec"/> s while it drives): the jeep's
-    /// box swept along the line to just past the robot stays on free vehicle tiles (water, deep water, cliffs, rocks, trees that close a
-    /// tile, buildings, the map edge are walls) and out of the lanes' zones (bridge decks, one-lane chokepoints and their approaches);
-    /// no unit stands in that lane (its own team's units, vehicles and guns of any team, empty vehicles: enemy robots in the lane are run
-    /// over as well); the robot does not stand within reach of an enemy crewed gun (its attack radius) or an enemy fort (the fort gun's
-    /// range from its centre) + <see cref="ZWorld.ChargeDangerMarginPx"/>; the robot is within <see cref="ChargeLeash"/> (plus a call for
-    /// help's extra reach) of the spot where the charge began. A failed
-    /// check: it stops and fires as before and looks again <see cref="ZWorld.ChargeRetrySec"/> s later. Held by traffic for
-    /// <see cref="ZWorld.ChargeHeldSec"/> s, blocked by the ground, or driving longer than <see cref="ZWorld.ChargeMaxSec"/> s: the same.</para>
-    /// <para>AFTERWARDS: the robot dead or lost and the waypoint over: another robot it wants within range (the rest of a squad) is
-    /// charged at once, the first spot kept; else, when the jeep has no waypoint left, it drives back to that spot (a plain MOVE
-    /// waypoint, no attack-move, normal speed; it fires at what it meets on the way and charges again from the way back if a robot it
-    /// wants comes in reach, the first spot kept), then goes on as before. A waypoint left in its list (the order it had) = it goes on
-    /// with that order. A new order (player or computer, ZWorld.SendWaypoints) ends the charge or the drive back at once. This step
-    /// runs in the jeep's own server pass right after its waypoint step and before its passive check, so the drive back is in its list
-    /// before an idle unit's own grab of a flag, an empty vehicle or a crate nearby would look (from its spot it grabs as before).</para>
-    /// <para>FAIR CHANCES (the robot it drives at fights back): a Laser or a hero on foot that a jeep drives at aims at its driver once
-    /// it is within <see cref="ZWorld.ChargeSnipePx"/>: each of his hits on it is the shot that snipes the driver with
-    /// <see cref="ZWorld.ChargeSnipeLaser"/> / <see cref="ZWorld.ChargeSnipeHero"/> (the game's own driver-shot roll, DC2 / DV27:
-    /// ZObject.CombatNB.cs SnipeChanceAt, and ZWorld.DriverHitDamage, here the driver's whole pool), else it hits the hull; a Tough
-    /// stands his ground against a jeep driving at him (<see cref="ChargeToughWait"/>): he aims at it and lets it come to a distance drawn
-    /// when it begins (about 2 to 3 tiles of open ground; on a road, where it drives 1.689 x as fast, farther out: <see cref="ChargeToughFar"/>),
-    /// then fires at once, his rocket aimed from where the jeep will be when it bursts with
-    /// <see cref="ZWorld.ChargeRocketScatter"/> of Zod's scatter (ZObject.cs ProcessAttackDamage, after Zod's lead and scatter: the same
-    /// draws), and his next rocket follows <see cref="ZWorld.ChargeToughReload"/> s later: fired early enough, the second rocket destroys
-    /// the jeep; let it come too close, the hull knocks him over first (about half and half from any distance). Only while that jeep
-    /// drives at that robot (<see cref="ChargingAt"/>); every other shot, rocket, robot and vehicle as before. The light tank does not charge
-    /// (<see cref="ZWorld.ChargeLightTank"/> off: standing it already wins against every lone strong robot, counted in the check's part I).</para>
-    /// <para>Deterministic: sim positions, sim time, object order, Zod's rand() stream; one draw of its own: how close a Tough lets a jeep
-    /// that drives at him come (World.Rng, once when it begins to drive at him; nowhere else). The step aside it does not take draws none;
-    /// the driver shot uses the roll the game draws for every such hit anyway, the rocket the scatter Zod draws anyway. Switch
-    /// <see cref="ZWorld.JeepChargeDeviation"/>: off by default headless (parity rows, counted checks); View/ZGame.cs sets it with the
-    /// run-over rule (off in 'Zod exact' and with the run-over option off). Off: not a field of any unit changes, every match is the
-    /// game as it was, unit for unit.</para>
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                         
+                                                                                                              
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                              
+                                                                                                                                         
+                                                                           
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                     
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                          
+                                                                        
+                                                                                                                            
+                                                                                                                                                 
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                       
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                           
+                                                                                                                                                  
+                                                                                            
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                     
+                                                                                                                                              
+                                                                                                                                                   
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                               
+                                                                                                                                       
+                                                                                                                                     
+                                             
+                  
     public partial class ZObject
     {
         /// <summary>DV121: one jeep's charge, from its first drive until it is back at its spot (null = none).</summary>
@@ -102,7 +102,7 @@ namespace OpenZ.Sim
 
         bool ChargeUnit() => ZWorld.RunOverDeviation && ChargeType && Owner != Team.Neutral && Drivers.Count > 0 && !Destroyed && KillAt < 0 && MoveSpeed > 0;
 
-        /// <summary>DV121: a vehicle of a type that charges (the jeep; the light tank when <see cref="ZWorld.ChargeLightTank"/>).</summary>
+                                                                                                                                            
         bool ChargeType => Kind == ZKind.Vehicle && (Type == "jeep" || (ZWorld.ChargeLightTank && Type == "light"));
 
         /// <summary>RunSpeed: the speed-up of a charge (only inside its own drive step).</summary>
@@ -130,12 +130,13 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>A robot this jeep runs over: on foot, an enemy, strong or close; within the leash of the spot (sx, sy) (plus the extra
-        /// reach of a squad's call for help, <paramref name="extra"/>: the chase the call gave it reaches that far, ProcessAgroWP).</summary>
+                                                                                                                                           
+                                                                                                                                              
         bool ChargeWants(ZObject t, int sx, int sy, bool keep, int extra = 0)
         {
             if (t == null || t.Kind != ZKind.Robot || t.Destroyed || t.KillAt >= 0 || t.Health <= 0) return false;
-            if (t.Owner == Team.Neutral || t.Owner == Owner || t.IsFortDefender || t.PathInBuildingStage || t.FortRushOn) return false;
+            if (t.Owner == Team.Neutral || t.Owner == Owner || t.IsFortDefender || t.PathInBuildingStage || t.FortRushOn || t.IsEvilZod) return false;
+            if (t.DriverOutOnHull) return false;                                                         // 1.4 DV171 final fix: a driver climbing out of a tank is on its hull: no charge at him until his hold ends (Sim/ZObject.VehicleExit.cs)
             if (!ChargeStrong(t) && !Within(CenterX, CenterY, t.CenterX, t.CenterY, keep ? ZWorld.ChargeCloseKeepPx : ZWorld.ChargeClosePx)) return false;
             return Within(sx, sy, t.CenterX, t.CenterY, ChargeLeash + extra);
         }
@@ -202,7 +203,7 @@ namespace OpenZ.Sim
             {
                 if (o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || o.Owner == Owner) continue;
                 int reach;
-                if (o.Kind == ZKind.Cannon) { if (o.Drivers.Count == 0 || !o.CanAttack()) continue; reach = o.AttackRadius; }
+                if (o.Kind == ZKind.Cannon) { if (o.Drivers.Count == 0 || !o.CanAttack()) continue; reach = o.RangeTo(t); }
                 else if (o.Kind == ZKind.Building && (o.Type == "fort_front" || o.Type == "fort_back") && ZWorld.FortGunDeviation)
                 { var hw = World.S.Unit("howitzer"); if (hw == null) continue; reach = FortGunRange(hw); }
                 else continue;
@@ -307,11 +308,11 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>The next robot it wants in range (the closest; the first spot kept), or null.</summary>
+                                                                                                            
         ZObject ChargeNext(JeepCharge c) => ChargeNearest(c.startX, c.startY, c.leash, null);
 
-        /// <summary>The closest robot in range it runs over from the spot (sx, sy) (a strong one, or a weak one that is close) with a free
-        /// way, other than <paramref name="skip"/>, or null.</summary>
+                                                                                                                                           
+                                                                       
         ZObject ChargeNearest(int sx, int sy, int extra, ZObject skip)
         {
             ZObject best = null; double bd = double.MaxValue;
@@ -332,8 +333,8 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>Steps aside stand in front of the charge's waypoint (taken before the drive began, or in a pause): once it may drive
-        /// at its robot again (the pause over, he is still one it wants, the way is free) they are dropped and it drives at him.</summary>
+                                                                                                                                         
+                                                                                                                                           
         void ChargeDropDodges(JeepCharge c, int k)
         {
             if (!ChargeOnlyDodges(k) || World.Time < c.retryAt) return;
@@ -374,7 +375,7 @@ namespace OpenZ.Sim
                 if (k != 0 || a == null || !ChargeWants(a, c.startX, c.startY, false, c.leash) || World.Time < chargeLook) return;
                 chargeLook = World.Time + ZWorld.ChargeCheckSec;
                 if (CanAttackObject(a) && WithinAttackRadius(a) && ChargeWayOk(a, out _))
-                {                                                                            // a robot it wants comes in reach on the way back: it goes for him
+                {                                                                                                                                               
                     Waypoints.RemoveAt(0);
                     ChargeAt(a, c);
                     World.JeepChargeChains++;
@@ -430,8 +431,8 @@ namespace OpenZ.Sim
         internal bool ChargingAt(ZObject r) => charge != null && !charge.returning && charge.driving && r != null && charge.targetId == r.Id
                                                && World != null && World.Time - charge.lastDrive <= ZWorld.ChargeRecentSec;
 
-        /// <summary>DV121: this robot (a Laser or a hero on foot) shoots at vehicle v that drives at HIM in a charge and is within
-        /// <see cref="ZWorld.ChargeSnipePx"/>: he aims at its driver (the windscreen comes straight at him).</summary>
+                                                                                                                                   
+                                                                                                                       
         bool ChargeDriverShot(ZObject v) =>
             ZWorld.JeepChargeDeviation && Kind == ZKind.Robot && (IsHero || Type == "laser") && v != null && v.Kind == ZKind.Vehicle && v.charge != null
             && v.ChargingAt(this) && Within(CenterX, CenterY, v.CenterX, v.CenterY, ZWorld.ChargeSnipePx);
@@ -439,12 +440,12 @@ namespace OpenZ.Sim
         /// <summary>DV121: the chance that a hit of his on such a vehicle snipes its driver (Laser / hero).</summary>
         double ChargeSnipeOdds => IsHero ? ZWorld.ChargeSnipeHero : ZWorld.ChargeSnipeLaser;
 
-        /// <summary>ZObject.CombatNB.cs SnipeChanceAt: the game's own driver-shot roll (DC2 / DV27, drawn exactly as before: one roll per
-        /// hit) decides with <see cref="ChargeSnipeOdds"/> whether his hit on a vehicle that drives at him from close is the shot that
-        /// snipes its driver (else it hits the hull). A veteran crew stays buttoned up here too (DV12, ZVeterancy.cs: x VeteranSnipeFactor,
-        /// as in SnipeChanceAgainst), so the charge does not take that perk away.</summary>
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                            
+                                                                                            
         internal double ChargeSnipeChance(ZObject t, double sc) =>
-            ChargeDriverShot(t) ? ChargeSnipeOdds * (t.VeteranActive ? ZWorld.VeteranSnipeFactor : 1.0) : sc;
+            ChargeDriverShot(t) ? ChargeSnipeOdds * (t.VeteranActive && !t.VeteranLidRuled ? ZWorld.VeteranSnipeFactor : 1.0) : sc;                                                                                                                                                        
 
         /// <summary>ZWorld.cs DriverHitDamage: such a driver hit takes the driver's whole pool: the driver is sniped (the vehicle stops,
         /// empty, as after any driver snipe, DamageDriverHealth).</summary>
@@ -456,10 +457,10 @@ namespace OpenZ.Sim
             return Math.Max(d, pool);
         }
 
-        /// <summary>ZObject.cs ProcessAttackDamage, a rocket right after Zod's lead and scatter: a Tough on foot whose target drives at
-        /// him in a charge aims true. The lead is worked out from where the vehicle will be when the rocket bursts (it drives straight at
-        /// him at its speed now), and only <see cref="ZWorld.ChargeRocketScatter"/> of the scatter Zod drew is kept (the same draws as
-        /// before, nothing more drawn). Every other rocket: untouched.</summary>
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                       
+                                                                                 
         internal void ChargeRocketAim(ZObject t, ref int tx, ref int ty)
         {
             if (!ZWorld.JeepChargeDeviation || Kind != ZKind.Robot || Type != "tough" || t == null || t.Kind != ZKind.Vehicle || !t.ChargingAt(this)) return;
@@ -490,13 +491,13 @@ namespace OpenZ.Sim
         /// drive at him), -1 = none (the Play stage's report).</summary>
         public double ChargeToughFirePx => ctHoldJeep >= 0 ? ctHoldPx : -1;
 
-        /// <summary>ZObject.cs ProcessAttackDamage, right before DV11's prepare (ZObject.ToughPrepare.cs): a Tough on foot whose target
-        /// drives at him in a charge (a jeep: the owner's case; the light tank never charges in the game) stands his ground. He aims at it and lets it come: his rocket waits until the jeep is within a
-        /// distance drawn once when it begins to drive at him (<see cref="ZWorld.ChargeToughHoldPx"/> + 0..<see cref="ZWorld.ChargeToughHoldSpreadPx"/>,
-        /// one World.Rng draw, Zod's rand(); counted as open ground along its way, <see cref="ChargeToughFar"/>), then it leaves at once
-        /// (no DV11 aim-up: he has been aiming at it all along), aimed true
-        /// (<see cref="ChargeRocketAim"/>), and his next one follows <see cref="ZWorld.ChargeToughReload"/> s later. True = he holds his rocket
-        /// this tick (no missile, no cooldown used). Every other target, every other robot, a grenade throw: as before.</summary>
+                                                                                                                                        
+                                                                                                                                                                                                         
+                                                                                                                                                         
+                                                                                                                                         
+                                                                            
+                                                                                                                                                
+                                                                                                                                  
         internal bool ChargeToughWait(double time)
         {
             if (!ZWorld.JeepChargeDeviation || Kind != ZKind.Robot || Type != "tough") return false;
@@ -567,7 +568,7 @@ namespace OpenZ.Sim
         /// <summary>DV121 (s): the way checked again while it drives; a failed check or a stop: looked at again after ChargeRetrySec;
         /// held by traffic this long (and less than ChargeHeldPx moved): stop; one drive at most ChargeMaxSec.</summary>
         public const double ChargeCheckSec = 0.25, ChargeRetrySec = 1.0, ChargeHeldSec = 0.6, ChargeHeldPx = 1.5, ChargeMaxSec = 10.0;
-        /// <summary>DV121: no step aside from a shell while the jeep drives at its robot (counted: SPEC.md).</summary>
+                                                                                                                       
         public static bool ChargeNoDodge = true;
         /// <summary>DV121 (fair chances): a Laser or a hero aims at the driver of a vehicle that drives at him once it is
         /// this close (centre to centre, px; 80 = 5 tiles); each of his hits on it then snipes the driver with ChargeSnipeLaser /
@@ -579,13 +580,13 @@ namespace OpenZ.Sim
         /// when the rocket bursts (true = on), and this share of Zod's scatter kept (0.5: the average miss 15 px -> 6 px).</summary>
         public static bool ChargeRocketLead = true;
         public static double ChargeRocketScatter = 0.5;
-        /// <summary>DV121 (fair chances, the Tough a jeep drives at stands his ground): his first rocket at it waits until it is within
-        /// ChargeToughHoldPx + a drawn 0..ChargeToughHoldSpreadPx px (centre to centre; 30-50 px = about 2 to 3 tiles: one draw when it
-        /// begins to drive at him), with no DV11 aim-up (ChargeToughNoAimUp: he has been aiming at it); his next rocket at it
-        /// ChargeToughReload s after one (1.0 = Zod's longest aim hold, rtough.cpp:211, instead of the 1.442 s cycle). From 2.5 tiles a
-        /// jeep reaches him in about 1.0 s after his rocket: fired farther out, his second rocket destroys it; let closer, the jeep's hull
-        /// knocks him over first. Counted (SPEC section 10b): the jeep wins 97 of 200 fights (48.5 %) at every start distance from 40 to
-        /// 100 px. ChargeToughReloadSpread: the decision sweep's other lever (a drawn reload), 0 in the game (no draw).</summary>
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                              
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                  
         public static bool ChargeToughNoAimUp = true;
         public static int ChargeToughHoldPx = 30, ChargeToughHoldSpreadPx = 20;
         /// <summary>DV121 (the Tough stands his ground, ZObject.ChargeToughFar): the distance he lets the jeep come is counted as open
@@ -601,17 +602,17 @@ namespace OpenZ.Sim
         public int JeepChargeToughStands { get; internal set; }
         public int JeepChargeToughHeldTicks { get; internal set; }
         public int JeepChargeQuickReloads { get; internal set; }
-        /// <summary>DV121: "drives at him now" = it drove at most this long ago (s).</summary>
+                                                                                               
         public const double ChargeRecentSec = 0.05;
         /// <summary>DV121: the light tank charges as the jeep does. Off: counted (the check's part I), standing it already wins against a
         /// lone Laser, Tough, Sniper and Electrobot 20 of 20, its rockets kill them before it gets there; a charge would only turn the hero
         /// pair from 8 wins into 20 of 20 and lose against 3 Toughs 20 of 20 instead of 14. The counted check switches it on for a count.</summary>
         public static bool ChargeLightTank = false;
 
-        /// <summary>DV121 statistics (checks, the parity row): drives started (strong / close weak robot), chained to the next robot,
-        /// drives back, arrivals back at the spot, charges a new order ended, drives stopped (time, reach, way, blocked, held), looks
-        /// that found a robot it wants but not the way (the ground, a lane, a unit) or found him under an enemy gun / fort, its own steps
-        /// aside dropped for a drive.</summary>
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                          
+                                                
         public int JeepCharges { get; internal set; }
         public int JeepChargesStrong { get; internal set; }
         public int JeepChargesClose { get; internal set; }

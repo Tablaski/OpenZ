@@ -1,4 +1,4 @@
-// OpenZ (GPL-3.0)
+                                                                                                                                   
 // beacons on arms off the HQ wall behind Zod (between him and the tactical board, between him and the banner, far right), on for
 // the whole nuke transmission (ZodBriefing: Kind.Nuke, from the window opening to its close). Each has a red glass dome that flares
 // whenever its reflector faces the camera, and a red spot light that sweeps across the room (soft, not blinding: the light's
@@ -12,19 +12,19 @@ namespace OpenZ
 {
     public sealed partial class ZodStage
     {
-        /// <summary></summary>
+        /// <summary>task_endings_clip_now: the HQ alarm beacons in the nuke transmission (false = never).</summary>
         public static bool AlarmBeacons = true;
         [Header("HQ alarm beacons (nuke transmission)")]
         [Tooltip("Spot intensity of each beacon")] public float alarmSpotIntensity = 2.4f;
         [Tooltip("Red room wash peak intensity")] public float alarmWashIntensity = 0.9f;
         [Tooltip("Beacon turns per second")] public float alarmTurns = 0.8f;
-        [Tooltip("Klaxon wail, dB on Zod's voice level")] public float alarmKlaxonDb = -8f;
+        [Tooltip("Klaxon wail, dB on Zod's voice level")] public float alarmKlaxonDb = -8f;   // task_endings_fix_v2 (10): +9 dB (was -17: ~25 dB under his voice)
         [Tooltip("The klaxon ducks this much (dB) under his words and swells back in the pauses")] public float alarmKlaxonWordDuckDb = -5f;
         /// <summary>ZodBriefing, every frame: a subtitle cue of his is up (he is speaking).</summary>
         public bool KlaxonUnderWords { get; set; }
         public float alarmKlaxonPitch = 0.8f;
 
-        static readonly Vector3[] BeaconSpots = { new Vector3(-1.85f, 3.05f, -2.34f), new Vector3(1.75f, 3.08f, -2.34f), new Vector3(-3.05f, 2.62f, -2.34f) };
+        static readonly Vector3[] BeaconSpots = { new Vector3(-1.85f, 3.05f, -2.34f), new Vector3(1.75f, 3.08f, -2.34f), new Vector3(-3.05f, 2.62f, -2.34f) };   // task_endings_fix_v2 (10): the upper wall corners, clear of his head and hat
         GameObject alarmRoot; Light alarmWash; AudioSource klaxonSrc; float alarmW, alarmClock;
         readonly List<(Transform spin, Light spot, Material dome, float phase)> beacons = new List<(Transform, Light, Material, float)>();
         public bool AlarmOn { get; private set; }
@@ -75,13 +75,13 @@ namespace OpenZ
                 Part(PrimitiveType.Cylinder, "Cap", bt, new Vector3(0f, 0.118f, 0f), new Vector3(0.05f, 0.008f, 0.05f), dk);
                 var spin = new GameObject("Spin") { layer = Layer }; spin.transform.SetParent(bt, false); spin.transform.localPosition = new Vector3(0f, 0.035f, 0f);
                 var sp = AddLight("BeaconSpot" + i, LightType.Spot, Vector3.zero, Vector3.zero, new Color(1f, 0.10f, 0.05f), 0f, 7.5f, 38f);
-                sp.transform.SetParent(spin.transform, false); NoBezel(sp);
+                sp.transform.SetParent(spin.transform, false); NoBezel(sp);                                // task_endings_fix_v3 (11)
                 sp.transform.localPosition = new Vector3(0f, 0f, -0.3f);                                    // the virtual source behind the reflector
                 sp.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);                                  // a little down into the room
                 beacons.Add((spin.transform, sp, dome, i * 2.1f));
             }
             alarmWash = AddLight("AlarmWash", LightType.Point, new Vector3(0f, 2.6f, -1.2f), new Vector3(0f, 2.6f, -1.2f), new Color(1f, 0.12f, 0.06f), 0f, 5.5f);
-            alarmWash.transform.SetParent(alarmRoot.transform, true); NoBezel(alarmWash);
+            alarmWash.transform.SetParent(alarmRoot.transform, true); NoBezel(alarmWash);              // task_endings_fix_v3 (11)
             klaxonSrc = alarmRoot.AddComponent<AudioSource>();                                               // 2D like Zod's voice: the HQ alarm inside the transmission
             klaxonSrc.playOnAwake = false; klaxonSrc.loop = true; klaxonSrc.spatialBlend = 0f; klaxonSrc.priority = 64; klaxonSrc.dopplerLevel = 0f; klaxonSrc.bypassReverbZones = true;
             klaxonSrc.clip = Resources.Load<AudioClip>("OpenZ/Audio/Sfx/sd_alarm_klaxon");
@@ -131,7 +131,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Proof: the alarm state in one line.</summary>
+                                                                  
         public string AlarmStatus() => $"HQ alarm {(AlarmOn ? "ON" : "off")}, w {alarmW:F2}, beacons {beacons.Count}, spot {(beacons.Count > 0 && beacons[0].spot ? beacons[0].spot.intensity : 0f):F2}, " +
                                        $"klaxon {(klaxonSrc && klaxonSrc.isPlaying ? "playing vol " + klaxonSrc.volume.ToString("F3") : "off")}, calm {OzMotion.Reduced}";
     }

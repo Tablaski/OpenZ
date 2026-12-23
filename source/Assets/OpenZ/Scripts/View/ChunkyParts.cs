@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// normals per section, hard edges between sections. Used by GunNose and ApcDome.</summary>
+                                                                                                                           
+                                                                                                
     public static class OzLathe
     {
         /// <summary>One section = a polyline of (r, h) points with their outward normals (nr, nh) in the profile plane.</summary>
@@ -77,24 +77,27 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
-    /// Gun nose collar: the gun (type "gun", every tower gun and the
-    /// field guns) had a 0.56 m tube between its 0.74 m breech block and a flat 0.74 m end ring. Now: the tube is 18 % thicker
-    /// (r 0.28 -> 0.33) and the nose carries a chunky rounded muzzle collar like the fort cannon's, scaled to the small gun
-    /// (r 0.47, 0.50 m long, 0.10 m rounded edges, a 0.17 m bore sunk 0.13 m, its floor 3 cm in front of the old muzzle face), same material and vertex palette as the barrel,
-    /// on the recoil node (the recoil still moves it). The muzzle socket moves to the new nose (flash + shell leave it).
-    /// View only; called by UnitView.Bind before UnitAim measures the gun. PlayerPrefs oz_gun_nose = 0 turns it off.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                          
+                                                                                                                               
+                                                                                                                            
+                                                                                                                                                                               
+                                                                                                                         
+                                                                                                                     
+                  
     public static class GunNose
     {
         public const float TubeR = 0.28f, TubeNewR = 0.33f, CollarR = 0.47f, Back = -1.72f, Front = -2.22f, Edge = 0.10f, BoreR = 0.17f, BoreDepth = 0.13f;
-        /// <summary>
-        /// day vs the fort cannon barrel's ~95). The barrel parts (tube, mantlet / pitch block, collar) take the fort cannon's grey-blue
-        /// gunmetal instead, each dark entry at its own relative brightness (bore / muzzle face stay darker); the 0.4 sheen stays.
-        /// Picked live in Play (L02, the tower gun next to the fort cannon, day + night).</summary>
+                                                                                                                                             
+                                                                                                                                                   
+                                                                                                                                         
+                                                                                                                                   
+                                                                                                    
         public static readonly Color Gunmetal = new Color(0.36f, 0.405f, 0.495f, 0f);
         const float RefLum = 0.2126f * 0.054f + 0.7152f * 0.067f + 0.0722f * 0.053f;
-        /// <summary>Collar team band (vertex alpha 1 = TeamLit's team mask, like the gun's owner strips): 0.10 m round the collar wall.</summary>
+                                                                                                                                                  
         public const float BandHalf = 0.05f;
         public static int Applied;
         static readonly Dictionary<Mesh, Mesh> tubeCache = new Dictionary<Mesh, Mesh>(), pitchCache = new Dictionary<Mesh, Mesh>();
@@ -118,7 +121,7 @@ namespace OpenZ
 
         public static bool Apply(GameObject unit, string type)
         {
-            if (!unit || type != "gun" || PlayerPrefs.GetInt("oz_gun_nose", 1) == 0) return false;
+            if (!unit || type != "gun" || PlayerPrefs.GetInt("oz_gun_nose", 1) == 0 || OzGun.NoNose(unit)) return false;   // 1.2 v2 units: v1 only (the gun v2 has its own octagonal muzzle: View/OzGun.cs)
             Transform recoil = null, surf = null, muzzle = null, pitch = null;
             foreach (var t in unit.GetComponentsInChildren<Transform>(true))
             {
@@ -141,16 +144,17 @@ namespace OpenZ
                     if (Mathf.Abs(r - TubeR) < 0.012f && v[i].z < -1.0f) { float k = TubeNewR / r; v[i].x *= k; v[i].y *= k; }
                 }
                 tube.vertices = v; tube.RecalculateBounds();
-                Recolour(tube);
+                Recolour(tube);                                                                          // task_tower_gun_fix2: fort-cannon gunmetal
                 tubeCache[src] = tube;
             }
             mf.sharedMesh = tube;
-            var pf = pitch ? pitch.GetComponent<MeshFilter>() : null;
+            var pf = pitch ? pitch.GetComponent<MeshFilter>() : null;                                    // task_tower_gun_fix2: the mantlet block too
             if (pf && pf.sharedMesh && pf.sharedMesh.isReadable)
             {
                 if (!pitchCache.TryGetValue(pf.sharedMesh, out var pm)) { pm = Object.Instantiate(pf.sharedMesh); pm.name = pf.sharedMesh.name + "_metal"; Recolour(pm); pitchCache[pf.sharedMesh] = pm; }
                 pf.sharedMesh = pm;
             }
+                                                                                                                                  
             // face's yellowish dark entry fell in TeamLit's warm paint band and turned fort cream / field khaki
             Color metal = new Color(0.054f, 0.067f, 0.053f, 0f);
             var sc = src.colors; var sv = src.vertices;
@@ -172,7 +176,7 @@ namespace OpenZ
         static Mesh CollarMesh(Color metal, Color bore)
         {
             float hb = -Back, hf = -Front, R = CollarR, e = Edge;                                // h grows forward (toward the nose)
-            float hm = (hb + hf) * 0.5f;
+            float hm = (hb + hf) * 0.5f;                                                                 // task_tower_gun_fix2: team band mid-wall
             var outer = new List<OzLathe.Sec>
             {
                 new OzLathe.Sec().Add(TubeNewR - 0.01f, hb, 0f, -1f).Add(R - e, hb, 0f, -1f),        // back face (faces the breech)
@@ -190,7 +194,7 @@ namespace OpenZ
             };
             var a = OzLathe.Build("OZ_GunNoseCollar_outer", outer, 20, 2, -1f, Vector3.zero, metal);
             var b = OzLathe.Build("OZ_GunNoseCollar_bore", inner, 20, 2, -1f, Vector3.zero, bore);
-            var band = OzLathe.Build("OZ_GunNoseCollar_band", new List<OzLathe.Sec> { new OzLathe.Sec().Add(R, hm - BandHalf, 1f, 0f).Add(R, hm + BandHalf, 1f, 0f) }, 20, 2, -1f, Vector3.zero, Color.white);   // white + alpha 1 = team colour (the owner strips' entry)
+            var band = OzLathe.Build("OZ_GunNoseCollar_band", new List<OzLathe.Sec> { new OzLathe.Sec().Add(R, hm - BandHalf, 1f, 0f).Add(R, hm + BandHalf, 1f, 0f) }, 20, 2, -1f, Vector3.zero, Color.white);                                                             
             var m = new Mesh { name = "OZ_GunNoseCollar" };
             m.CombineMeshes(new[] { new CombineInstance { mesh = a, transform = Matrix4x4.identity }, new CombineInstance { mesh = b, transform = Matrix4x4.identity }, new CombineInstance { mesh = band, transform = Matrix4x4.identity } }, true, false);
             Object.Destroy(a); Object.Destroy(b); Object.Destroy(band);
@@ -199,19 +203,20 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
-    /// roof (clear of the roof team panel): a gunmetal ring on the roof, a low khaki dome with a team-colour band (owner part:
-    /// TeamPaint gives it the team colour, dark grey when neutral) and a small periscope head with a dark glass window + a stub
-    /// antenna. The head slowly spins (40 deg/s) while the APC has crew aboard and eases to rest when it is empty or dead; a soft
-    /// servo whirr loop (veh_apc_dome_loop, the radar dish loop pitched up) follows it while it turns, only near the camera (at
-    /// most MaxLoops at once, logged in OzSoundLog). When the wreck breaks apart the head and the ring fly off as their own
-    /// debris pieces (WreckPieces.Single) with the rest of the APC. View only.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                               
+                                                                                                                                
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                            
+                                                                               
+                  
     public class ApcDome : MonoBehaviour
     {
         public const float Speed = 40f, Ease = 1.1f, RingR = 0.50f, DomeR = 0.43f, DomeH = 0.26f, LoopRange = 45f;
         public const int MaxLoops = 3;
-        /// <summary>Proof counters: spin starts / stops (crew in / out), whirr loop starts.</summary>
+                                                                                                      
         public static int SpinStarts, SpinStops, LoopStarts, Built;
         static int loopsLive;
         static Mesh ringMesh, domeMesh, bandMesh, headMesh, glassMesh;
@@ -326,7 +331,7 @@ namespace OpenZ
 
         static readonly int BaseMapId = Shader.PropertyToID("_BaseMap"), BaseColorId = Shader.PropertyToID("_BaseColor"),
                             SmoothId = Shader.PropertyToID("_Smoothness"), TeamModeId = Shader.PropertyToID("_TeamMode"), VcId = Shader.PropertyToID("_UseVertexColor"), PfaId = Shader.PropertyToID("_PaintFromAlpha");
-        /// <summary>[0] APC khaki paint, [1] gunmetal, [2] dark glass, [3] owner band (team colour via TeamPaint's owner part).</summary>
+                                                                                                                                          
         static Material[] Mats(Material src)
         {
             if (matCache.TryGetValue(src, out var m) && m[0]) return m;
@@ -344,7 +349,7 @@ namespace OpenZ
             if (m.HasProperty(BaseColorId)) m.SetColor(BaseColorId, c); else m.color = c;
             if (m.HasProperty(SmoothId)) m.SetFloat(SmoothId, smooth);
             if (m.HasProperty(VcId)) m.SetFloat(VcId, 0f);
-            if (m.HasProperty(PfaId)) m.SetFloat(PfaId, 0f);                                             // Play check: no texture = alpha 1 = "team panel" in toy paint mode
+            if (m.HasProperty(PfaId)) m.SetFloat(PfaId, 0f);                                                                                                                 
             if (neverTeam && m.HasProperty(TeamModeId)) m.SetFloat(TeamModeId, 0f);
             return m;
         }

@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// DV108 (View/OzHeroSquadView.cs): the campfire beside a hero squad's level-start loungers (the level data's hero entry "camp":
-    /// [tile x, tile y]). Scenery of the view only, like the level's own fires (L16Fires.cs): nothing in the rules, it closes no tile,
-    /// it cannot hurt a unit. It is made only when the hero squad is made (the switch on), so 'Zod exact' has none.
-    ///  * Model: a copy of the level's own campfire (the L16Fires model "Fire_C1", the one the endings' campfire copies), its lit state.
-    ///  * It burns for the first StartBurnSeconds of game time from the level start (day or night), then as a camp does: lit at night,
-    ///    out by day by the level's own night share, going out and lighting up softly over BurnFade seconds (flames, smoke, light and
-    ///    crackle together); small, in the endings' campfire look (OzL16LoungerSet.Campfire.cs: the same flame height, brightness,
-    ///    tongue count and smoke for day and night, blended by the level's night share). The endings' own campfire always burns.
-    ///  * Light: a warm point light at night only (by day the sun lights the camp), one fixture of the night light budget like every
-    ///    fire of the level (NightBudgetShare), so it comes out of the game's budget of real lights, not on top of it.
-    ///  * Sound: the level's campfire crackle loop (sd_campfire_crackle_loop, the loop the level's burning campfires play), its own 3D
-    ///    source at the level fires' loop volume and reach, in the sound log once when it starts.
-    ///  * It stays as scenery when the loungers go away.
-    /// Play check: OzHeroCampfire.Status().
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                    
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                       
+                                                                                                                                       
+                                                                                                  
+                                                         
+                                            
+                  
     public sealed class OzHeroCampfire : MonoBehaviour
     {
         /// <summary>The level fire whose model it copies (id in Resources/OpenZ/Night/L16_fires.json; else the first campfire).</summary>

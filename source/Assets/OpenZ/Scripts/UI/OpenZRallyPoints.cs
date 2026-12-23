@@ -6,23 +6,23 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Factory rally points, Zod style. The Sim already stores and applies them (ZWorld.SetRallyPoints keeps MOVE waypoints
-    /// only, zcore.cpp:189-194; RulesSideEffects appends them after the new unit's FORCE_MOVE out of the door,
-    /// zserver.cpp:1240-1256); this component is the player side:
-    ///  - Zod's own gesture (zplayer.cpp:2866-2878, zplayer_events.cpp:390-429, 596-603): with a production window open and
-    ///    NOTHING selected, right-click the map or the minimap = rally point (MOVE_WP, attack_to = true). Hold Shift to chain
-    ///    several; releasing Shift sends the chain. Each send replaces the factory's whole rally list.
-    ///  - The production window's SET RALLY button arms a rally tool: the next left click on the map or minimap sets the
-    ///    point even while units stay selected (Shift+clicks chain, Esc cancels); CLEAR removes the rally list.
-    ///  - Display like Zod (zplayer.cpp:2143-2145, zobject.cpp:1135-1206: drawn while the window is open, from the unit
-    ///    creation point inside the building to the exit, then through every rally point): marching dots, a team flag on
-    ///    each point, a pulsing ring on the last one, a ghost flag under the pointer while the tool is armed. UI kit rule
-    ///    (UI_STYLE_GUIDE.md 1.1 / 9.9): world marks are INK white with a dark keyline, never amber (the L02 sand is amber);
-    ///    the RALLY chip on the last point is drawn by OpenZUnitOverlay.
-    /// <c></c>
-    ///    ("OpenZ.OpenZRallyPoints") and stands by while it exists, so rally input and drawing happen once. Keep the name.
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                               
+                                                                  
+                                                                                                                            
+                                                                                                                              
+                                                                                                       
+                                                                                                                         
+                                                                                                                
+                                                                                                                        
+                                                                                                                         
+                                                                                                                          
+                                                                                                                             
+                                                                         
+                                                                                                                   
+                                                                                                                           
+                  
     [DefaultExecutionOrder(11)]
     public class OpenZRallyPoints : MonoBehaviour
     {
@@ -32,7 +32,7 @@ namespace OpenZ
         public ZObject Building
         {
             get
-            {
+            {                                                                                                                                 
                 if (Armed && armedFor != null && !armedFor.Destroyed && hud && armedFor.Owner == hud.Player) return armedFor;
                 return hud && hud.Production ? hud.Production.Building : null;
             }
@@ -84,7 +84,7 @@ namespace OpenZ
             if (!chain) Send(); else AudioDirector.UI("ui_rally_point", 1f, 1f + 0.06f * Mathf.Min(6, pending.Count - 1));   // sound_v3
         }
 
-        /// <summary>SEND_RALLYPOINTS (zserver_events.cpp:423-448): replaces the building's rally list.</summary>
+                                                                                                                 
         public void Send()
         {
             var b = pendingFor;
@@ -129,7 +129,7 @@ namespace OpenZ
             if (b == null)
             {
                 pending.Clear(); pendingFor = null; Armed = false; armedFor = null; if (showAllInWorld) DrawAll(null);
-                float pz = (Time.unscaledTime - pulseAt) / 0.8f;                                          // bug 10: the "set" pulse after the menu closed
+                float pz = (Time.unscaledTime - pulseAt) / 0.8f;                                                                                          
                 if (pz >= 0 && pz < 1 && ringMat) DrawAt(ring, pulsePos + Vector3.up * 0.12f, Mathf.Lerp(0.6f, 4f, pz), ringMat);
                 return;
             }
@@ -138,7 +138,7 @@ namespace OpenZ
             Vector2 mp = hud.Pointer; bool shift = kb != null && kb.shiftKey.isPressed;
             bool overUi = hud.PointerOverUi;
             // Zod: right release on the map, production window open, nothing selected (tested before PlayerInput sent its orders)
-            if (m.rightButton.wasReleasedThisFrame && !overUi && hud.SelectionCountBeforeInput == 0 && hud.input.Selection.Count == 0
+            if (OzRightDrag.Click(m, OzRightDrag.SiteBuildRally) && !overUi && (OzSelect16.RightForMenu(hud.input.Selection.Count) || hud.SelectionCountBeforeInput == 0 && hud.input.Selection.Count == 0)   // 1.4: a drag sets no rally point; 1.6 kit select16_building: the open menu owns the right-click (View/OzSelect16.cs)
                 && hud.input.Placing == null && PointerGround(mp, out var rp))
                 AddPoint(rp.x, rp.y, shift);
             // rally tool: this left press was captured by the HUD, PlayerInput never saw it
@@ -187,7 +187,7 @@ namespace OpenZ
                 DrawAt(ring, tail + Vector3.up * 0.09f, Mathf.Lerp(0.5f, 1.6f, k) * 1.06f, keyMat);
                 DrawAt(ring, tail + Vector3.up * 0.1f, Mathf.Lerp(0.5f, 1.6f, k), ringMat);
             }
-            float pa = (Time.unscaledTime - pulseAt) / 0.8f;                                             // "set" pulse
+            float pa = (Time.unscaledTime - pulseAt) / 0.8f;                                                           
             if (pa >= 0 && pa < 1) DrawAt(ring, pulsePos + Vector3.up * 0.12f, Mathf.Lerp(0.6f, 4f, pa), ringMat);
             if (ghost.HasValue && PointerGround(ghost.Value, out var gp))
             {

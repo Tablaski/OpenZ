@@ -4,31 +4,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1 item 360 (rule DV124, Sim/ZWorld.HeavyFall.cs): a big faller that comes down on a tree destroys it, at the moment it
-    /// hits, the way the game's trees already fall (the break, the stump, the fall away from the hit with its creak, the crown's thud,
-    /// leaves and dust or the swamp's splash), with a heavy wood crack and splinters where it hit. View side:
-    /// <list type="bullet">
-    /// <item>a tree of the RULES that a faller fells: the rules destroy it when the faller lands (their Death event); its drawn break
-    /// waits (CombatView's one-line hook, <see cref="HoldsDeath"/>) until the drawn faller really reaches it: a big piece enters its trunk
-    /// (a trigger round the drawn trunk), the fort cannon's landing frame (it lies on it), the dropped ship's ground hit; at the latest
-    /// <see cref="HoldMaxSec"/> after the drawn break (counted: <see cref="ReleasedByTimeout"/>, the trees felled without a touch). A
-    /// blown-off turret lands on its blast's frame: no wait;</item>
-    /// <item>the shuttle's pieces are steered onto the rules' trees: the whole break's horizontal throw is shifted so its middle comes
-    /// down where the rules put the hull (<see cref="ShuttleBurst"/>, <see cref="ShuttleDrop"/>), and one big piece flies into each tree
-    /// the rules fell (homing on its trunk until it reaches it);</item>
-    /// <item>the fort cannon shot to pieces while its fort stands flies on the rules' toss (<see cref="GunTossLanding"/>: FortGunView's
-    /// landing, the same seeded numbers, the rules' heading), so it lands exactly on the trees the rules fell;</item>
-    /// <item>a landing turret lies on the trees it fells and never through a standing one: <see cref="TurretRest"/> turns it about the
-    /// vertical (24 ways) to the way that covers every tree it fells and touches no standing trunk;</item>
-    /// <item>round every crash (the shuttle's break, the fort cannon's landing, a vehicle or gun wreck near trees) the trunks are solid
-    /// for the big pieces (OzTreeCrush.Trunks.cs): a standing tree of the rules stops them (they bounce off or lie beside it, with a knock
-    /// and a few leaves), a drawn tree with no rules (the jungle's other trees, the desert's view palms) falls when a big piece touches
-    /// it; small chips pass as before.</item>
-    /// </list>
-    /// Switch: <see cref="Enabled"/> (off = no hold, no steering, no trunks: the trees the rules destroy fall at once, as any other).
-    /// Created by ZGame with the rule's switch.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                              
+                            
+                                                                                                                                      
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                                      
+                                                                    
+                                                                                                                                       
+                                                                                                                                         
+                                                                        
+                                                                                                                                        
+                                                                                                                      
+                                                                                                                                       
+                                                                                                           
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                        
+                                              
+               
+                                                                                                                                      
+                                                
+                  
     public partial class OzTreeCrush : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -468,6 +468,14 @@ namespace OpenZ
         /// rules it then lies on fall now.</summary>
         public static Quaternion TurretRest(Transform piece, Vector3 p, Quaternion rest, ZObject unit)
         {
+            var pick = TurretPick(piece, p, rest, unit);
+            TurretFell(piece, p, pick, unit);
+            return pick;
+        }
+
+                                                                                                                                    
+        public static Quaternion TurretPick(Transform piece, Vector3 p, Quaternion rest, ZObject unit)
+        {
             var g = ZGame.I; var w = g ? g.World : null;
             if (!Enabled || !I || !piece || unit == null || w == null) return rest;
             float cover = (float)ZWorld.TurretCoverM(unit.Type); if (cover <= 0f) return rest;
@@ -493,6 +501,20 @@ namespace OpenZ
                 if (cost < best - 0.01f) { best = cost; pick = q; pickK = k; }
             }
             if (pickK != 0) TurretTurned++;
+            return pick;
+        }
+
+                                                                                                         
+        public static void TurretFell(Transform piece, Vector3 p, Quaternion pick, ZObject unit)
+        {
+            var g = ZGame.I; var w = g ? g.World : null;
+            if (!Enabled || !I || !piece || unit == null || w == null) return;
+            float cover = (float)ZWorld.TurretCoverM(unit.Type); if (cover <= 0f) return;
+            var near = I.TreesNear(w, p, 7f);
+            if (near.Count == 0) return;
+            var shape = ShapeOf(piece);
+            if (shape.Count == 0) return;
+            var targets = TurretTargets(w, unit, p, cover);
             var from = g.CenterWorld(unit);
             foreach (var t in near)
             {
@@ -503,7 +525,6 @@ namespace OpenZ
                 var hit = t.foot + Vector3.up * 0.6f;
                 if (I.FellDrawn(t, from, hit)) Extras(hit, t.key);
             }
-            return pick;
         }
 
         /// <summary>ZGame (with the rule's switch): how near a rock (m) a turret fells no tree. Above 0 only when the view moves turrets off

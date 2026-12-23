@@ -9,42 +9,42 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Touch screen and gamepad play, as one small layer in front of the game's own input code.
-    ///
-    /// Every screen of the game (menus, briefing, HUD, build menu, minimap, orders, camera) polls the mouse the Input System calls
-    /// current, and its keyboard. This layer owns a second, virtual mouse ("OzTouchPointer"). While a finger or a gamepad drives,
-    /// it writes that mouse's place and buttons once a frame and keeps it the current one, so the game reads fingers and sticks as
-    /// the pointer events it already understands. While the real mouse is in use the layer only watches: it writes nothing, the
-    /// virtual mouse is not current, mouse and keyboard play is exactly what it was.
-    ///
-    /// Setting (OPTIONS, ADVANCED tab, TOUCH · GAMEPAD; PlayerPrefs oz_touch):
-    ///  AUTO      (default) a touch on a touch screen starts the touch controls, a gamepad stick or button starts the gamepad
-    ///            pointer, the real mouse takes over again as soon as it moves or clicks.
-    ///  TOUCH ON  the touch controls always. Without a touch screen device (a screen that only sends mouse events) the left
-    ///            button of the system mouse is the finger: a tap on the ground orders, the other buttons and the wheel pass through.
-    ///  OFF       the layer does nothing. It lets go of the pointer when the real mouse is next used (so the setting can be
-    ///            stepped past OFF by touch or gamepad alone); from then on touches and gamepads are ignored.
-    ///
-    /// One finger:
-    ///  tap           left click. On the map, with own units selected and neither an own unit nor an own fort / factory under the
-    ///                finger: the right click instead, so the order the right button gives (move, attack, capture, enter,
-    ///                repair). A robot squad selected and an own carrier with room under the finger: the order (board it).
-    ///  double tap    the game's own double click (every unit of that type on screen).
-    ///  drag          left button held from where the finger went down: the selection box on the map, the minimap's drag, a
-    ///                slider, a panel in ARRANGE INTERFACE.
-    ///  hold          the pointer rests under the finger with no button: tooltips, the unit card of a build picture, the hover
-    ///                bar and the order cursor. Lifted after HoldSeconds it clicks nothing.
-    /// Two fingers (touch screen only):
-    ///  drag          the map follows the fingers (RtsCamera.DragPixels); in a menu the lists scroll (wheel steps).
-    ///  pinch         zoom (RtsCamera.ZoomBy).
-    ///  tap           right click where the first finger went down: cancel a placement, a rally point, NO in a question.
-    /// Between touches the pointer is parked outside the screen: nothing stays hovered, no edge scroll, no cursor.
-    ///
-    /// Keys: TapKey presses a key for one frame on the keyboard the game reads (the keys held on the real keyboard stay held);
-    /// the on-screen keys of the HUD (OpenZHud.TouchKeys.cs) and the gamepad (OzTouch.Gamepad.cs) use it.
-    /// View and input side only: the sim never reads a device.
-    /// </summary>
+                 
+                                                                                                
+       
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                
+                                                                                     
+       
+                                                                               
+                                                                                                                              
+                                                                                          
+                                                                                                                            
+                                                                                                                                      
+                                                                                                                            
+                                                                                                              
+       
+                   
+                                                                                                                                  
+                                                                                                                          
+                                                                                                                           
+                                                                                       
+                                                                                                                            
+                                                            
+                                                                                                                               
+                                                                                            
+                                        
+                                                                                                                    
+                                               
+                                                                                                                         
+                                                                                                                   
+       
+                                                                                                                               
+                                                                                                          
+                                                               
+                  
     [DefaultExecutionOrder(-32000)]                                                  // before every script that reads the mouse this frame
     public sealed partial class OzTouch : MonoBehaviour
     {
@@ -83,7 +83,7 @@ namespace OpenZ
         public static bool SoftPointer => inst && (inst.driver == Driver.Pad || (inst.driver == Driver.Touch && !inst.mouseFinger));
         /// <summary>TOUCH ON without a touch screen in use: the system mouse's left button is the finger.</summary>
         public static bool MouseFinger => inst && inst.driver == Driver.Touch && inst.mouseFinger;
-        /// <summary>The gamepad part is in the build (OzTouch.Gamepad.cs).</summary>
+                                                                                     
         public static bool PadCompiled { get { bool yes = false; PadProbe(ref yes); return yes; } }
         /// <summary>Checks: gestures since the start.</summary>
         public static int Taps, OrderTaps, Drags, Holds, RightTaps, PanFrames, PinchFrames, KeyTaps, Switches;

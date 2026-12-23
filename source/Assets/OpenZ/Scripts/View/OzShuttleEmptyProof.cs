@@ -8,26 +8,26 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K256f Play proof: the EMPTY shuttle and EXIT in the air (rule DV118, Sim/ZWorld.ShuttleEmpty.cs), on level 16 in Play (menu
-    /// OpenZ/V1.1/Shuttle: K256f Empty Shuttle Proof, Editor/OzShuttleEmptyMenu.cs). Counted PASS / FAIL lines and full-screen pictures from
-    /// the normal RTS camera at 70 m (uncropped). Set-up: the CPU teams removed, morning (day clock 0.10, held). The game's pointer is moved
-    /// by queued input events inside the game only (as the testing panel's own self-test does): no desktop input. Stages:
-    ///  P1 the testing panel (P): its EMPTY row offers the shuttle (a grey tile);
-    ///  P2 the panel's own drop of an empty one (OzCheatShuttle.Spawn, the null team) beside the camp: dark (lamps, neon, exhaust off, by day
-    ///     and at night), grey, the unit panel's line "EMPTY ...";
-    ///  P3 a red grunt squad ordered in: the ramp comes down, they walk up it, the leader is the pilot, the 2 others the passengers, the ship
-    ///     red and lit once they sit; the unit panel's line;
-    ///  P4 landed, selected: the EXIT button and the EXIT cursor over the ship;
-    ///  P5 a flight onto water: every frame the rules' EXIT (K256f) follows the landing test at the spot it would stop
-    ///     (OzPlayableShuttle.LandableAt), and the EXIT button and the EXIT cursor are never offered up in the air (K430b, UI/OzShuttleAirOffers.cs);
-    ///     over the water while it hovers: no button, no EXIT cursor;
-    ///  P6 onto a spot a robot stands on: it hovers, no EXIT; the robot goes: the rules would take EXIT again, but no button and no cursor up
-    ///     in the air, the button's own call refused (K430b); the rules' own EXIT (K256f's path, kept for the checks): it comes down there,
-    ///     the 2 passengers walk down the ramp, the pilot stays;
-    ///  P7 a lone robot ordered into a second empty one: its pilot only, no EXIT button, no EXIT cursor.
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_empty_proof, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                          
+                                                                                  
+                                                                                                                                              
+                                                                   
+                                                                                                                                              
+                                                             
+                                                                                
+                                                                                                                       
+                                                                                                                                                      
+                                                                      
+                                                                                                                                              
+                                                                                                                                            
+                                                                 
+                                                                                                         
+                                                                                                                                    
+                  
     public sealed class OzShuttleEmptyProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -212,7 +212,7 @@ namespace OpenZ
             Log($"after the boarding: pilot {s.Drivers.Count} ({s.DriverType}), passengers {s.Passengers.Count} of {n}, the ship {s.Owner}, lights mode {(look && look.Lights ? look.Lights.Mode : -1)}, neon team {(look && look.Lights ? look.Lights.NeonTeam.ToString() : "-")}; line '{line}'");
             Check("P3 the squad of 3 boards up the ramp: the leader the pilot, 2 passengers, the ship the squad's team", s.Drivers.Count == 1 && s.Passengers.Count == n - 1 && s.Owner == me);
             Check("P3 the ship is lit in the team's colours once they sit", look && !look.IsDark && look.Lights && look.Lights.Mode == 0 && look.Lights.NeonTeam == TeamColors.Shown(me));
-            Check("P3 the unit panel's line: the pilot and the passengers", line.StartsWith("PILOT") && line.Contains("PASSENGERS"));
+            Check("P3 the unit panel's line: the pilot stays in, the passengers aboard (1.2 item 2)", line.StartsWith("PILOT STAYS IN") && line.Contains(" ABOARD"));
         }
 
         // ------------------------------------------------------------------ P4: landed: the EXIT button and cursor

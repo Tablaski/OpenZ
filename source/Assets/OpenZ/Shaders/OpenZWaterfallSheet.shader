@@ -1,9 +1,10 @@
-// sheet of the L02 D01 waterfall. A thin two-sided transparent ribbon baked by OpenZ/Details v2/Waterfall v2 (it follows the
-// cliff face 0.3 m in front, bends over every ledge, lands in the pond). Two layers of the dv2 water streak texture scroll
-// down the sheet (layer 1 = _BaseMap_ST, driven by WaterfallFx through a property block, layer 2 at 0.62x for parallax),
-// white foam streaks break out of the brightest streaks, the side edges run brighter and softer, vertex colour R = foam
-// (ledges, the lip, the plunge), G = side-edge mask (1 sheet, 0 the plunge foam ring), A = alpha. Lit like the stylized props: wrapped sun + shadows, SH ambient, URP additional
-// lights (lamps / explosions light it), fog; the part below the lake surface (_FadeY) fades out.
+                                                                                                                             
+                                                                                                                             
+                                                                                                                           
+                                                                                                                         
+                                                                                                                        
+                                                                                                                                                                                 
+                                                                                                 
 Shader "OpenZ/WaterfallSheet"
 {
     Properties

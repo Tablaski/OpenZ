@@ -5,27 +5,27 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: the animals of the small huts on stilts (16: the robots' shuttle stands in the place of one, the robots' start camp took another). The huts are Z's hut-animal houses (Zod ahutanimal.cpp: on the jungle
-    /// planet an ostrich, a rat or a turtle; 3 to 5 come out of a hut, walk and look round within 7 tiles and go home again). The game
-    /// has none of those models; the desert's hares do the same from their burrows (DesertCritters), so the jungle huts get the
-    /// game's own hare model in a darker jungle-brown coat and the hares' own ways and sounds:
-    /// <list type="bullet">
-    /// <item>Two hares per hut. Now and then one comes out from under the hut (sooner while the camera looks at the hut), sits,
-    /// nibbles, twitches its ears, looks round and hops about within 10 m, and after a while hops home and goes in under the hut.</item>
-    /// <item>A walking robot within 7 m or a moving vehicle within 12 m, a shot passing or a blast makes it sit up, thump and flee in
-    /// quick zigzag hops, home if home is not toward the threat, else away. It comes out only when it is calm round the hut.</item>
-    /// <item>A blast within reach, a shot through it or a moving vehicle running it over: a small puff with fur bits and a pop, gone;
-    /// a new one comes out of the same hut minutes later. A broken hut lets none out any more.</item>
-    /// <item>Sounds: the hares' thump and hop patter (the same events as the desert's). Like the desert's hares they are out by night
-    /// too.</item>
-    /// </list>
-    /// They hop on walkable ground only: map ground or road tiles the rules call free (not water, rock, ruins, trees, buildings),
-    /// never into a parked vehicle or a standing robot. View only: no sim object, no collider, never a target. Pooled and cheap: the
-    /// hidden ones are switched off; a hare off the screen is not posed. Each one has its own seeded random source.
-    /// The lounger set's rule holds for them too (JungleFauna.KeepOut): while the briefing or an ending plays, no hare is drawn at the
-    /// set or in the scene camera's picture; it goes on as before and is drawn again the moment it is outside or the scene is over.
-    /// </summary>
+                 
+                                                                                                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                
+                                                                                               
+                            
+                                                                                                                                
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                      
+                                                                                                                                      
+                   
+               
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                    
+                                                                                                                                       
+                                                                                                                                    
+                  
     [DefaultExecutionOrder(76)]
     public sealed class JungleHutAnimals : MonoBehaviour
     {
@@ -38,7 +38,7 @@ namespace OpenZ
         public float roam = 10f, fleeRobot = 7f, fleeVehicle = 12f;
         [Tooltip("seconds a hare stays in (random in range); x 1/3 while the camera looks at its hut")] public Vector2 inside = new Vector2(10f, 35f);
         public Vector2 respawn = new Vector2(100f, 200f);
-        /// <summary>Proof: hares out now, came out, went home, fled, killed.</summary>
+                                                                                       
         public static int Out, CameOut, WentHome, Fled, Killed, KeptOutNow, KeptOutTotal;
 
         ZGame game; Camera cam; RtsCamera rts; Transform root; Material fur; DetailKit.Bits bits; float clock, unitsT; bool subscribed;
@@ -58,7 +58,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || ZGame.I.level != "L16" || FindFirstObjectByType<JungleHutAnimals>()) return;
+            if (!AutoBoot || !ZGame.I || (ZGame.I.level != "L16" && !OzFrontier.Grove(ZGame.I.level)) || FindFirstObjectByType<JungleHutAnimals>()) return;
             new GameObject("JungleHutAnimals").AddComponent<JungleHutAnimals>();
         }
 
@@ -67,7 +67,7 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || game.level != "L16") { enabled = false; return; }
+            if (!game || game.World == null || (game.level != "L16" && !OzFrontier.Grove(game.level))) { enabled = false; return; }
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("JungleHutAnimals_Root").transform; root.SetParent(transform, false);
             Out = CameOut = WentHome = Fled = Killed = KeptOutNow = KeptOutTotal = 0;
@@ -79,11 +79,18 @@ namespace OpenZ
                 if (o.Kind != ZKind.MapItem || o.Type != "hut" || o.Destroyed) continue;
                 var h = new Hut { id = o.Id, tx = o.LocX >> 4, ty = o.LocY >> 4 };
                 h.pos = new Vector3(h.tx * 2f + 1f, 0f, -(h.ty * 2f + 1f)); h.pos.y = game.GroundY(h.pos.x, h.pos.z);
+                if (OzFrontier.Grove(game.level))
+                {
+                    if(!OzFrontier.RestingPlace(game,h.pos,out var yard))continue;
+                    h.pos=yard;
+                    h.tx=Mathf.FloorToInt(yard.x*.5f);
+                    h.ty=Mathf.FloorToInt(-yard.z*.5f);
+                }
                 huts.Add(h);
             }
             if (hares) for (int i = 0; i < huts.Count; i++) for (int k = 0; k < perHut; k++) { var r = NewHare(i, rabs.Count); if (r != null) rabs.Add(r); }
             FxManager.Exploded += OnExplosion; subscribed = true;
-            Debug.Log($"[OpenZ] JungleHutAnimals L16: {rabs.Count} hares in {huts.Count} huts");
+            Debug.Log($"[OpenZ] JungleHutAnimals {game.level}: {rabs.Count} hares in {huts.Count} huts");
         }
 
         void OnDestroy()
@@ -104,6 +111,7 @@ namespace OpenZ
         bool Walk(Hut h, float x, float z)
         {
             int tx = Mathf.FloorToInt(x / 2f), ty = Mathf.FloorToInt(-z / 2f);
+            if (OzFrontier.ShelterAt(x,z))return false;
             if (tx == h.tx && ty == h.ty) return true;
             var map = game.World.Map;
             if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
@@ -372,7 +380,7 @@ namespace OpenZ
         void RefreshUnits()
         {
             unitPos.Clear(); unitVeh.Clear(); obs.Clear();
-            foreach (var kv in game.Views)
+            foreach (var kv in game.LiveViews)
             {
                 var v = kv.Value; if (!v || v.Dying || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
                 var o = v.Obj; if (o.Kind != ZKind.Robot && o.Kind != ZKind.Vehicle && o.Kind != ZKind.Cannon) continue;

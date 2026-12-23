@@ -2,26 +2,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Zod warns after 3 s of danger, then every 10 s (zplayer.cpp:1087-1096); OpenZ warns
-    /// ONCE per attack wave: armed after Arm s of danger, never within MinGap s of the last warning, and a wave only ends after
-    /// WaveCalm s without an enemy near the fort. The warning shares the radio limiter (RadioDiscipline): it waits while a cry
-    /// has just gone out and counts as a radio line itself, so a cry never lands on top of it.
-    /// One decision for everybody: the HUD toast, the director's announcement and FlagView's voice all read the same counter
-    /// (Fired) and act once per increment, so the toast and the voice always come together.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                                
+                                                                                                                               
+                                                                                               
+                                                                                                                             
+                                                                                            
+                  
     public static class FortAlert
     {
         public const float MinGap = 30f, WaveCalm = 20f, Arm = 3f;
         static float dangerSince = -1f, lastDanger = -1000f, lastFire = -1000f;
         static bool waveDone; static int frame = -1;
 
-        /// <summary>Warnings raised this session (consumers act when it changes).</summary>
+                                                                                            
         public static int Fired { get; private set; }
 
-        /// <summary>A caller reports whether an enemy is near the player's fort; returns the warning counter.</summary>
-        /// <summary>
-        /// The HUD reports the player's fort health every check; a warning needs a hit in the last HitWindow s.</summary>
+                                                                                                                        
+                                                                                                                                               
+                                                                                                                                                     
         public const float HitWindow = 4f;
         static float lastHit = -1000f; static int lastFortHealth = int.MinValue, lastFortId = -1;
         /// <summary>combat_nb_v1 NB31: kept for callers; a health drop alone no longer counts (a neutral debris blast, the fort's own

@@ -3,23 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Heavy shell bodies (howitzer round, fort gun round). Convention of a body: unit length, nose at +Z, centred on its
-    /// length (base at z = -0.5, tip at z = +0.5), three sub-meshes: <see cref="Steel"/> the body, <see cref="Band"/> the
-    /// copper driving band(s) and the fuze, <see cref="Hot"/> the recessed cup in the base (drawn with a glowing material).
-    /// Draw it with a uniform scale = the wanted length in metres.
-    /// <list type="bullet">
-    /// <item>First choice: the imported models <see cref="HowitzerModel"/> and <see cref="FortModel"/> (Resources). They are
-    /// read, turned and scaled into the convention by <see cref="FromModel"/>, whatever axis or scale the import gave them:
-    /// the long axis comes from the bounds, the nose is its thinner end, the sub-meshes are matched by material name.</item>
-    /// <item>Fallback: the same two profiles turned around the axis in code (<see cref="Lathe"/>), used when a model is
-    /// missing, not readable or not a three part shell. Same shape, same triangle counts.</item>
-    /// <item>Profile of the fallback: a list of strips (z along the axis, r the radius, both as fractions of the length).
-    /// Every strip has its own vertices, so the joint between two strips is a crisp edge, while the points inside one strip
-    /// (the ogive) are shaded smooth. Order: base centre, out along the base, then up the side to the tip. With that order
-    /// the surface faces (-dr, dz) in the (z, r) plane, which is outwards everywhere, and the triangles are front faces.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                          
+                                                                                                                            
+                                                                   
+                            
+                                                                                                                             
+                                                                                                                            
+                                                                                                                             
+                                                                                                                        
+                                                                                                 
+                                                                                                                          
+                                                                                                                            
+                                                                                                                           
+                                                                                                                                
+               
+                  
     public static class OpenZShellMesh
     {
         public const int Steel = 0, Band = 1, Hot = 2;
@@ -28,7 +28,7 @@ namespace OpenZ
         public const string HowitzerModel = "OpenZ/FX/shell_howitzer", FortModel = "OpenZ/FX/shell_fort";
         /// <summary>False = always the code-built bodies (comparison and test only).</summary>
         public static bool UseModels = true;
-        /// <summary>Where each body came from ("model" or "code") and its triangle counts. Filled when the body is made.</summary>
+                                                                                                                                   
         public static string HowitzerInfo = "", FortInfo = "";
 
         struct Strip { public int mat; public float[] zr; }                                    // z0, r0, z1, r1, ...

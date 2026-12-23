@@ -7,37 +7,42 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    ///
-    /// their two contact lines every ~.6 m (tank/MLRS .5 m wide, cars .32 m), the mech prints a foot on every stride
-    /// (stride phase = travel x 3.2 / PI, MechAnkle_L/R) with a dust puff, prints only on the ground (|support - ground| < .1)
-    /// them to linger, so here: solid for ~30 % of the life, then they dissolve grain by grain (wind blowing sand back
-    /// in), older end first, gone after 25-40 s.
-    ///
-    /// and appends a cross-section every 0.4-0.5 m of travel or 8 degrees of turn, so tracks curve smoothly with the path,
-    /// tanks pivoting in place leave twisted scuffs, jeeps weave. Jeeps: two tyre prints with chevron lugs; light / heavy
-    /// tanks, MLRS, APC, crane: wide tread prints (grouser bars, a clean centre gap, the two bands far apart); the medium
-    /// raised foot coming back down to the other foot's height, in the unit's own frame, so slopes, bobbing and body
-    /// wobble cancel out; distance cadence while the animator is culled off screen).
-    ///
-    /// Surfaces (TrackSurface): Zod tile classes (roads, water, rock; bilinear so edges fade over a tile) + the level's own
-    /// ground paint read back once from the GPU at 0.5 m (saturated = sand / dirt / flower fields = soft; grey = concrete,
-    /// asphalt = hard), so the L17 concrete plates stay clean while its rust-brown dirt patches take prints. Full prints
-    /// on sand / dirt, faint (0.2) on roads and concrete, none on water (the fx wading ripples own that), none on bridge
-    /// decks (DustTrails puts faint dust there).
-    ///
-    /// Rendering: ONE dynamic mesh (ring buffer of quads, 4 vertices each, only the quads written since the last upload are
-    /// sent), ONE material (OpenZ/TrackMark, SRP Batcher compatible), ONE draw call. The fade / dissolve runs in the shader
-    /// from the per-vertex birth time and the global _OZTrackTime, so nothing is touched per frame on the CPU; expired quads
-    /// collapse in the vertex shader. When traffic outruns the ring, new prints get a shorter life (capacity / write rate), so
-    /// a quad has always dissolved before it is recycled. Every vertex sits on the RENDERED ground (TER_* meshes rasterised
-    /// once to a 0.5 m height grid; one raycast per vertex against the walk layer only to tell bridge decks apart, only when a
-    /// section is added); the shader tests against the camera depth texture with a 10 cm tolerance (18 cm when only the
-    /// decimated COL_Terrain proxy is available) instead of the depth buffer, so the prints can never z-fight, never hide
-    /// under a bump of the drawn ground and never paint a unit or rock standing in front of them.
-    /// </summary>
+                 
+                                                                                                                           
+       
+                                                                                                                                 
+                                                                                                                     
+                                                                                                                               
+                                                                                                                                     
+                                                                                                                       
+                                                 
+       
+                                                                                                                                           
+                                                                                                                           
+                                                                                                                          
+                                                                                                                          
+                                                                                                                                       
+                                                                                                                     
+                                                                                     
+       
+                                                                                                                            
+                                                                                                                           
+                                                                                                                         
+                                                                                                                         
+                                                 
+       
+                                                                                                                            
+                                                                                                                            
+                                                                                                                             
+                                                                                                                               
+                                                                                                                            
+                                                                                                                               
+                                                                                                                        
+                                                                                                                          
+                                                                                                  
+                  
     [DefaultExecutionOrder(80)]   // after UnitView (60) placed the units and OpenZWading (70) lowered the waders
-    public class TrackMarks : MonoBehaviour
+    public partial class TrackMarks : MonoBehaviour   // 1.5 kit view_notes11 N9: partial (the dust devils' swept marks: TrackMarks.DevilSweep.cs)
     {
         public static TrackMarks I { get; private set; }
         public static bool Active => I && I.isActiveAndEnabled && I.ready;
@@ -72,7 +77,7 @@ namespace OpenZ
         public float robotFootScale = 1f, mechFootScale = 1f;
 
         [Header("Look (sent to the material)")]
-        [Range(0f, 2f)] public float intensity = 0.65f;
+        [Range(0f, 2f)] public float intensity = 0.65f;                                                                               
         [Range(0f, 0.6f)] public float compress = 0.24f;
         [Range(0f, 0.4f)] public float groove = 0.13f;
         [Range(0f, 0.3f)] public float berm = 0.07f;
@@ -126,8 +131,13 @@ namespace OpenZ
         sealed class Runner
         {
             public UnitView v; public Gait gait; public int lastSeen;
+            public OzGeneralBikeView bikeView;
             public Vector3 lastPos; public bool hasLast; public float speed, maxSpeed;
             // vehicles: contact lines at offX +- gauge along the hull's lateral axis, rear contact halfLen behind the centre
+            public float contactMid, axleHalf;
+            public Vector3 patchAt, patchAcross, patchAhead;
+            public Quaternion patchRotation;
+            public float patchNext, patchY;
             public float gauge, width, offX, halfLen, segLen, dustDist; public int dustSide = 1, across = 1;
             public Strip left, right;
             // feet
@@ -139,9 +149,9 @@ namespace OpenZ
         readonly List<int> stale = new List<int>();
         float cleanT;
 
-        // ================================================================================================ install
-        /// <summary>Every game scene (a scene with a ZGame) gets one TrackMarks + DustTrails (PlayerPrefs "oz_tracks" = 0 turns
-        /// both off, "oz_dusttrails" = 0 only the dust).</summary>
+                                                                                                                   
+                                                                                                                                
+                                                                   
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoInstall()
         {
@@ -153,7 +163,8 @@ namespace OpenZ
 
         public static TrackMarks Ensure()
         {
-            if (PlayerPrefs.GetInt("oz_tracks", 1) == 0) return null;
+            if (OzUeDust.HostsTracks) return OzUeDust.EnsureTracks();                                         // 1.5 ue_dust_night: the Unit editor's ground-like floors (View/OzUeDust.cs: Desert dunes, Snow field)
+            if (!UsePrints || OzUeHooks.NoGroundDressing) return null;   // 1.2 item 6: not on the Unit editor's code-drawn floor (no terrain there)
             if (I) return I;
             var g = ZGame.I; if (!g) return null;
             var found = FindFirstObjectByType<TrackMarks>(); if (found) return found;
@@ -169,10 +180,20 @@ namespace OpenZ
             I = this;
         }
 
+        internal static bool UsePrints
+        {
+            get
+            {
+                return PlayerPrefs.GetInt("oz_tracks", 1) != 0;
+            }
+        }
+
         void OnDestroy()
         {
             if (I != this) return;
             I = null;
+            if (contactMesh) Destroy(contactMesh);
+            if (contactMat) Destroy(contactMat);
             if (mesh) Destroy(mesh);
             if (mat) Destroy(mat);
         }
@@ -189,6 +210,7 @@ namespace OpenZ
             Surface = TrackSurface.Build(game, paintApron);
             ApplySettings();
             BuildMesh();
+            if (OzFrontier.Polar(game.level) || game.level=="L03" || game.level=="L01") InitContacts();
             ready = true;
         }
 
@@ -258,7 +280,9 @@ namespace OpenZ
             if (game.World == null) return;
             float dt = game.paused ? 0f : Time.deltaTime * game.gameSpeed;
             clock += dt;
-            if (dt > 0f)
+            bool shade = contacts != null;
+            contactCount = 0;
+            if (dt > 0f || shade)
             {
                 int before = cursor, frame = Time.frameCount;
                 foreach (var kv in game.Views)
@@ -267,7 +291,8 @@ namespace OpenZ
                     if (!v || v.Obj == null || v.Obj.Kind == ZKind.Cannon) continue;
                     if (!runners.TryGetValue(kv.Key, out var r) || r.v != v) { r = Bind(v); runners[kv.Key] = r; }
                     r.lastSeen = frame;
-                    Step(r, dt);
+                    if (dt > 0f) Step(r, dt);
+                    if (shade && (r.gait == Gait.Wheels || r.gait == Gait.Treads)) Contact(r);
                 }
                 // ring pressure: a quad must have dissolved before the ring comes back to it, so under heavy traffic new prints
                 // live shorter (capacity / write rate, 10 % margin) instead of popping out while still visible
@@ -276,8 +301,9 @@ namespace OpenZ
                 if ((cleanT += dt) > 3f) Clean();                                                           // game time: a pause never drops runners
             }
             Upload();
+            if (shade) FlushContacts();
             Shader.SetGlobalFloat(TimeId, clock);
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);
+            if (!OzL10Trails.HideRibbons) Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);   // 1.6 kit l10_u3: level 10 draws trenches instead
         }
 
         /// <summary>Sends every quad written since the last upload (also those Stamp()ed by other scripts earlier this frame).</summary>
@@ -340,24 +366,29 @@ namespace OpenZ
                 if (r.right.live) r.right.birth = clock;
             }
             var mid = pos + lat * r.offX;
-            StepStrip(ref r.left, mid - lat * r.gauge, lat, r, kind);
-            StepStrip(ref r.right, mid + lat * r.gauge, lat, r, kind);
+            bool bike = r.v.Obj.IsGeneralBike;
+            if (bike && md < .002f) { r.left.live = false; return; }
+            var contact = bike && r.bikeView ? r.bikeView.RearContact : mid - lat * r.gauge;
+            StepStrip(ref r.left, contact, lat, r, kind);
+            if (!bike) StepStrip(ref r.right, mid + lat * r.gauge, lat, r, kind);
 
             // dust kicked up behind the vehicle on soft ground: more puffs, bigger and denser with speed (DustTrails)
             var dust = DustTrails.I;
             if (!dust || !dust.isActiveAndEnabled || md < 1e-4f) return;
+            if (OzBigTanksDust.On && r.v && r.v.Obj != null && OzBigTanks.Is(r.v.Obj.Type)) return;      // 1.5 big_tanks_dust_redo: the big tanks draw their own dust (OzBigTanksDust)
             float s01 = Mathf.Clamp01(r.speed / Mathf.Max(0.5f, r.maxSpeed));
             r.dustDist += md;
-            float every = Mathf.Lerp(wheels ? 1.1f : 1.4f, wheels ? 0.5f : 0.65f, s01);
+            float every = bike ? Mathf.Lerp(.55f, .29f, s01) : Mathf.Lerp(wheels ? 1.1f : 1.4f, wheels ? 0.5f : 0.65f, s01);
             if (r.dustDist < every || s01 < 0.08f) return;
             r.dustDist = 0f; r.dustSide = -r.dustSide;
             var dir = mv / md;
-            var at = mid + lat * (r.dustSide * r.gauge) - dir * r.halfLen;                                 // behind the rear contact
+            var at = bike ? contact : mid + lat * (r.dustSide * r.gauge) - dir * r.halfLen;                                 // behind the rear contact
             bool deck; float y;
             Surface.Sample(at.x, at.z, out y, out deck);
             float ds = deck ? deckDust : Surface.DustStrength(at.x, at.z);
             if (ds < 0.02f) return;
             at.y = y;
+            if (bike) { ds = Mathf.Min(ds * 1.35f, 1.35f); s01 = Mathf.Sqrt(s01); }
             dust.VehicleWake(at, dir, lat * r.dustSide, s01, ds, Surface.DustColor(at.x, at.z), wheels);
         }
 
@@ -409,6 +440,7 @@ namespace OpenZ
                     Quad(s.e[m], s.e[m + 1], sec[m + 1], sec[m], new Vector2(u0, s.along), new Vector2(u1, s.along), new Vector2(u1, along), new Vector2(u0, along),
                          s.birth, clock, s.str, sb, s.life, ks);
                 }
+                if (OzL10Trails.Live) OzL10Trails.I.Strip(s.c, c, lat, r.width, s.along, along, kind, s.seed);   // 1.6 kit l10_u3: the trench in level 10's snow
             }
             System.Array.Copy(sec, s.e, K + 1);
             s.c = c; s.cy = cy; s.lat = lat; s.along = along; s.birth = clock; s.str = sb; s.deck = deck;
@@ -432,7 +464,7 @@ namespace OpenZ
         void StepFeet(Runner r, Transform t, Vector3 pos, Vector3 lat, Vector3 front, float md, float dt)
         {
             r.sinceStep += md;
-            if (r.gait == Gait.Mech && MechWalkDrives(r.v)) return;
+            if (r.gait == Gait.Mech && MechWalkDrives(r.v)) return;                                          // bundle_tail_legs_last: MechPlant prints it
             bool moving = r.v.Obj.IsMoving || md > 0.4f * dt;
             bool mech = r.gait == Gait.Mech;
             bool bones = r.footL && r.footR && (mech || !r.skin || r.skin.isVisible);   // culled animators freeze their bones
@@ -455,7 +487,7 @@ namespace OpenZ
 
         static bool MechWalkDrives(UnitView v) { var w = MechFoley.Walk(v); return w && w.Drives; }
 
-        /// <summary>
+        /// <summary>bundle_tail_legs_last: one mech foot plant (MechWalk's touch-down frame): the footprint where the foot locked and a
         /// surface-aware dust puff (the deck's dust on a bridge, none on roads / water), also for steps in place.</summary>
         public void MechPlant(UnitView v, bool leftFoot, Vector3 at)
         {
@@ -478,7 +510,7 @@ namespace OpenZ
             Stamp(c, front, r.footLen, r.footWid, Kind.MechFoot, str, mechLife, leftFoot);
         }
 
-        /// <summary>
+        /// <summary>bundle_tail_legs_last: MechFoley's stomp puff, surface-aware (strength x mul on loose ground, the deck's dust on a
         /// bridge, none on roads / concrete / water).</summary>
         public void MechDust(Vector3 at, float mul)
         {
@@ -533,6 +565,7 @@ namespace OpenZ
                     else if (l == nL && w == nW) grid[g] = c; else if (l == nL && w == 0) grid[g] = d;
                     else { var p = centre + front * (hl * (2f * l / nL - 1f)) + side * (hw * (2f * w / nW - 1f)); OnGround(ref p); grid[g] = p; }
                 }
+            if (OzL10Trails.Live) OzL10Trails.I.Foot(centre, front, length, width, kind, mirror);   // 1.6 kit l10_u3: the print in level 10's snow
             byte sb = (byte)Mathf.RoundToInt(Mathf.Clamp01(strength) * 255f);
             float ks = (float)kind + Random.value * 0.9f;                                                    // one dissolve seed per print
             for (int l = 0; l < nL; l++)
@@ -571,7 +604,13 @@ namespace OpenZ
             if (o.Kind == ZKind.Robot) BindRobot(r);
             else if (o.Kind == ZKind.Vehicle)
             {
-                if (!o.IsShuttle && !BindMech(r)) BindVehicle(r, o.Type == "jeep");   // DV118: the shuttle leaves no tracks
+                if (o.IsGeneralBike)
+                {
+                    BindVehicle(r, true);
+                    r.bikeView = v.GetComponent<OzGeneralBikeView>();
+                    r.gauge = r.offX = 0f; r.width = .24f; r.halfLen = 1.04f;
+                }
+                else if (!o.IsShuttle && !o.IsHovercraft && !BindMech(r)) BindVehicle(r, o.Type == "jeep");   // DV118: the shuttle leaves no tracks
                 r.maxSpeed = o.MoveSpeed > 0 ? o.MoveSpeed * (float)ZConst.ROAD_SPEED / 8f : 6f;             // px/s -> m/s on a road (UnitView.cs:342)
             }
             return r;
@@ -583,7 +622,7 @@ namespace OpenZ
             Transform toeL = null, toeR = null;
             var an = r.v.GetComponentInChildren<Animator>();
             if (an && an.isHuman)
-            {
+            {   // Humanoid rig (the BS-01 robots retarget the shooter project's clips through Humanoid): whatever the bones are called
                 r.footL = an.GetBoneTransform(HumanBodyBones.LeftFoot); r.footR = an.GetBoneTransform(HumanBodyBones.RightFoot);
                 toeL = an.GetBoneTransform(HumanBodyBones.LeftToes); toeR = an.GetBoneTransform(HumanBodyBones.RightToes);
             }
@@ -610,7 +649,7 @@ namespace OpenZ
         }
 
         bool BindMech(Runner r)
-        {
+        {   // Z_medium = the shooter project's mech on MechWalk (MechAnkle_L / MechAnkle_R, MechWalk.cs:31)
             Transform l = null, rr = null;
             foreach (var t in r.v.GetComponentsInChildren<Transform>(true))
             {
@@ -621,7 +660,7 @@ namespace OpenZ
             var R = RootFrame(r.v.transform);
             float spacing = Mathf.Abs(R.MultiplyPoint3x4(l.position).x - R.MultiplyPoint3x4(rr.position).x);
             if (spacing < 0.3f) spacing = 1.83f;                                                            // mech.glb hips: -0.96 / +0.87
-            r.footLen = Mathf.Clamp(0.62f * spacing, 0.7f, 1.6f) * mechFootScale;
+            r.footLen = Mathf.Clamp(0.62f * spacing, 0.7f, 1.6f) * mechFootScale;                           // The shooter project's mech step: .8 wide x 1.05 long
             r.footWid = Mathf.Clamp(0.42f * spacing, 0.45f, 1.2f) * mechFootScale;
             r.halfSpacing = spacing * 0.5f;
             r.stride = Mathf.PI / 3.2f;                                                                     // MechWalk: phase = travel x 1.6 x 2 -> a step every 0.98 m
@@ -638,7 +677,7 @@ namespace OpenZ
             r.gait = wheeled ? Gait.Wheels : Gait.Treads;
             r.segLen = wheeled ? tyreSegment : treadSegment;
             var t = r.v.transform; var R = RootFrame(t);
-            // measure the model only (every Z_ vehicle prefab keeps its meshes under "Model"), never overlays parented later
+                                                                                                                             
             var model = t.Find("Model"); if (!model) model = t;
             float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
             float tcSum = 0f, tsSum = 0f, twSum = 0f, tlMax = 0f; int tn = 0;                               // track / tread meshes
@@ -655,11 +694,13 @@ namespace OpenZ
                     tlMax = Mathf.Max(tlMax, Mathf.Max(Mathf.Abs(lo.z), Mathf.Abs(hi.z)));                  // rear end of the track
                 }
             }
+            float axleLo = float.MaxValue, axleHi = float.MinValue;
             float wcSum = 0f, wsSum = 0f, wwSum = 0f, wlMax = 0f; int wn = 0;                              // wheels (VehicleMotion.cs:35)
             foreach (var w in model.GetComponentsInChildren<Transform>(true))
             {
                 if (!(w.name.StartsWith("WheelSpin_") || w.name.StartsWith("TankWheel_"))) continue;
                 var wp = R.MultiplyPoint3x4(w.position);
+                axleLo = Mathf.Min(axleLo, wp.z); axleHi = Mathf.Max(axleHi, wp.z);
                 wcSum += Mathf.Abs(wp.x); wsSum += wp.x; wn++;
                 float rad = 0.4f;
                 var wm = w.GetComponentInChildren<MeshFilter>();
@@ -688,6 +729,12 @@ namespace OpenZ
             r.left.e = new Vector3[MaxAcross + 1]; r.right.e = new Vector3[MaxAcross + 1];
             r.offX = Mathf.Clamp(off, -0.4f, 0.4f);                                                         // Z_heavy's model sits 9 cm off the root
             r.halfLen = Mathf.Clamp(rear > 0.5f ? rear : 2.2f, 1f, 3.5f);
+            if (wheeled && axleHi > axleLo + .6f)
+            {
+                r.contactMid = Mathf.Clamp((axleHi + axleLo) * .5f, -.7f, .7f);
+                r.axleHalf = Mathf.Clamp(.5f * (axleHi - axleLo), .54f, 2.7f);
+            }
+            else r.axleHalf = r.halfLen * (wheeled ? .64f : .91f);
         }
 
         static void Extents(Bounds b, Matrix4x4 m, out Vector3 lo, out Vector3 hi)
@@ -722,21 +769,21 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
-    /// What the ground under a point is, for prints and dust. Built once per level (TrackMarks.Start):
-    /// - Zod tile classes (ZMapData.ClassAt), bilinear between tile centres so a print fades over ~1 tile at a road edge;
-    /// - the level's ground paint (TER_Ground's _BaseMap, planar over the terrain extent x -apron..W*2+apron, z apron..-(H*2+apron),
-    ///   level_terrain_data.py / paint_l0x_ground.py) blitted once to a 0.5 m grid and read back: saturation = soft ground
-    ///   (sand, dirt, flower fields), grey = hard (L17 concrete plates, asphalt); the orientation (u / v flips) is checked
-    ///   against the class grid and the best match used; the rendered albedo (Sand shader grading, _BaseColor) = dust colour;
-    /// - the walkable surface (ZGame.WalkLayer: COL_Terrain + bridge WalkDecks, ZGame.cs:116-128): a hit that is not
-    ///   COL_Terrain is a bridge deck;
-    /// - the RENDERED terrain height: the TER_* meshes (TER_Ground, TER_RiverBed, TER_Cliffs, TER_Apron, TER_QuayWalls; 1 m
-    ///   grid, blender_level_terrain.py:68-113, read/write enabled) rasterised once onto the 0.5 m grid nodes; the lookup
-    ///   splits each half-metre cell along the 1 m quad's fold, so it returns the drawn triangles exactly (RenderY). COL_Terrain
-    ///   is a 2-degree limited-dissolve copy (blender_level_terrain.py:170-183) up to ~9 cm off the drawn ground; prints on
-    ///   the drawn surface can use a tight depth tolerance, so units standing on a fresh print are not darkened.
-    /// </summary>
+                 
+                                                                                                       
+                                                                                                                          
+                                                                                                                                     
+                                                                                                                           
+                                                                                                                           
+                                                                                                                              
+                                                                                                                     
+                                       
+                                                                                                                            
+                                                                                                                          
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                 
+                  
     public sealed class TrackSurface
     {
         public const float Cell = 0.5f;
@@ -759,22 +806,42 @@ namespace OpenZ
             BaseColorId = Shader.PropertyToID("_BaseColor"), SandColorId = Shader.PropertyToID("_SandColor"),
             SandRefId = Shader.PropertyToID("_SandRef"), GradeId = Shader.PropertyToID("_Grade"), WindAngleId = Shader.PropertyToID("_WindAngle");
 
-        public static TrackSurface Build(ZGame g, float apron)
+        static TrackSurface Grid(ZGame g, float apron)
         {
             var s = new TrackSurface { game = g, map = g.World.Map };
             s.City = s.map.planet == "city";
             s.x0 = -apron; s.x1 = s.map.width * 2f + apron; s.z0 = -(s.map.height * 2f) - apron; s.z1 = apron;
             s.nx = Mathf.CeilToInt((s.x1 - s.x0) / Cell); s.nz = Mathf.CeilToInt((s.z1 - s.z0) / Cell);
             s.cx = (s.x1 - s.x0) / s.nx; s.cz = (s.z1 - s.z0) / s.nz;
+            return s;
+        }
+
+        // L02 still needs the terrain mesh when prints are off. Do not
+        // instantiate a renderer, sample a texture or enable dust/prints.
+        internal static TrackSurface UnitsOnly(ZGame game)
+        {
+            var s=Grid(game,2f);
+            try { s.BuildRenderHeights(); }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("L02 unit surface unavailable, using terrain proxy: "+e.Message);
+                s.rh=null; s.RenderHeights=false;
+            }
+            return s;
+        }
+
+        public static TrackSurface Build(ZGame g, float apron)
+        {
+            var s=Grid(g,apron);
             var col = GameObject.Find("COL_Terrain");                                                       // ZGame.cs:46
             s.terrain = col ? col.GetComponent<Collider>() : null;
             s.walkMask = ZGame.WalkLayer >= 0 ? 1 << ZGame.WalkLayer : 0;
-            s.fallbackDust = s.City ? new Color32(118, 100, 88, 255) : new Color32(205, 160, 104, 255);
+            s.fallbackDust = s.City ? new Color32(118, 100, 88, 255) : s.map.planet == OzVolcanic.Planet ? OzVolcanic.FallbackDust : s.map.planet == OzWinter.Planet && OzWinter.Rules ? OzWinter.FallbackDust : new Color32(205, 160, 104, 255);   // 1.6 kit l10_u2 (level 10 winter rules)
             s.fallbackSoft = (byte)(s.City ? 80 : 255);
             float windDeg = 28f;
-            try { s.ReadPaint(ref windDeg); }
+            if (!OzUeDust.Here) try { s.ReadPaint(ref windDeg); }                                   // 1.5 ue_dust_night: no terrain paint in the Unit editor (OzUeDust answers)
             catch (System.Exception e) { Debug.LogWarning("TrackSurface: ground paint read-back failed, using the class grid only: " + e.Message); s.PaintOk = false; }
-            try { s.BuildRenderHeights(); }
+            if (!OzUeDust.Here) try { s.BuildRenderHeights(); }                                     // 1.5 ue_dust_night: the Unit editor's floor is flat (y 0)
             catch (System.Exception e) { Debug.LogWarning("TrackSurface: rendered terrain heights failed, using COL_Terrain: " + e.Message); s.rh = null; s.RenderHeights = false; }
             float a = windDeg * Mathf.Deg2Rad;
             s.Wind = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));                                           // Sand.shader: dir = (cos a, sin a) over world xz
@@ -790,7 +857,7 @@ namespace OpenZ
             var ray = new Ray(new Vector3(x, 200f, z), Vector3.down);
             if (walkMask != 0 && Physics.Raycast(ray, out var hit, 400f, walkMask, QueryTriggerInteraction.Ignore))
             {
-                deck = terrain && hit.collider != terrain && !CraterField.IsGroundCollider(hit.collider);
+                deck = terrain && hit.collider != terrain && !CraterField.IsGroundCollider(hit.collider);   // task_deformable_terrain: terrain chunks / crater bowls are ground
                 y = !deck && RenderY(x, z, out float ry) ? ry + CraterField.DentRender(x, z) : hit.point.y + (deck ? 0f : CraterField.GroundAdd(hit.collider, x, z));
                 return true;
             }
@@ -800,11 +867,11 @@ namespace OpenZ
             return false;
         }
 
-        /// <summary>Rendered terrain height at (x, z); false on holes (and on > 4 m steps inside a half-metre cell). The TER_
-        /// meshes are 1 m quads folded along one diagonal; the 0.5 m nodes hold their corners, edge midpoints and centres, and
-        /// the fold always runs corner -> centre, so each half-metre cell is split along the diagonal that joins its 1 m-lattice
-        /// corner (even, even node) to the 1 m cell centre (odd, odd node): the lookup is exact, not bilinear
-        /// </summary>
+                                                                                                                              
+                                                                                                                               
+                                                                                                                                 
+                                                                                                              
+                                                                                                           
         public bool RenderY(float x, float z, out float y)
         {
             y = 0f;
@@ -827,6 +894,7 @@ namespace OpenZ
         /// <summary>0 = no print (water), 1 = full print (sand / dirt).</summary>
         public float MarkStrength(float x, float z)
         {
+            if (OzUeDust.Here) return OzUeDust.Mark(x, z);                                            // 1.5 ue_dust_night: the Unit editor's floor
             Classes(x, z, out float roadW, out float waterW, out float rockW);
             if (waterW > 0.55f) return 0f;
             float s = Mathf.Lerp(hard, sand, Soft(x, z));
@@ -838,6 +906,7 @@ namespace OpenZ
         /// <summary>0 on roads, concrete and water, 1 on loose sand / dirt.</summary>
         public float DustStrength(float x, float z)
         {
+            if (OzUeDust.Here) return OzUeDust.Dust(x, z);                                            // 1.5 ue_dust_night: the Unit editor's floor
             Classes(x, z, out float roadW, out float waterW, out float rockW);
             return Soft(x, z) * (1f - roadW) * (1f - 0.6f * rockW) * (1f - Smooth(0.1f, 0.5f, waterW));
         }
@@ -845,6 +914,7 @@ namespace OpenZ
         /// <summary>Rendered ground colour at (x, z), sRGB.</summary>
         public Color DustColor(float x, float z)
         {
+            if (OzUeDust.Here) return OzUeDust.Colour;                                                 // 1.5 ue_dust_night: the floor's own colour
             if (!PaintOk) return fallbackDust;
             return dust[Index(x, z)];
         }
@@ -882,7 +952,7 @@ namespace OpenZ
                 switch (map.ClassAt(tx + dx, ty + dy))                                                      // outside the map = Impassable (ZMapData.cs:33)
                 {
                     case ZClass.Road: roadW += w; break;
-                    case ZClass.Water: case ZClass.DeepWater: waterW += w; break;
+                    case ZClass.Water: case ZClass.DeepWater: if (OzL10IceWalk.SolidTile(tx + dx, ty + dy)) roadW += w; else waterW += w; break;   // 1.6 kit l10_ice round 3: ice that holds takes prints
                     case ZClass.Impassable: rockW += w; break;
                 }
             }

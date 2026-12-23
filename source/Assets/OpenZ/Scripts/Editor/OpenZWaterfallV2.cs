@@ -7,20 +7,21 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// OpenZ/Details v2/Waterfall v2 (L02 D01). Rebuilds the falling water of the D01 waterfall from the REAL cliff:
-    /// temporary mesh colliders of the cliff, lip rocks, ground and lake; a ball (0.12 m in the gully, 0.3 m on the face)
-    /// rolls from under the top pool down the face with momentum (it can only bend downwards 15 deg per 5 cm, so it arcs
-    /// over every ledge in a small free fall), its path is smoothed with the clearance kept, the lower 3.3 m flare out into
-    /// the pond (the nearest point with >= 0.25 m of water and water on both sides of the sheet) and end 0.4 m UNDER the lake
-    /// surface. Nine lanes across (0.85 m wide at the lip, 1.85 m at the plunge) are pushed out along the path normal until
-    /// each sits >= 0.25 m off the rock. The sheet (WATER_Upper_Sheet_D01, OpenZ/WaterfallSheet) replaces the kit's flat
-    /// WATER_Upper / WATER_Lower strips (renderers off, kept); a foam ring (WATER_Stream_Ring_D01, clipped to the water) lies
-    /// on the lake at the plunge; FX_Foam / FX_Spray / FX_Mist / LIGHT_ / SND_ move to the plunge, FX_Spray_Top to the lip;
-    /// the top pool (it floated ~0.6 m over its hollow) sits 8 cm over the hollow floor. Idempotent; also re-run by
-    /// Details v2/Build and Place. View only: no sim change, no Zod tile touched. The lake itself is NOT carved (the water
-    /// v4 bed map would have to be re-baked): the fall is routed into the pond instead.
-    /// </summary>
+                 
+                                                                                                                      
+                                                                                                                     
+                                                                                                                          
+                                                                                                                         
+                                                                                                                            
+                                                                                                                              
+                                                                                                                            
+                                                                                                                         
+                                                                                                                              
+                                                                                                                            
+                                                                                                                    
+                                                                                                                           
+                                                                                        
+                  
     public static class OpenZWaterfallV2
     {
         const string SheetMesh = "Assets/OpenZ/Models/DetailsV2/WF_D01_Sheet_v2.asset";
@@ -217,7 +218,7 @@ namespace OpenZ.EditorTools
                             if (l > 0 && l < Lanes - 1) a += (P[i, l - 1] + P[i, l + 1]) * 0.125f; else a += P[i, l] * 0.25f;
                             if (!Blocked(a, Mathf.Min(0.25f, rAt(a.y)) * 0.95f)) P[i, l] = a;
                         }
-                // clearance audit (every vertex and every edge midpoint, 0.2 m)
+                                                                                
                 int bad = 0, checks = 0;
                 for (int i = 0; i < R; i++)
                     for (int l = 0; l < Lanes; l++)

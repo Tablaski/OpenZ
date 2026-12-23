@@ -5,18 +5,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K408 Play proof: the shuttle's crash landing comes down as a real crash (View/OzPlayableShuttle.CrashDrop.cs), on level 16 in Play
-    /// (menu OpenZ/V1.1/Shuttle: K408 Faster Crash Landing Proof, Editor/OzCrashDropMenu.cs). Counted PASS / FAIL lines, a CSV per stage of
-    /// the drawn height over the ground every frame (the rules' seconds left to the contact, then the crash's own clock) and six pictures
-    /// of the crash at the normal RTS camera (70 m). Set-up: the CPU teams removed, morning (day clock 0.10, held), 60 fps. Orders through
-    /// the rules (SendWaypoints; the rules' proof switch for a crash landing), no desktop input. Stages:
-    ///  D1 a crash landing on screen: the engines cut 0.8 s out (their sputter, two puffs), the last 6 m in 0.75 s or less, the hit at
-    ///     11 m/s or more (and the slam uses that speed), the crash sound on the contact frame; then K256e's crash as before (the bounce,
-    ///     the other side, the tilted rest, the scrape) and the self-righting on the rules' moment, EXIT / the ramp only once level;
-    ///  D2 a NORMAL landing on screen: no cut, no crash, it sets down soft (2 m/s or less at the contact).
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/faster_crash_landing_k408, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                           
+                                                                                                         
+                                                                                                                                       
+                                                                                                                                          
+                                                                                                                                     
+                                                                            
+                                                                                                           
+                                                                                                                                          
+                  
     public sealed class OzCrashDropProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -93,7 +94,7 @@ namespace OpenZ
             Finish();
         }
 
-        /// <summary>D1: one crash landing (the rules' proof switch), the camera on the ship at 70 m.</summary>
+                                                                                                               
         IEnumerator Crash()
         {
             Log("D1 a crash landing on screen (70 m)");

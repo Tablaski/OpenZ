@@ -5,18 +5,21 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Stable sun shadows: small sunlit holes and slits in the shadows jittered from frame to frame. The cause was URP's
-    /// caster-side normal bias, which pushes every caster vertex inward along its own normal; the flat-shaded low-poly meshes (cliffs, rocks, radar: 71-100 % of the welded
-    /// vertices on a hard edge) therefore tore open along every facet edge in the shadow map, and those sub-texel slits
-    /// re-rasterised on every sun or dish step. Two-sided casting could not close them on the open cliff shells (the same torn
-    /// triangles, drawn from both sides), nor could the 0.25 deg sun steps (they only bunched the flicker into visible jumps).
-    /// The fix lives in OpenZ/TeamLit (patch 01): the sun's caster keeps the depth bias only, the receiver takes the normal offset.
-    /// This class (a) still makes the open terrain shells cast TWO-SIDED (an open wall whose faces look away from the sun would
-    /// otherwise cast no shadow at all) and (b) hands TeamLit the receiver offset URP would have used: _OZShadowRecvBias =
-    /// normal bias x URP's soft-shadow kernel (ShadowUtils.GetShadowBias: 2.5 for the sun's "use pipeline settings" quality).
-    /// Runs on every level load and again a few seconds in (rock pillars and cliff kits are built at start).
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                     
+                                                                      
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                        
+                                                                                                                               
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                           
+                                                                                                                              
+                                                                                                             
+                  
     public class ShadowStability : MonoBehaviour
     {
         static readonly string[] EnvKeys = { "cliff", "canyon", "rock", "pocket_cover", "dune", "mesa", "ridge", "pillar", "boulder" };
@@ -72,7 +75,7 @@ namespace OpenZ
                 kernel = ald.softShadowQuality == SoftShadowQuality.High ? 3.5f : ald.softShadowQuality == SoftShadowQuality.Low ? 1.5f : 2.5f;
             }
             if ((urp && !urp.supportsSoftShadows) || (sun && sun.shadows != LightShadows.Soft)) kernel = 1f;
-            LastRecvBias = Mathf.Max(1e-4f, nb * kernel);                                   // 0 would mean "unset" (shader default 0.75)
+            LastRecvBias = Mathf.Max(1e-4f, nb * kernel);                                                                                
             Shader.SetGlobalFloat(RecvBiasId, LastRecvBias);
             return LastRecvBias;
         }

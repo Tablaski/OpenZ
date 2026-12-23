@@ -1,30 +1,30 @@
-// OpenZ (GPL-3.0) - Level 16: the fort blast's shock wave THROWS the two robots' shuttle (version 1.1 item 230).
-// The shuttle stands beside the red fort (L16Shuttle.cs, rule DV95). When that fort is the one that blows up at the end of the game (the
-// LOSE ending of a red player), the ship stood untouched while the wave threw the robots and the trees round it. Now, view only:
-//  * when the blast's wave starts (OpenZFortShockwave.Fire) and the game is over (OpenZEnding.Running: the rules decide nothing any
-//    more), a ship within Reach of the blast is thrown when the wave's front reaches it (OpenZFortShockwave.TimeAt: the same front as
-//    the ring, the dust wall, the robots and the trees);
-//  * the blow: every light, the neon and the exhaust go dark (the ship's own destroyed look, OzShuttleLights / OzShuttleExhaust mode 2),
-//    the hull is scorched (TeamPaint.Charred), earth and dust burst at its feet; a whoosh, a metal groan and breaking glass;
-//  * it is LIFTED and TUMBLES: its middle flies an arc away from the blast (Travel m, apex from ArcGravity), the ship rolls over about its
-//    long axis onto a side (the top tips away from the blast) and turns YawTurn degrees; the roll it lands in is the nearest to
-//    RollPrefer at which it rests STABLY on its own outline (its lowest points, from its real mesh points, hold its middle with
-//    StableMargin to spare), so it never balances on one engine;
-//  * it LANDS HARD on the game's heavy landing (OzHeavyLanding.FortGun, the fort cannon's: a wide dust ring, puffs, chips, the heavy
-//    impact sound, a short bounce, a skid along its flight, a damped rock, resting on its real lowest vertex) with a heavy metal crash
-//    (dst_fortgun_break_metal), a metal knock when the bounce comes down, then it burns and smokes for SmokeSeconds;
-//  * the flight lasts as long as lets it land LandBeforeCut s before the cut to the endings' scene (the impact + the end's own
-//    PostImpactDelay), between FlightMin and FlightMax (FlightFree with no strike);
-//  * keep-out: its way (flight + skid, the ship's radius) keeps CampClear + ShipRadius from every hero campfire (the robots' start camp
-//    beside the ship) and SceneClear + ShipRadius from the endings' set, its camera spots and the lines between them
-//    (OzL16LoungerSet.SceneSpots); it never lands in open water, in a standing building's square or more than RiseMost m up a slope.
-//    The way is turned off the straight line from the blast by the least angle (steps of DeviateStep, at most DeviateMost) and
-//    shortened (down to TravelMin) until it is clear; with no clear way the one with the most room is taken (Status says so).
-// A ship already destroyed by the rules is thrown as what is left of it (its wreck); a ship out of the reach (the other fort's
-// blast: the blue fort stands about 205 m away) is not touched. Nothing of the rules is read or changed.
-// Switch: Enabled (off = the ship stands through the blast as before). Check tool: ThrowNow (the editor menu of this kit).
-// Play check: return OpenZ.OzShuttleBlastThrow.Report();
-// WRITTEN BY READING ONLY: compiled off-line with the project's code, never run in the engine. Remove this line once it runs.
+                                                                                                                 
+                                                                                                                                         
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                                      
+                                                         
+                                                                                                                                         
+                                                                                                                             
+                                                                                                                                           
+                                                                                                                                
+                                                                                                                                
+                                                                 
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                     
+                                                                                                                               
+                                                                                    
+                                                                                                                                        
+                                                                                                                     
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                              
+                                                                                                                               
+                                                                                                         
+                                                                                                                           
+                                                         
+                                                                                                                              
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -362,7 +362,7 @@ namespace OpenZ
             if (cam) scene = Mathf.Min(scene, PtSeg(XZ(cam.transform.position), p0, p1) - (ShipRadius + SceneClear));
         }
 
-        /// <summary>Ground under the way: no open water and no standing building where it ends, no climb over RiseMost along it.</summary>
+                                                                                                                                           
         static bool GroundOk(Vector3 a, Vector3 b, out string why)
         {
             why = ""; var g = ZGame.I; if (!g) { why = "no game"; return false; }
@@ -378,7 +378,7 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>True when the point lies inside a standing building's square of the rules, widened by `margin` m (bridges excluded).</summary>
+                                                                                                                                                   
         static bool InBuilding(Vector3 p, float margin)
         {
             var g = ZGame.I; if (!g || g.World == null) return false;

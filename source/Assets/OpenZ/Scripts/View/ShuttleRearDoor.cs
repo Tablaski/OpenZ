@@ -4,23 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's rear ramp door (rule DV118, the door is a rule state: ZObject.ShuttleRampPhase / ShuttleRamp01). The ship
-    /// model has no door of its own, so the door is a MODELLED kit (Resources/OpenZ/Vehicles/L16_ShuttleKit, made in the ship model
-    /// file's own frame): at the bind the hull's mesh is swapped for the kit's hull with a clean doorway in its back (its frame walls
-    /// run forward to the bay's bulkhead), and the kit adds the ramp leaf (the cut skin as a solid ramp: the hull's own paint outside,
-    /// a flat tread deck inside), the closed bay behind the doorway (bulkhead, floor, walls, roof, two benches for six, an amber lamp
-    /// strip and a red lamp in the doorway head), the two downward rocket nozzles under the engine pods with their throat glow discs,
-    /// and the two belly searchlight housings. Every point the view needs comes from the kit's markers (hinge, tip, foot, the
-    /// doorway, the aisle and the six seats, the nozzle mouths, the searchlights). The kit's reference markers are checked against
-    /// the ship's own markers at the bind, so a kit that does not sit in the ship's frame is reported, never drawn wrong.
-    /// The ramp's angle follows the rules exactly: angle = open angle x ease(ShuttleRamp01) (a hydraulic ease opening, a smooth one
-    /// closing; the start and end moments are the rules'). The open angle is solved at each opening so the ramp's underside rests on
-    /// the ground under it (+2 cm). Sounds on the rules' counters: the opening = the door hiss with its clunk as the ramp lands; the
-    /// closing = the ramp's hydraulic, then the door close timed so its clunk is the shut; the shut = the latch. The bay lamp and its
-    /// amber light burn while the ramp is not shut. BoardingView reads the same surface as on the APC's ramp (RampPoint, FootPoint,
-    /// AislePoint, SeatPoint, AisleDir, HoldFigure) and walks the squad up and down it. View only.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                              
+                                                                                                                                   
+                                                                                                                          
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                   
+                  
     [DefaultExecutionOrder(205)]
     public sealed class ShuttleRearDoor : MonoBehaviour
     {
@@ -32,16 +32,16 @@ namespace OpenZ
         /// on and off (m, on the ground).</summary>
         public const float DeckLift = 0.065f, FootPast = 0.25f;
         /// <summary>Bay lamp: amber light, range (m), intensity; the lamp strip's emission while the ramp is down.</summary>
-        public static Color LampColour = new Color(1f, 0.45f, 0.18f); public static float LampRange = 4.2f, LampIntensity = 3.6f, StripGain = 3.5f;   // K256e (review M14): 3.2 -> 4.2 m, 2.4 -> 3.6
-        /// <summary>K256e (review M6d): the bay's warm glow while the ramp is down, on its floor (and a share on its walls): by day this share of
-        /// the night's (so the doorway reads lit in the sun, not as a black hold), its colour and strength.</summary>
+        public static Color LampColour = new Color(1f, 0.45f, 0.18f); public static float LampRange = 4.2f, LampIntensity = 3.6f, StripGain = 3.5f;                                                  
+                                                                                                                                                  
+                                                                                                                      
         public static float DayGlow = 0.35f, BayGlowGain = 1.6f, BayWallShare = 0.45f; public static Color BayGlowColour = new Color(1f, 0.62f, 0.30f);
         /// <summary>K256e: a field searchlight is kept this far off by a landing (m: its stand and lamp, as a plant's crown).</summary>
         public static float FieldLightKeepOutM = 1.2f;
         /// <summary>The open angle is searched in this range (degrees).</summary>
         public static float OpenMin = 60f, OpenMax = 110f;
 
-        // ------------------------------------------------------------------ proof counters
+                                                                                            
         public static int Built, KitMissing, KitMisaligned, Openings, Closings, Shuts, Latches, RampLandings, DoorOpenSounds, HydraulicSounds, DoorCloseSounds;
         /// <summary>K256e: hydraulic sounds at an opening; the figures sitting on the benches at the last shut and the most ever at a shut (the
         /// boarders sat down: seated = boarded); the rules' keep-out hand-overs (the level's plants) and their circles.</summary>
@@ -109,6 +109,16 @@ namespace OpenZ
             if (t.name == name) return t;
             foreach (Transform c in t) { var r = Find(c, name); if (r) return r; }
             return null;
+        }
+
+        // The briefing ship has the same ramp but never owns a world object.
+        internal bool FitForBriefing(UnitView shell) => shell && shell.Obj == null && Build(shell);
+        internal void BriefingRamp(float at)
+        {
+            if (obj != null || !hinge) return;
+            if (at > 0f && angle == 0f) openDeg = SolveOpen();
+            ApplyAngle(Mathf.Clamp01(at) * openDeg);
+            if (lamp) lamp.enabled = at > 0.02f;
         }
 
         bool Build(UnitView v)
@@ -326,7 +336,7 @@ namespace OpenZ
                 seenOpens = obj.ShuttleRampOpens; Openings++; landedSound = false; closeQueued = false;
                 openDeg = SolveOpen();
                 OzShuttleRampSound.DoorOpen(this, hinge.position, obj.Id); DoorOpenSounds++;                   // K422: its clunk on the quicker landing (View/OzShuttleRampSound.cs)
-                OzShuttleRampSound.Hydraulic(this, hinge.position, obj.Id, 1.05f, true); HydraulicSounds++; OpenHydraulics++;                 // K256e (review M6e): the hydraulic at EVERY opening, not only at a reversal
+                OzShuttleRampSound.Hydraulic(this, hinge.position, obj.Id, 1.05f, true); HydraulicSounds++; OpenHydraulics++;                                                                                              
                 OzSoundLog.Add("DOOR", "shuttle_ramp", null, "ramp opening " + openDeg.ToString("F1") + " deg", 0f, hinge.position);
             }
             if (alive && ph == ZShuttleRamp.Closing && seenPhase != ZShuttleRamp.Closing)
@@ -389,9 +399,9 @@ namespace OpenZ
         void ClearHeld() { foreach (var h in held) if (h.go) Destroy(h.go); held.Clear(); }
 
         static int keepOutFrame = -1;
-        /// <summary>K256e (review M7): the rules' landing spot rule keeps every landing off the level's drawn plants (their crowns: the same
-        /// list and the same numbers OzShuttleSkyTop takes: foot, height x scale, radius x scale) and the field searchlights. Handed over once
-        /// (the level's plants are fixed by the level), again only when the plant list changes (more plants hooked after the start).</summary>
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                               
         static void FeedKeepOut(ZWorld w)
         {
             if (w == null || keepOutFrame == Time.frameCount) return;

@@ -2,20 +2,20 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The day clock while the player's option NIGHT &amp; RAIN is OFF (OzNightRain.cs): daylight for the whole match. Pure C# (no
-    /// UnityEngine), so the check outside the engine runs exactly this code. DayNight.Update feeds it once a frame with the clock
-    /// before and after its own advance (0..1: 0 noon, 0.32 golden dusk, 0.46 to 0.86 night, 0.90 dawn; a level starts at the
-    /// sunrise, 0.935).
-    /// <list type="bullet">
-    /// <item>The morning (from dawn, DawnFrom, up to Hold): the clock runs on as usual and stops exactly at Hold.</item>
-    /// <item>The day (Hold to Latest): the clock stands where it is.</item>
-    /// <item>Anywhere else (the option switched off at dusk or at night, or the clock set there from outside): the clock travels to
-    /// Hold the shorter way round in EaseSeconds of game time, smoothly in and out (no cut), then stands. A pause holds it.</item>
-    /// </list>
-    /// Not active (the option ON, the level-start briefing, a clock a tool has frozen): the clock is handed back untouched and a
-    /// travel under way is dropped.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                              
+                        
+                            
+                                                                                                                         
+                                                                            
+                                                                                                                                    
+                                                                                                                                   
+               
+                                                                                                                                 
+                                    
+                  
     public sealed partial class OzDayOnlyClock
     {
         /// <summary>The time of day the level keeps: the day look of every day picture (high sun, no lamps).</summary>

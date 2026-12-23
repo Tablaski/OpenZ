@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1, item 331: the fort cannon's pieces against the rocks (OzRockSolid makes the rocks round the landing solid while the
-    /// pieces exist):
-    /// <list type="bullet">
-    /// <item>every collider of a piece (and of the rams riding on it) includes the rock layer, so the pieces hit the rocks, clank / crash
-    /// and raise dust there as on the ground (the same contact code), slide off and come to rest on or beside them;</item>
-    /// <item>on the landing frame the rocks near it are made at once, and a piece that would start in a rock (the toss lands on free ground,
-    /// so none should) is moved straight out of it;</item>
-    /// <item>resting: a piece on a rock rests "on rock" where it lies; the step that puts a piece onto the ground, and the push out of
-    /// another piece, never move it into a rock;</item>
-    /// <item>when the rock part it rests on or leans against goes (the stump replaces the pillar, or the rules remove the rock), the piece
-    /// wakes and falls again (it may sound and rest again);</item>
-    /// <item>at the end of the wreck time a piece lying on a rock pops away with a puff (it cannot sink through the rock); the others sink
-    /// into the ground as before.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                        
+                      
+                            
+                                                                                                                                          
+                                                                                                                           
+                                                                                                                                             
+                                                           
+                                                                                                                                       
+                                                        
+                                                                                                                                           
+                                                                   
+                                                                                                                                           
+                                         
+               
+                  
     public partial class OzFortGunBreakup
     {
         /// <summary>Statistics (Play check): contacts with a rock, pieces moved out of a rock on the landing frame (the deepest, m), pieces

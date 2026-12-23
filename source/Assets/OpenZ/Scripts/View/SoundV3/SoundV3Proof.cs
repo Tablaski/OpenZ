@@ -5,17 +5,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    ///   SoundV3Proof.Begin()               marks the start of a run (OzSoundLog + AudioDirector counters reset)
-    ///   SoundV3Proof.Report(path)          writes, for every sound_v3 event id and CombatAudio key: plays, drops (by reason), the loudest
-    ///                                      and median volume; the sound_v3 ids that never played (FAIL unless listed as "not in this run");
-    ///                                      and duplicates (the same key + clip twice within 30 ms at the same spot = one action heard twice).
-    /// The events themselves are also in AudioDirector.CoverageReport / FireEveryEvent (the table's coverage rows).
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                 
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                    
+                  
     public static class SoundV3Proof
     {
-        /// <summary>The new table events and CombatAudio keys of sound_v3 (the Play proof expects each one to play at least once
-        /// in the scripted fight + UI walk, except the staged details_v1 props).</summary>
+                                                                                                                                 
+                                                                                           
         public static readonly string[] NewEvents =
         {
             "veh_fort_traverse_loop", "veh_fort_traverse_start", "veh_fort_traverse_stop", "veh_fort_elevate", "wpn_fort_ready", "wpn_target_lock",

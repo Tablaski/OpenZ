@@ -11,7 +11,7 @@ namespace OpenZ
     /// </summary>
     public partial class UnitView
     {
-        /// <summary>Proof counter: wrecks whose fire went out in water.</summary>
+                                                                                  
         public static int WrecksDoused { get; private set; }
 
         /// <summary>This view is a vehicle's or a gun's wreck right now.</summary>

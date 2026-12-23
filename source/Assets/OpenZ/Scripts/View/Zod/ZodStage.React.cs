@@ -1,9 +1,9 @@
-// OpenZ (GPL-3.0)
-// raises both forearms over his face and most of the hat brim, so from the front feed camera the viewer could not see Zod react to
-// the HQ blast (the blast flash + kick + boom land on the same frame). While such a clip plays (clip seconds from..to) the feed CUTS
-// to a second camera (lower, to his side, closer), then cuts back to the line's framing: the blast flash masks the cut in.
-// Data-driven per model: Resources/OpenZ/Zod/zod_react_cams.json, keys "<model>/<clip>" (model = the Resources prefab name, so
-// Zod v1 and v2 each get their own entry) before the plain "<clip>"; a clip without an entry never cuts.
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                           
+                                                                                                                               
+                                                                                                         
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -15,7 +15,7 @@ namespace OpenZ
         [Serializable]
         public class ReactCam
         {
-            /// <summary>"&lt;clip&gt;" or "&lt;model&gt;/&lt;clip&gt;".</summary>
+                                                                                  
             public string key = "";
             /// <summary>Clip seconds the cut covers (it also ends when the clip hands back to the bed).</summary>
             public float from = 0f, to = 1.2f;
@@ -34,7 +34,7 @@ namespace OpenZ
         /// <summary>The loaded table (live-tunable in Play: change a field, the next frame uses it).</summary>
         public static readonly Dictionary<string, ReactCam> ReactCams = new Dictionary<string, ReactCam>();
         static bool reactLoaded;
-        /// <summary>Feed cuts to a react camera since the domain loaded (proof counter).</summary>
+                                                                                                   
         public static int ReactCuts;
         public static string LastReact = "";
         string modelKey = "";

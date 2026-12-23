@@ -1,30 +1,32 @@
-// OpenZ (GPL-3.0) - level 16 endings: the two robots on the sun loungers.
-// Win: they lie on the loungers with their rocket fuel cans, far behind them the mushroom of the enemy fort; the small one points,
-// the big one never looks: "See? I told you it'd be a nice little holiday for us. Cheers!", the cans meet.
-// Loss: the same loungers, the mushroom behind them is their OWN fort; they missed all the action and notice only now.
-//
-// How it sits in the ending the game already plays (nothing of that is changed):
-//   fort falls -> (win only: the announcer's line + the commander's red button) -> bomber -> impact, slow motion, mushroom, death wave
-//   -> OpenZVictory.Run waits PostImpactDelay after the impact -> THIS SCENE in place of the announcer / robot lines of the other levels
-//   -> OpenZVictory.Release -> the end screen with its score, over this scene's last picture.
-//   WIN  (EndingSceneCommanderAfterWin, on): he follows the toast as in the original, with the line of EndingWinCommanderLine
-//        (zod_win_02, "Now, boys, this is no time to celebrate! ..."), at the game's usual 1.3 s after the end screen shows;
-//   LOSS (EndingSceneCommanderAfterLoss, off): he stays silent: his defeat line is followed by zod_lose_push, which opens with the
-//        small robot's "What do we do now, sir?", the question the scene has just ended on.
-// Any other level, a bot match, test mode, an automated check, the cameo switched off, a match that ended with NO fort
-// down (one side lost all its units: no strike, no mushroom), a missing clip or cue sheet, or no bound set: EndingSceneWanted answers
-// false and the level ends exactly like the others (his usual line included).
-//
-// The picture (loungers, parasol, the two robots, their poses, the glow of the blast on them) is NOT built here: the sun lounger set
-// of the level's briefing binds itself to EndingSet. This file owns the clock, the voice, the subtitles, the sounds, the camera, the
-// ears (the listener rig goes to the set with the picture), the horizon sky switch, the ducking and the mushroom's life.
-// Data: Resources/OpenZ/Zod/ending_L16_cues.json (times from the cut to the loungers), the voice clips zod_end_L16_win / _lose and
-// their entries in zod_lines.json (subtitles) and Boys/alan_mouth_curves.json (jaws).
-// Play checks: return OpenZ.ZodBriefing.EndingStatus;   return OpenZ.ZodBriefing.EndingBar;   OpenZ.OpenZVictory.DebugFortFalls(true) /
-// (false) stage a win / a loss.
-// Uses four small members of ZodComms: LetterboxCue, LetterboxSpeaker, LetterboxCueText, LetterboxSpeakerText.
-//
-// WRITTEN BY READING ONLY: never run in the engine. Every call into the game was looked up in the code; compiled off-line with the
+                                                                          
+                                                                                                                                   
+                                                                                                           
+                                                                                                                       
+  
+                                                                                 
+                                                                                                                                       
+                                                                                                                                         
+                                                                                              
+                                                                                                     
+                                                                                                                              
+                                                                                                                             
+                                                                                                                                   
+                                                                                            
+                                                                                                                       
+                                                                                                                                      
+                                                                              
+  
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                         
+                                                                                                                                   
+                                                                                      
+                                                                                                                                        
+                                
+                                                                                                               
+  
+                                                                                                                                   
+                                                                                                                                       
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -48,7 +50,7 @@ namespace OpenZ
         void Beat(string who, string beat);
         /// <summary>Every frame: how far that robot's jaw is open, 0..1.</summary>
         void Jaw(string who, float open01);
-        /// <summary>World place of "alan", "brad" or "between" (the cans' meeting point) for the scene's sounds.</summary>
+                                                                                                                           
         Vector3 Point(string at);
     }
 
@@ -61,27 +63,33 @@ namespace OpenZ
     public sealed partial class ZodBriefing
     {
         public const string EndingLevel = "L16", EndingCuesPath = "OpenZ/Zod/ending_L16_cues";
+        /// <summary>Level 7, the red win only: the hot tub (OzL07HotTubSet.Ending.cs) runs on this same routine with its own cue sheet.</summary>
+        public const string EndingTubLevel = "L07", EndingTubCuesPath = "OpenZ/Zod/ending_L07_cues";
+        /// <summary>How long past its time the beat being handed to the set came (s): beats are read on frames.</summary>
+        public static float EndingBeatLate;
+        /// <summary>The scene's clock (s from the cut): the voice's own samples while it plays.</summary>
+        public static float EndingClock;
         public static bool EndingSceneEnabled = true;
-        /// <summary>The commander over the end screen AFTER the scene, one switch per outcome (the game's usual endDelay, 1.3 s, after
-        /// the end screen shows). Win: on, he follows the toast with EndingWinCommanderLine. Loss: off, he stays silent (his defeat
-        /// line would be followed by zod_lose_push, which opens with the small robot's "What do we do now, sir?": the scene has just
-        /// ended on that question). true on the loss = his usual defeat line and the push, as on the other levels.</summary>
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                             
         public static bool EndingSceneCommanderAfterWin = true, EndingSceneCommanderAfterLoss = false;
-        /// <summary>The line he says after a level 16 WIN scene: the one that follows the toast in the original ("Now, boys, this is no
-        /// time to celebrate! ..."). An id of zod_lines.json; empty, or a line / clip that is missing = his usual victory pick.</summary>
+                                                                                                                                        
+                                                                                                                                          
         public static string EndingWinCommanderLine = "zod_win_02";
         /// <summary>Bound by the sun lounger set of the level (null = level 16 ends like the other levels).</summary>
         public static IOzEndingSet EndingSet;
-        /// <summary>
-        /// side, 90 degrees off the way their feet point, so nobody looks back over a shoulder (was 24: behind them). The level 16 set
-        /// writes this and the camera's numbers per ending from its data file (endWin / endLose) when an ending begins.</summary>
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                                                  
         public static float EndingFortLeftDeg = 90f;
         /// <summary>Camera in set space (m), turned left / up (deg), lens, push-in over the scene (m).</summary>
         public static Vector3 EndingCamPos = new Vector3(5.6f, 1.4f, -3.4f);
         public static float EndingCamLeftDeg = 72.5f, EndingCamUpDeg = 6.5f, EndingCamFov = 54f, EndingPushWin = 0.2f, EndingPushLose = 0.5f;
         /// <summary>The scene camera's rumble (the set's blast beats call EndingShake): degrees and metres at full strength.</summary>
         public static float EndingShakeDeg = 0.32f, EndingShakeShift = 0.012f;
-        /// <summary>Checks: rumbles begun in this Play session.</summary>
+                                                                          
         public static int EndingShakes;
         static float endShakeAt = -100f, endShakeFor = 0.5f, endShakeAmp;
 
@@ -103,8 +111,8 @@ namespace OpenZ
         }
         /// <summary>The mushroom lives this long (s) while the scene's level is open (the game's 14 s would thin it out from 9 s).</summary>
         public static float EndingMushroomLife = 30f;
-        /// <summary>
-        /// loungers, back to 1 when the level is left; the strike seen at the fort itself, before the cut, is the game's own.</summary>
+                                                                                                                                        
+                                                                                                                                        
         public static float EndingMushroomScale = 1f;
         /// <summary>Combat / world mix under the two voices (the commander's own lines use -6 / -2).</summary>
         public static float EndingDuckCombatDb = -9f, EndingDuckWorldDb = -4f;
@@ -116,6 +124,10 @@ namespace OpenZ
         /// (before its first frame) and on every frame of the scene; the throw itself in the game view is untouched; drawn again when
         /// the level is left.</summary>
         public static float EndingFlyShare = 0.8f, EndingFlyClosing = 2f;
+                                                                                                                                               
+                                                                                                                                            
+                                                                                                                                              
+        public static bool EndingKeepCannonPieces = true;
         /// <summary>Checks: thrown robot bodies and other thrown parts not drawn in this ending's shot.</summary>
         public static int EndingFlyBodies, EndingFlyParts;
         static readonly List<Renderer> endingFlyOff = new List<Renderer>();
@@ -130,6 +142,7 @@ namespace OpenZ
             {
                 if (!rb || rb.isKinematic) continue;
                 var t = rb.transform; if (set && t.IsChildOf(set)) continue;
+                if (EndingKeepCannonPieces && rb.GetComponent<OzFortGunBreakup>()) continue;                 // open_fixes_2nov: the cannon's pieces stay in the shot
                 Vector3 p = rb.position, to = cam - p; to.y = 0f; float d = to.magnitude;
                 if (d > reach) continue;
                 Vector3 v = rb.linearVelocity; v.y = 0f;
@@ -151,19 +164,20 @@ namespace OpenZ
             endingFlyOff.Clear(); endingFlyDone.Clear();
         }
 
-        /// <summary>Play check: the bars' speaker label and subtitle as they stand now ("ALAN: Look!"; empty outside the scene).</summary>
+                                                                                                                                           
         public static string EndingBar => I && I.comms != null ? I.comms.LetterboxSpeakerText + ": " + I.comms.LetterboxCueText : "";
 
         bool endingScenePlayed; AudioSource endingSfx; readonly float[] endingJawBuf = new float[256];
-        static OzEndCueFile endingCues; static bool endingCuesTried, endingNoSetLogged; static float endingLifeBefore = -1f;
+        static OzEndCueFile endingCues; static bool endingCuesTried, endingNoSetLogged; static float endingLifeBefore = -1f; static string endingCuesFrom;
         static bool endingRestoreHooked, endingSkyForced, endingSkyBefore;
 
         static OzEndScene EndingCue(bool won)
         {
-            if (!endingCuesTried)
+            string cuesPath = I && I.game && I.game.level == EndingTubLevel ? EndingTubCuesPath : EndingCuesPath;                                                                                 
+            if (!endingCuesTried || endingCuesFrom != cuesPath)
             {
-                endingCuesTried = true;
-                try { var ta = Resources.Load<TextAsset>(EndingCuesPath); if (ta) endingCues = JsonUtility.FromJson<OzEndCueFile>(ta.text); }
+                endingCuesTried = true; endingCuesFrom = cuesPath; endingCues = null;
+                try { var ta = Resources.Load<TextAsset>(cuesPath); if (ta) endingCues = JsonUtility.FromJson<OzEndCueFile>(ta.text); }
                 catch (Exception e) { Debug.LogWarning("[ZodCameo] ending cue sheet not readable: " + e.Message); }
             }
             var sc = endingCues == null ? null : won ? endingCues.win : endingCues.lose;
@@ -182,9 +196,12 @@ namespace OpenZ
         public static bool EndingSceneWanted(bool won)
         {
             var z = I;
-            if (!EndingSceneEnabled || !z || z.mode != Mode.Level || !z.game || z.game.level != EndingLevel) return false;
+            if (!EndingSceneEnabled || !z || z.mode != Mode.Level || !z.game) return false;
+            if (z.game.level != EndingLevel && !(z.game.level == EndingTubLevel && won && z.game.player == Team.Red && !OzPlayBlue.Active)) return false;
             if (z.Bots || GameBoot.TestMode || z.Automated) return false;
-            if (!OpenZEnding.Running)
+            // open_fixes_3nov row 76: a fort the game-over rule dropped (FortFallAtGameOver, combat_nb_v1 NB30: the last unit lost without dying, the fort
+            // standing in the sim) has its strike, mushroom and collapse too, but no TeamEliminated event, so OpenZEnding does not run: the scene plays all the same
+            if (!OpenZEnding.Running && !FortFallAtGameOver.AnyFell)
             {   // the sim also ends a match when one side has no robot, vehicle or gun left (ZWorld.CheckEndGame): no fort falls, no strike,
                 // no mushroom, so there is nothing to point at. OpenZEnding runs only from a TeamEliminated event = a fort went down.
                 Debug.Log("[ZodCameo] ending scene: no fort fell (one side lost all its units): the level ends like the others");
@@ -200,16 +217,18 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>LevelRules (ZodBriefing.cs): after this level's scene the commander says nothing over the end screen for this outcome.
-        /// False when no scene was played (another level, no set bound, no fort down): his line comes as on every level.</summary>
-        bool EndingCommanderSilent(bool won) => endingScenePlayed && !(won ? EndingSceneCommanderAfterWin : EndingSceneCommanderAfterLoss);
+                                                                                                                                           
+                                                                                                                                   
+        bool EndingCommanderSilent(bool won) =>
+            (won && (OpenZVictory.HasCampaignFinale(game) || OzVolcanicStory.Eligible(game))) ||
+            (endingScenePlayed && !(won ? EndingSceneCommanderAfterWin : EndingSceneCommanderAfterLoss));
 
-        /// <summary>LevelRules (ZodBriefing.cs): the line the commander says over the end screen after the scene. Null = his usual pick
-        /// (no scene was played, a loss, no line named, the named line or its clip missing, or a line that names a team colour while
-        /// the team colours are swapped: the rule of his other picks).</summary>
+                                                                                                                                        
+                                                                                                                                     
+                                                                                 
         string EndingCommanderLine(bool won)
         {
-            if (!endingScenePlayed || !won || string.IsNullOrEmpty(EndingWinCommanderLine)) return null;
+            if (!endingScenePlayed || !won || game.level != EndingLevel || string.IsNullOrEmpty(EndingWinCommanderLine)) return null;   // level 7 keeps his usual pick
             var l = lib.Line(EndingWinCommanderLine);
             if (l == null || !lib.Clip(EndingWinCommanderLine))
             {
@@ -217,9 +236,9 @@ namespace OpenZ
                 return null;
             }
             if (TeamColors.Swap && TeamColors.NamesColour(l.text)) return null;
-            if (EndingWinCommanderLine == AlanOutroId) alanOutroPlayed = true;                          // this session has had the celebration line
+            if (EndingWinCommanderLine == AlanOutroId) alanOutroPlayed = true;                                                                      
             PlayerPrefs.SetString("oz_zod_last_victory", EndingWinCommanderLine);                       // the next victory's random pick does not repeat it at once
-            Debug.Log("[ZodCameo] after the ending scene: the commander follows the toast with " + EndingWinCommanderLine);   // not "ending scene L16 win": that text is the scene's own one status line
+            Debug.Log("[ZodCameo] after the ending scene: the commander follows the toast with " + EndingWinCommanderLine);                                                                              
             return EndingWinCommanderLine;
         }
 
@@ -244,9 +263,9 @@ namespace OpenZ
 
         IEnumerator EndingRoutine(bool won, Func<bool> skipped)
         {
-            // Enter / Space is live from the bomb's impact, the cut comes 1.25 game s later: a skip in between has put the end screen up
-            // already (OpenZVictory.Release) while OpenZEnding.Running still says true. No set, no bars, no camera, and endingScenePlayed
-            // stays false, so the commander's end-screen line comes (and is not cut off) exactly as on every other level.
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                          
             if (skipped != null && skipped()) { Debug.Log("[ZodCameo] ending scene: skipped before the cut (the end screen is up): the level ends like the others"); yield break; }
             var sc = EndingCue(won); var line = lib.Line(sc.voice); var clip = lib.Clip(sc.voice);
             // the fort whose mushroom stands behind them: the one that just fell
@@ -296,7 +315,7 @@ namespace OpenZ
             OzFortInferno.DuckAll(-24f, 2.5f, "ending scene");
             voice.Stop(); voice.clip = clip; voice.volume = VoiceGain();
             float dist = Vector3.Distance(new Vector3(root.position.x, 0f, root.position.z), new Vector3(fort.x, 0f, fort.z));
-            EndingStatus = $"ending scene {EndingLevel} {(won ? "win" : "lose")}: cut {Time.time - OpenZNukeStrike.LastImpactTime:F2} s after the impact, set at {root.position}, fort {dist:F0} m away, "
+            EndingStatus = $"ending scene {game.level} {(won ? "win" : "lose")}: cut {Time.time - OpenZNukeStrike.LastImpactTime:F2} s after the impact, set at {root.position}, fort {dist:F0} m away, "
                          + $"mushroom age {ageAtCut:F2} s, life {OpenZNukeMushroom.Life:F0} s, {hidden} unit pictures hidden, clip {clip.name} {clip.length:F2} s, scene {sc.length:F2} s";
             Debug.Log("[ZodCameo] " + EndingStatus);
 
@@ -307,7 +326,7 @@ namespace OpenZ
                 if (frames++ == 1)
                 {   // what the cut's own picture was drawn with (FlybySky and CombatAudio ran their LateUpdate after the cut)
                     var ca = CombatAudio.I; var rig = ca ? ca.ListenerRig : null;
-                    Debug.Log($"[ZodCameo] ending first frame: sky weight {(FlybySky.I ? FlybySky.I.Weight : 0f):F2} (level sky entry {(FlybySky.Entry(EndingLevel) != null ? "yes" : "NO")}), "
+                    Debug.Log($"[ZodCameo] ending first frame: sky weight {(FlybySky.I ? FlybySky.I.Weight : 0f):F2} (level sky entry {(FlybySky.Entry(game.level) != null ? "yes" : "NO")}), "
                             + $"listener {(rig ? Vector3.Distance(rig.position, root.position) : -1f):F1} m from the set");
                 }
                 bool paused = Paused;
@@ -315,10 +334,11 @@ namespace OpenZ
                 // the clock: the voice's own sample position while it plays (never drifts), real time otherwise
                 if (voiceOn && voice.isPlaying) t = sc.voice_at + voice.timeSamples / (float)Mathf.Max(1, clip.frequency);
                 else t += dt;
+                EndingClock = t;
                 if (!voiceOn && t >= sc.voice_at && !paused) { voice.volume = VoiceGain(); voice.Play(); voiceOn = true; }
                 while (bi < sc.beats.Length && sc.beats[bi].t <= t)
                 {
-                    var b = sc.beats[bi++];
+                    var b = sc.beats[bi++]; EndingBeatLate = t - b.t;
                     try { EndingSet.Beat(b.who, b.beat); } catch (Exception e) { Debug.LogException(e); }
                     Debug.Log($"[ZodCameo] ending beat {t:F2} s: {b.who} {b.beat}");
                 }
@@ -344,7 +364,7 @@ namespace OpenZ
                 EndingSet.Jaw("alan", Mathf.Clamp01(jawA)); EndingSet.Jaw("brad", Mathf.Clamp01(jawB));
                 string cue = ct >= 0f ? ZodLibrary.CueAt(line, ct) : null;
                 if (cue != null)
-                {   // the cues carry "Alan: " / "Brad: " (the lines file's way to mark a robot); here the bars' label names the speaker instead
+                {                                                                                                                               
                     bool al = cue.StartsWith("Alan: "), br = cue.StartsWith("Brad: ");
                     if (al || br) { comms.LetterboxSpeaker(al ? "ALAN" : "BRAD"); cue = cue.Substring(6); }
                 }
@@ -370,9 +390,9 @@ namespace OpenZ
                 }
                 EndingEnemiesTick(camC, root);                                                              // version 1.1: the test of this frame, after the camera is placed
                 if (rts)
-                {   // the ears go with the picture. The listener is not on the camera: its rig stands over rts.focus at a height taken from
-                    // rts.height (CombatAudio.LateUpdate), and both still say "the fallen fort", 110 to 156 m away, where the loungers' 3D sounds
-                    // (20 m range) are not heard. The RTS camera is off, so nobody else writes them; exactly what ZodFlyover.Apply does.
+                {                                                                                                                           
+                                                                                                                                                  
+                                                                                                                                         
                     rts.focus = new Vector3(root.position.x, 0f, root.position.z);
                     rts.height = rts.minHeight;
                 }

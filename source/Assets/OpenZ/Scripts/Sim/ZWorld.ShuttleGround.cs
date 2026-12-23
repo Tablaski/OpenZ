@@ -3,26 +3,26 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV118, the playable shuttle on the ground (the third polish round): where it may land or park, what must stay clear round it, and the
-    /// way out of the way at a take-off. Deterministic: positions, sim time and fixed lists only, no random draw, no frame time.
-    ///  * The ship's plan outline (<see cref="ShuttlePlan"/>: the hull, both engine pods and the four legs seen from above, root metres, x
-    ///    right, z nose; measured from the model) is the footprint. <see cref="ZObject.ShuttlePlanGap"/> = metres from a point to it.
-    ///  * The landing / parking spot (<see cref="ShuttleLandSpot"/>, used for every landing, the testing panel's drop and "can I land
-    ///    here"): the footprint grown by <see cref="ShuttleSpotClearM"/> and the ramp lane behind it (<see cref="ShuttleLaneHalfW"/> x 2 wide,
-    ///    from the hull's back to <see cref="ShuttleLaneBehindM"/> behind the ramp foot) are free: no closed or water tile (the lane: no
-    ///    tile a robot cannot stand on), no building, hut, crate, flag, bridge or prop, no tree or plant crown at least
-    ///    <see cref="ShuttlePlantMinM"/> tall (the level's drawn plants, handed in once at the level start: <see cref="ShuttleSetKeepOut"/>),
-    ///    and no unit on the footprint. If its own heading does not fit, the ship turns up to 90 degrees either way (15 degree steps, the
-    ///    smaller turn first, right before left) so that the ramp faces a free side; it turns in a slow hover before it comes down. No
-    ///    heading fits = it cannot land there (it hovers, as before). On a repair station's deck the station's own rule holds (unchanged).
-    ///  * The landed ship is a hard obstacle for every ground unit: its pathing ring (<see cref="ShuttleRadiusPx"/>) holds the footprint
-    ///    + 0.5 m and no pair rule lets a unit through it (ZPathing.PairExempt: only a unit in a building's own door stage).
-    ///  * A take-off waits (at most <see cref="ShuttleLiftWaitSec"/>) while a ground unit stands within <see cref="ShuttleLiftClearM"/> of the
-    ///    footprint; robots standing there are blown out of the way at <see cref="ShuttleLiftNudgeMps"/>.
-    ///  * Shot down on a repair station's deck (or over it, coming down onto it): the station takes nobody else for
-    ///    <see cref="ShuttleDeckWreckSec"/> (its bay stays closed, its crane stays away) while the wreck clears off the deck.
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                 
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                               
+                                                                                                                                         
+                                                                                                                        
+                                                                                                                                              
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                             
+                                                                                                                                               
+                                                                                                          
+                                                                                                                    
+                                                                                                                              
+                  
     public partial class ZObject
     {
         /// <summary>The ship's plan outline: x right, z nose, metres from its middle (convex, counter-clockwise).</summary>
@@ -91,8 +91,8 @@ namespace OpenZ.Sim
             ShuttleLandTurning = true; ShuttleLandTurns++; shuttleLandTurnAt = World.Time;                   // state Cruise, no movement: the hover turn
         }
 
-        /// <summary>The hover turn onto the landing heading (the deck turn's rate and ease); the spot taken meanwhile: another heading that
-        /// fits, else it hovers there ("can't land").</summary>
+                                                                                                                                            
+                                                                
         internal void ShuttleLandTurnStep(double dt)
         {
             var w = World;
@@ -248,9 +248,9 @@ namespace OpenZ.Sim
         /// <summary>A keep-out circle wider than this (m) is a joined mesh of many small things (the level's flower carpet), not one plant:
         /// it is left out.</summary>
         public const double ShuttleKeepOutMaxM = 10.0;
-        /// <summary>The turn to a free side: at most this far (deg) either way, in this step (deg). Every heading is tried (the smaller turn
-        /// first): the review's +-90 would make a spot landable for a ship arriving one way and not for one arriving another, so the
-        /// pointer's "can land here" (ShuttlePadFree) would not be what the ship does when it gets there.</summary>
+                                                                                                                                             
+                                                                                                                                     
+                                                                                                                    
         public const int ShuttleLandTurnMaxDeg = 180, ShuttleLandTurnStepDeg = 15;
         /// <summary>The heading a ship dropped without one looks for first (deg: nose north, the ramp toward the camera).</summary>
         public const double ShuttleDropHeadingDeg = -90.0;
@@ -346,11 +346,11 @@ namespace OpenZ.Sim
         public bool ShuttlePadFree(int cx, int cy, ZObject self, out string why) =>
             ShuttleLandSpot(cx, cy, self, self != null ? self.ShuttleHeadingDeg : ShuttleDropHeadingDeg, out _, out why);
 
-        /// <summary>The landing spot on exactly heading hdDeg (not a repair deck): the footprint + ShuttleSpotClearM on ground or road open
-        /// for vehicles with no unit, building, map item or plant crown on it; then the ramp lane on ground or road a robot can stand on with
-        /// no building, map item or plant crown on it. why = the first part's worst (the footprint's before the lane's, so the why of a spot
-        /// hardly depends on the heading tried; tiles: water, then rocks, then a closed tile, then the map's edge; then units, buildings, map
-        /// items, plants): "water", "rocks", "blocked", "map edge", "units", "building", "flag", "bridge", "item", "trees".</summary>
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                             
+                                                                                                                                              
+                                                                                                                                      
         public bool ShuttlePadFreeAt(int cx, int cy, ZObject self, double hdDeg, out string why)
         {
             why = "";

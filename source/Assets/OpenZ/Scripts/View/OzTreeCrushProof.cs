@@ -7,17 +7,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The Play proof of item 360 (rule DV124, View/OzTreeCrush.cs; menu OpenZ/V1.1/Trees: K360 ..., Editor/OzTreeCrushMenu.cs), in the
-    /// running level (16 for the shuttle and the fort cannon; 16 or 2 for the turret). Counted PASS / FAIL lines, the take's sound log,
-    /// full-screen pictures from the normal RTS camera (70 m, a FIXED camera on the place it comes down), into <see cref="Folder"/>:
-    /// (T) a medium tank destroyed beside a tree of the rules, its turret's debris point put on the tree's drawn trunk: the turret lands
-    /// on the tree, the tree breaks at that moment (its break, the heavy wood crack and splinters), no standing trunk under the turret;
-    /// (S) the level's shuttle flown over the trees and shot down in the air where its hull comes down on a tree: the trees the rules
-    /// fell break when a big piece reaches them (none by the time-out), no standing tree with a resting piece through its trunk;
-    /// (G) a fort's cannon shot to pieces while the fort stands, on a heading whose landing lies on a tree: the trees under it break
-    /// when it lands, no standing tree through a resting piece. Test only (it moves the camera and destroys what it stages).
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                             
+                  
     public sealed class OzTreeCrushProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -73,8 +73,8 @@ namespace OpenZ
         bool RockNear(Vector3 p, float r) { foreach (var o in W.Objects) if (o.Type == "rock" && !o.Destroyed && Vector3.Distance(Flat(g.CenterWorld(o, false)), Flat(p)) < r) return true; return false; }
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
-        /// <summary>The detail sounds heard between t0 and t1 (unscaled), with their count: the event's name, or "clip:" + the clip for a
-        /// prop's break with no event of its own (the level 2 palms and cacti).</summary>
+                                                                                                                                          
+                                                                                          
         static Dictionary<string, int> Heard(float t0, float t1)
         {
             var d = new Dictionary<string, int>();

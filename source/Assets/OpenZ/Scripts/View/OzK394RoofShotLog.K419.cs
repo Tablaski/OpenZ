@@ -3,29 +3,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K419b, the K394 roof rounds check's staging (test only). Run 28 logged 0 roof rounds in 3+ minutes on Level 16 and Level 17. Why,
-    /// from the rules (Sim/ZObject.FortDefender.cs, DV41 / DV111):
-    /// <list type="bullet">
-    /// <item>A fort sends its roof man up only when it is attacked AND it knows the attack's side (FortDefenderRingFor: -1 = no hatch).
-    /// The side comes from a real hit on the fort (NoteFortAttack) or from the threat scan (an enemy unit within 160 px = 20 m of the
-    /// fort's centre, or within 250 px and attacking something of the fort's team). The check staged the alarm by writing the fort's
-    /// LastEnemyHit every frame: "attacked" was true, but a fresh hit makes the threat scan keep its hands off the side (it only sets
-    /// it when no real hit is fresh), and no real hit ever came, so no hatch was ever chosen and nobody came up.</item>
-    /// <item>The ship patrolled 25 m (200 px) off the fort's centre, 14 m each side: outside the 20 m threat ring (an unarmed ship attacks
-    /// nothing), and outside the sniper's reach (144 px from a deck spot; his deck spots stand at most ~62 px off the centre).</item>
-    /// <item>The fort's big gun reached it there and one shell (more than the ship's 3378 hit points) ended the L17 run.</item>
-    /// </list>
-    /// So the rules are not at fault: the roof man does fire at the flying ship (CanAttackObject; the sight line to an airborne ship is
-    /// always clear, DV118; his deck walk picks a spot with a clear line past the towers and the gun block) once it is within the threat
-    /// ring and his reach. The staging now: the ship hovers on the fort's best side (the side whose patrol line has the most points
-    /// within 150 px of the centre, inside the big gun's no-fire ring of 64 px round the walls, and within the sniper's reach from a deck
-    /// spot with a clear line, FortDefenderLineClear), 13.5 m (else 12 or 15 m) off the centre, swinging 7 m each side; the threat scan
-    /// calls him up by itself (no staged hit). The ship cannot be shot down (OzProofHoldFire: 100 000 000 hit points, filled up every
-    /// frame) and the other teams' units and guns hold their fire, the roof defenders left free. If after 10 s near the fort nobody has
-    /// come up (and the cooldown is over), ONE hit from the ship's side is staged and logged as FALLBACK (a rules question for the
-    /// report). Every 15 s the defender's state goes into the report's notes.
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                   
+                            
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                        
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                                
+               
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                    
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                   
+                                                                              
+                  
     public partial class OzK394RoofShotLog
     {
         /// <summary>Distances (m) off the fort's centre tried, the swing (m) each side, the largest distance (px) from the centre kept.</summary>

@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The K256h Play proof's support measures (test only). A body flagged as landed high up is fine when something holds it there: the
-    /// old measure cast one ray down from its hips, so a body caught by an arm or a leg on a lying piece, leaning on one with its feet on
-    /// the ground, or lying on another body counted as "landed in the air". Now every bone of the body is asked: one within the body's
-    /// landing height of the ground, or one with a lying piece, still scenery (a rock, a trunk, a roof) or a landed body right under it,
-    /// holds the body up. The pieces: every rested piece whose bottom is high over the ground must touch something under it
-    /// (OzShuttleBreakup.Unsupported), and none may lie more than 3 cm inside another (the game's own promise), as two separate lines.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                            
+                                                                                                                                       
+                  
     public sealed partial class OzShuttleDeathAltitudeProof
     {
         /// <summary>A body's bone this close over the ground or water (m) touches it (the crew's own landing test: its lowest point within

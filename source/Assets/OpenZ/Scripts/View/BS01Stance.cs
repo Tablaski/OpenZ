@@ -4,29 +4,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Chooses the BS-01 base-layer clips of three robot types while they fight standing still, then hands the layer back to UnitView.
-    /// The sim is untouched: this only picks clips (and, for the Tough without weapons_v2, the carry pitch of the tube in WeaponHold).
-    ///  * Sniper: an engaged sniper that stands still goes down (kneel for near targets, prone for far ones, a quarter of the squad
-    ///    picks the other one), aims, fires with a small kick (sniper_*_fire on every SHOWN shot), stays down a moment after the target
-    ///    is gone, gets up (faster when it has to walk off). Never in water, never while throwing a grenade, never while dying.
-    ///  * Tough: as soon as it stands still with an enemy in range (the UnitAim / weapons_v2 Predict rule) or engages, tough_prepare
-    ///    (0.83 s: step, brace, lean into the tube while the tube comes down from its 16 deg carry pitch = Zod's 0.7-1.0 s aim hold,
-    ///    rtough.cpp:211; weapons_v2's DV11 fires the first rocket 0.8 s after the engage) then tough_aim; every rocket plays tough_fire
-    ///    (the blast throws the upper body back, the tube climbs, the right foot steps back, recovers) and returns to the aim; 1.6 s after
-    ///    the last target (the sim's DV11 carry window) the tube goes back to the carry (bazooka_idle = tough_carry via the override).
-    ///    Without DV11 the first rocket is held while the tube still comes down (HoldsFire: UnitAim holds it within its own maxWait, same
-    ///    detonation time).
-    ///  * Psycho: engaged and standing: psycho_fire (a shaking hip-fire loop) while rounds leave the MG (UnitView.OnFire, per round with
-    ///    weapons_v2), psycho_aim (braced, still) in the pauses between bursts: the body shakes exactly while the gun fires. Walking, it
-    ///    carries the MG one-handed at the hip (WeaponHold.leftHandFree eases to 1: the left fist rests on its gut, psycho_hold /
-    ///    psycho_walkfire upper layer), because the fat body's left arm cannot cross the unbladed walking chest to the carry handle.
-    /// UnitView calls Drive() from Sync (before its own base-layer choice) and OnFire() from its OnFire.
-    /// leaves the Tough's carry pitch / swing-down / climb and body recoil and the sniper stance clips to it (it keeps the ballistic launch
-    /// line, the tube shove, the servo whirr, FX and sounds, and decides WHETHER a sniper goes down: its optional edit R1 patches the
-    /// `case St.Up:` lines of DriveSniper, keep them as they are). WeaponHold.maxCarryPitch caps the pitch at what the v2 Tough carries.
-    /// here in its exact text (its apply.py reports them "already"); the v3 Tough carries its tube at 8 deg (menu: carryPitch).
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                                        
+                                                                                               
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                                        
+                                                                                                                                
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                       
+                                                                                                                                          
+                            
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                         
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                
+                  
     [DisallowMultipleComponent]
     public partial class BS01Stance : MonoBehaviour
     {
@@ -62,16 +68,16 @@ namespace OpenZ
         public bool psychoOneHandWalk = true;
 
         public bool Busy => st != St.Up;
-        /// <summary>robot_models_v2 REVIEW: a sniper kneeling / lying (incl. getting down / up) poses its own legs; RobotLegIK lets go
-        /// (its stance lock holds ankles at the standing bind height, flattens the boots and bends the knees forward: a prone robot's
-        /// legs would fold up) and the clip's own foot IK places the feet.</summary>
+                                                                                                                                       
+                                                                                                                                      
+                                                                                     
         public bool PosesLegs => kind == Kind.Sniper && st != St.Up;
         /// <summary>RobotLegIK: true while this robot's BS01Stance poses its legs (see PosesLegs).</summary>
         public static bool LegsPosed(UnitView v) { var s = v ? v.Stance : null; return s && s.PosesLegs; }
         /// <summary>UnitAim / weapons_v2: a Tough rocket arriving now should wait (the tube is still coming down onto the target).</summary>
         public bool HoldsFire => holdRocketWhilePreparing && kind == Kind.Tough &&
                                  ((st == St.Prepare && t < prepareLen * 0.85f) || (st == St.Up && wantPrepare));
-        /// <summary>"kneel" / "prone" while a sniper is down (weapons_v2 reads it for the aim sway and the crack's ground dust).</summary>
+                                                                                                                                           
         public string Pose => st == St.Up ? "" : pose;
 
         enum St { Up, Down, Aim, Fire, GetUp, Prepare, ToughAim, ToughFire, PsychoAim, PsychoFire }
@@ -114,9 +120,9 @@ namespace OpenZ
             t = 0f; len = clipLen; anim.speed = spd;
         }
 
-        /// <summary>UnitView.Sync, before its own base-layer choice. True = the stance owns the base layer this frame.
-        /// viewState is UnitView's cached base state: set to "stance" while a stance plays and back to null (or the state it left the
-        /// Animator in) when it hands over, so UnitView re-issues (or keeps) its own choice.</summary>
+                                                                                                                       
+                                                                                                                                      
+                                                                                                       
         public bool Drive(bool engaged, bool walking, bool throwing, ref string viewState, float animMul, float dt)
         {
             lastWalking = walking;
@@ -146,7 +152,7 @@ namespace OpenZ
             {
                 case St.Up:
                     if (!engaged || walking || throwing || InWater()) return false;
-                    if (!RobotWeaponPose.SniperGoesDown(this, out var wv2Pose)) return false;                    // weapons_v2: sometimes, stable per engagement
+                    if (!RobotWeaponPose.SniperGoesDown(this, out var wv2Pose)) return false;                                                                           
                     pose = wv2Pose ?? ChoosePose();
                     Play($"sniper_{pose}_down", 0.12f, Len($"sniper_{pose}_down"), animMul);
                     st = St.Down; viewState = "stance"; return true;
@@ -164,7 +170,7 @@ namespace OpenZ
                     return true;
                 case St.GetUp:
                     if (t >= len * 0.9f)
-                    {   // hand back: UnitView cross-fades to what it wants (idle / walking / shooting) this frame
+                    {                                                                                             
                         st = St.Up; viewState = null; anim.speed = animMul; return false;
                     }
                     return true;

@@ -5,21 +5,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Three cues, every value tunable live on this component in Play mode:
-    /// <list type="number">
-    /// <item>TeamLit globals (_OZTeamLook, _OZTeamRim): vivid team accents, a team panel on turret tops / roofs
-    /// (TeamPaint.PanelRules), a light livery tint on owned paint, flat grey paint and dark unlit accents on neutral (empty)
-    /// objects, a thin team rim by day on vehicles / cannons / buildings and a stronger team rim at night (robots too).</item>
-    /// <item>Ground team discs under every owned vehicle, cannon and robot: a soft fill and a ring, drawn on the ground under
-    /// the unit (depth tested, the unit covers its middle), a little brighter at night.</item>
-    /// <item>The empty marker: a dashed grey ring under every neutral (empty) vehicle and cannon, the ones any robot can take, and
-    /// (fainter, just outside the footprint) around every neutral factory, radar and repair station (never forts or bridges).</item>
-    /// </list>
-    /// The globals are 0 until set, so TeamLit renders exactly the old look without this class. Nothing here touches the sim.
-    /// Drawn with Graphics.DrawMesh (no renderer inside the unit, so TeamPaint, UnitView bounds and BuildingBreaker never see
-    /// the discs), OpenZ/Overlay material (queue 3049: under the selection rings, 3050).
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                
+                            
+                                                                                                                
+                                                                                                                             
+                                                                                                                               
+                                                                                                                              
+                                                                                               
+                                                                                                                                   
+                                                                                                                                     
+               
+                                                                                                                              
+                                                                                                                              
+                                                                                         
+                  
     [DefaultExecutionOrder(80)]
     public class TeamReadability : MonoBehaviour
     {
@@ -30,11 +31,12 @@ namespace OpenZ
         [Range(0, 1), Tooltip("Neutral (empty) objects: flat grey paint")] public float neutralGrey = 1f;
         [Header("Team rim (thin outline)")]
         [Range(0, 1)] public float rimDay = 0.4f;
-        [Range(0, 1)] public float rimNight = 0.15f;
+        [Range(0, 1)] public float rimNight = 0.15f;                                                                                                                                        
         [Range(0, 2)] public float rimGain = 0.45f;
         [Range(0, 0.3f), Tooltip("Team panels glow faintly at night")] public float nightPanelLift = 0.10f;
         [Header("Ground discs")]
-        // The team discs are off (selection rings + the range rings are the only circles under owned units)
+                                                                                                                                    
+                                                                                                                            
         public bool discs = false;
         public bool robotDiscs = false;
         [Tooltip("Dashed grey ring under neutral (empty) vehicles and cannons")] public bool emptyMarkers = true;
@@ -43,6 +45,7 @@ namespace OpenZ
         [Range(0, 1), Tooltip("Neutral building ring alpha x emptyAlpha")] public float buildingEmptyAlpha = 0.7f;
         [Tooltip("Neutral building ring radius x the building's half footprint (clamped 3..8 m)")] public float buildingRadiusScale = 1.05f;
         [Range(0.5f, 2f), Tooltip("Disc radius x the vehicle footprint (clamped 1.7..3.3 m)")] public float radiusScale = 1.12f;
+                                                                                                                                    
         // half 2.0 m -> ring 1.4-1.8 m, base half 1.7 m) and the depth test hid almost all of it, the empty marker included
         [Range(0.5f, 2f), Tooltip("Cannons: disc radius x the half footprint (clamped 2.2..4.2 m), so the ring clears the base / sandbags")] public float cannonRadiusScale = 1.25f;
         public float robotRadius = 0.6f, toughRadius = 0.72f;
@@ -183,7 +186,7 @@ namespace OpenZ
             if (!EnsureMaterials()) return;
             EnsureMeshes();
             float n = NightGrade.NightK;
-            float gR = TeamColors.Swap ? nightGainBlue : nightGainRed, gB = TeamColors.Swap ? nightGainRed : nightGainBlue;
+            float gR = TeamColors.Swap ? nightGainBlue : nightGainRed, gB = TeamColors.Swap ? nightGainRed : nightGainBlue;   // task_team_color_setting: the gain follows the drawn colour
             redMat.SetColor(ColorId, Lin(TeamColors.DiscRed, Mathf.Lerp(dayGain, gR, n), 1f));
             blueMat.SetColor(ColorId, Lin(TeamColors.DiscBlue, Mathf.Lerp(dayGain, gB, n), 1f));
             robotRedMat.SetColor(ColorId, Lin(TeamColors.DiscRed, Mathf.Lerp(dayGain, gR, n), robotAlpha));
@@ -225,14 +228,15 @@ namespace OpenZ
                 float r = Radius(v);
                 var pos = v.transform.position;
                 if (groundY.TryGetValue(o.Id, out var gy) && gy > pos.y && gy - pos.y < 1.5f) pos.y = gy;
+                OzLavaWade.Lift(ref pos, 0f);                                                                 // 1.3 level 7
                 pos.y += lift;
                 Graphics.DrawMesh(mesh, Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(r, 1f, r)), m, 0, null, 0, null,
                                   ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
             }
         }
 
-        /// <summary>The empty marker for buildings: a dashed ring just outside every neutral factory / radar / repair station
-        /// (forts are never neutral, bridges are not buildings you take). Ring size from the building's renderer bounds, once.</summary>
+                                                                                                                              
+                                                                                                                                         
         void DrawNeutralBuildings(ZGame g)
         {
             if (Time.unscaledTime >= nextBuildingScan)

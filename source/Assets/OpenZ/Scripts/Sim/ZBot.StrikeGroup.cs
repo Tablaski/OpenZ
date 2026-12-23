@@ -3,104 +3,113 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// OpenZ deviation DV107 "enemy strike groups". The engine's computer never gathers: every 4 to 12 s it orders a random 15 to 35 %
-    /// (+1) of its idle units, one unit per nearest target (zbot.cpp:127-201), so its units reach a defended place one by one.
-    /// With DV107 the computer now and then collects a group in front of its fort and sends it as one body at the place where most
-    /// of the other side's army stands together. Everything is behind ONE switch, <see cref="ZWorld.StrikeGroupDeviation"/>
-    /// (Options row ENEMY STRIKE GROUPS, saved in oz_strike_groups, ON by default, set by the game at every start; off in the
-    /// engine-exact mode; the static default is off, and the counted checks, the parity report, its Deviations block and the
-    /// computer's own checks turn it off for their run (a Play session leaves it on), so they run today's computer unless one opts in).
-    /// With the switch off not one line below changes a state: the computer is tick for tick today's.
-    /// <para>THE RULE (every number is a constant of ZWorld below).</para>
-    /// <list type="bullet">
-    /// <item>WHEN. Never before <see cref="ZWorld.StrikeStartSec"/> (8:00) on the game clock; the next window opens no sooner than
-    /// <see cref="ZWorld.StrikeGapSec"/> (7:00) after the last group formed and left, and no sooner than
-    /// <see cref="ZWorld.StrikeRetrySec"/> after a window that was given up. Every difficulty.</item>
-    /// <item>WHO FEEDS IT. The computer's fort and its factories nearest to that fort (centre to centre, the lower id on a tie):
-    /// <see cref="ZWorld.StrikeFactories"/> = 1 on a map under <see cref="ZWorld.StrikeSmallMapTiles"/> tiles, 2 under
-    /// <see cref="ZWorld.StrikeLargeMapTiles"/>, 3 from there on (the map's size is the only measure; no level is named anywhere). When it owns fewer, all it owns;
-    /// with no factory there is no window.</item>
-    /// <item>THE WINDOW = one production cycle. It opens the moment one of those buildings turns out a unit and lasts as long as the
-    /// slowest of them needs for the unit it is building then (the game's own build-time formula), never longer than
-    /// <see cref="ZWorld.StrikeCycleLimitSec"/>. Every armed unit those buildings turn out in the window joins (at most
-    /// <see cref="ZWorld.StrikeMaxMembers"/>): it gets a place of its own in front of the fort's doors and walks there (the same
-    /// command the computer's own orders use, ZWorld.SendWaypoints); standing on it, it holds position (ZWorld.SendHold). A member
-    /// that stands beside its place (the game's own spacing rule ends a walk beside a team-mate that already stands) is sent to
-    /// it again, <see cref="ZWorld.StrikeResendTries"/> times at most without coming nearer; then the spot it stands on is its
-    /// place when that spot is on the forming ground (out of the gate's corridor, of every exit lane and keep-clear area, not
-    /// nearer the gate wall than the places); else it gets the next free place, once; else it is released alone. A member off its
-    /// place that has not moved 8 px for <see cref="ZWorld.StrikeGateStandSec"/> on a spot in the gate's way (with an order or
-    /// without) gets the next free place, once; still there 2 s later it is released alone.</item>
-    /// <item>THE PLACES (<see cref="ZWorld.StrikePlacesFor"/>): open ground in front of the gate wall, from
-    /// <see cref="ZWorld.StrikeFrontMinPx"/> to <see cref="ZWorld.StrikeFrontMaxPx"/> px out, up to
-    /// <see cref="ZWorld.StrikeSideMaxPx"/> px to each side, a corridor of <see cref="ZWorld.StrikeLaneHalfPx"/> px each side of the
-    /// gate line left free all the way out; every place has room for a vehicle with one free tile all round, lies in no building's
-    /// exit lane, on no bridge approach, on no flag, on nothing that stands there, is reached by a vehicle (so by a robot too) from
-    /// the gate over the forming ground itself, without a bridge and by no long way round, and is at least
-    /// <see cref="ZWorld.StrikePlacePitchPx"/> px from every other place. Nearest rows first.</item>
-    /// <item>FORMED: every feeding building has delivered once, at least <see cref="ZWorld.StrikeMinMembers"/> members, all of them
-    /// standing: the group leaves at once. At the end of the window: with at least that many members it leaves as it is, else the
-    /// window is given up.</item>
-    /// <item>GIVEN UP while forming (the members are released as singles, each with an order of the computer's own kind at once): a
-    /// territory that holds one of the feeding buildings is lost (any other lost territory does not end the window); a robot or
-    /// vehicle of the group is destroyed by fire (when it was a squad's leader the window is given up one tick later, when the
-    /// squad's next robot is known, so the squad gets its order with the others; a robot taken by a crocodile does NOT end the
-    /// window: the group goes on without it); the window ends with too few members; the fort is lost; nobody of the other side is
-    /// left to march at.</item>
-    /// <item>THE TARGET: the unit (a squad or a vehicle) of the other side with the most units of its side within
-    /// <see cref="ZWorld.StrikeGatherPx"/> px of it (itself counted; on a tie the nearest to the group); the target point is the
-    /// middle of those units. Every <see cref="ZWorld.StrikeRetargetSec"/> s the middle of the same units is taken again and the
-    /// group follows it once it has moved more than <see cref="ZWorld.StrikeRetargetPx"/> px; when none of them is left the
-    /// biggest gathering is looked up afresh; when the other side has no robot or vehicle left the group is released.</item>
-    /// <item>THE MARCH: one body on ONE common route. When the group leaves, one route is laid from the middle of the formation to
-    /// the target point (<see cref="ZWorld.StrikeRouteTiles"/>: the shortest way on the vehicles' graph when the group has a vehicle
-    /// and such a way exists, where a vehicle drives a robot walks too; else on the robots' graph), with a point every
-    /// <see cref="ZWorld.StrikeRouteStepPx"/> px along it. Every member walks or drives from point to point, then to its own spot at
-    /// the target (its place in the formation), with the computer's attack-move order; so a river with two bridges is crossed by
-    /// everybody on the same one. Its place on the route's line decides the point it heads for: within
-    /// <see cref="ZWorld.StrikeRouteJoinPx"/> px of the line, the end of the stretch it is on (the next point once it is within
-    /// <see cref="ZWorld.StrikeRouteAheadPx"/> px of that one); farther off (still on its way from its building when the cycle
-    /// ended, or a place to the side of the route) it joins the route at or behind the group's front: where its own shortest way
-    /// meets the route when that is not ahead of the front, else at the route point nearest to it; never a point before the one it
-    /// has. When the target moves the route is laid again from the LEADING member on its way, the stretch of the old
-    /// route between the rear and the leader kept in front of it (nobody is sent back or across). Everybody leaves in the same tick.
-    /// Once a second the px of way each member has left to the target point is read along that route (to its next point, then
-    /// along the route): the member with
-    /// the most left, the rear, moves at its own speed; a member that is more than <see cref="ZWorld.StrikeAheadFreePx"/> px ahead
-    /// of the rear slows down, the more the farther ahead, to <see cref="ZWorld.StrikeMinPace"/> of its own speed at
-    /// <see cref="ZWorld.StrikeAheadMaxPx"/> px (<see cref="ZObject.StrikePaceNow"/>); nobody stands waiting on the way. So the
-    /// group closes up, moves at the pace of its slowest member and arrives together. A member in a fight or in the target area
-    /// moves freely (and is not the rear); one that comes out of a fight behind the others is the rear again. While forming and
-    /// marching a member is kept out of the computer's order rounds and of the OpenZ rules that order idle units about (the idle
-    /// groups DV56, the fort finish DV60, the idle sweep DV70) and its crew does not rest in the hatch (DV75):
-    /// <see cref="ZObject.StrikeHeld"/>. The Easy limits are not asked.</item>
-    /// <item>RELEASE (all at once, every running order is kept, whoever has none gets one of the computer's own kind): when every
-    /// living member has reached the target area (<see cref="ZWorld.StrikeArrivePx"/> px round the target point, or it fights a
-    /// unit that stands there, or it fights within <see cref="ZWorld.StrikeBesidePx"/> px of a member that has arrived or of the
-    /// target area), or
-    /// <see cref="ZWorld.StrikeArriveGraceSec"/> s after half of them have; when fewer than two members are left; when the march
-    /// has lasted <see cref="ZWorld.StrikeMarchLimitSec"/> s; when the switch is turned off. A member with no way to the target for
-    /// its kind does not march (it is released alone when the group leaves). A single member that stands without
-    /// an order outside the area gets its order again, twice; the third time it is released alone. A member on its way (not in
-    /// a fight, not stunned) that has not moved <see cref="ZWorld.StrikeStallPx"/> px (times its pace when the rule slows it,
-    /// at least <see cref="ZWorld.StrikeMinPace"/>) from where it was in <see cref="ZWorld.StrikeStallSec"/> s (it cannot move)
-    /// is released alone with the order it has: nobody slows down for it.</item>
-    /// </list>
-    /// Deterministic: game time, the object list's order, whole-number positions; no random draw, no frame time, no view state.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                            
+                                                                                                                              
+                                                                                                                             
+                                                                                                                                        
+                                                                                                      
+                                                                           
+                            
+                                                                                                                                   
+                                                                                                         
+                                                                                                      
+                                                                                                                                 
+                                                                                                                       
+                                                                                                                                                                    
+                                                  
+                                                                                                                                     
+                                                                                                                     
+                                                                                                                        
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                               
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                               
+                                                                                                   
+                                                                                                            
+                                                                                                    
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                           
+                                                                                                     
+                                                                                                                                    
+                                                                                                                                  
+                                  
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                               
+                                                                                                                               
+                                                                                                                                  
+                                
+                                                                                                                  
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                             
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                       
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                       
+                                                                                                                                
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                     
+                                                                                                                                     
+                                                                                                                              
+                                         
+                                                                                                                                   
+                                                                                                                     
+                                                                                                                                
+                                                                                                                                
+                                                                                                                                
+                                                                                                                                 
+                                                                                                               
+                                                                               
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                                 
+                        
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                 
+                                                                                                                               
+                                                                                                                              
+                                                                                                                                
+                                                                                 
+               
+                                                                                                                                
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                     
+                                                                                                                                            
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                            
+                                                                                                                                             
+                                                      
+                  
     public sealed partial class ZWorld
     {
         /// <summary>DV107: the one switch. PlayerPrefs oz_strike_groups (Options, ADVANCED tab), off in the engine-exact mode.</summary>
         public static bool StrikeGroupDeviation = false;
 
-        /// <summary>No window opens before this game time.</summary>
+                                                                                                                 
         public const double StrikeStartSec = 480.0;
-        /// <summary>The next window opens no sooner than this after a group formed and left.</summary>
+                                                                                                                                        
         public const double StrikeGapSec = 420.0;
         /// <summary>After a window that was given up: single units only for this long, then it may try again.</summary>
         public const double StrikeRetrySec = 120.0;
-        /// <summary>Hard upper limit of the window (one production cycle is the game's own build time of the slowest feeding building).</summary>
+                                                                                                                                                  
         public const double StrikeCycleLimitSec = 180.0;
         /// <summary>The march as one body: a member that has more than StrikeAheadFreePx less way left than the group's rear slows
         /// down, linearly, to StrikeMinPace of its own speed at StrikeAheadMaxPx (it never stands waiting on the way).</summary>
@@ -119,7 +128,7 @@ namespace OpenZ.Sim
         /// it was in StrikeStallSec is released alone (it cannot move; the group does not creep along for it).</summary>
         public const double StrikeStallSec = 20.0;
         public const int StrikeStallPx = 16;
-        /// <summary>"Gathered in one place": units of one side within this many px of a unit. The target area round the target point.</summary>
+                                                                                                                                                
         public const int StrikeGatherPx = 160, StrikeArrivePx = 352;
         /// <summary>The target is looked at again this often; the group follows a target that moved more than this.</summary>
         public const double StrikeRetargetSec = 5.0;
@@ -160,9 +169,9 @@ namespace OpenZ.Sim
             UpdateObjectHealth(robot, -1);
         }
 
-        /// <summary>Checks and reports only (never the game): the switch off until the result is disposed, then as it was. A Play
-        /// session leaves the switch on in the editor; the parity report, the Deviations block and the computer's own checks
-        /// take this hold, so they measure today's computer.</summary>
+                                                                                                                                  
+                                                                                                                             
+                                                                       
         public static IDisposable StrikeGroupsOff() => new StrikeOffHold();
         sealed class StrikeOffHold : IDisposable
         {
@@ -171,7 +180,7 @@ namespace OpenZ.Sim
             public void Dispose() { StrikeGroupDeviation = was; }
         }
 
-        /// <summary>BuildingCreateUnit hook: building b has just turned out unit u (a squad leader or a vehicle).</summary>
+                                                                                                                            
         internal void StrikeNoteBuilt(ZObject b, ZObject u)
         {
             if (!StrikeGroupDeviation || b == null || u == null) return;
@@ -188,10 +197,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>
-        /// The forming places of a fort, best first, at most <paramref name="max"/>. A place is the middle of a 2 x 2 tile box (a
-        /// vehicle's own footprint) with one more free tile all round. See the class notes for every condition. Deterministic.
-        /// </summary>
+                     
+                                                                                                                                  
+                                                                                                                               
+                      
         public List<(int x, int y)> StrikePlacesFor(ZObject fort, int max)
         {
             var res = new List<(int x, int y)>();
@@ -450,7 +459,7 @@ namespace OpenZ.Sim
 
         /// <summary>A/B checks only: this computer player forms no strike groups although the switch is on.</summary>
         public bool StrikeGroupsOn = true;
-        /// <summary>DV107: what happened, in order (checks, proofs, a view that wants to announce a group). At most 4000 entries.</summary>
+                                                                                                                                            
         public readonly List<StrikeEvent> StrikeEvents = new List<StrikeEvent>();
         public StrikePhase StrikePhaseNow => sgPhase;
         /// <summary>Windows opened / groups that formed and left / windows given up.</summary>
@@ -461,15 +470,15 @@ namespace OpenZ.Sim
         public int StrikeEatenCount { get; private set; }
         /// <summary>Orders this rule gave (walk to the place, hold, march, march again); the engine's own counter Orders is not touched by them.</summary>
         public int StrikeOrders { get; private set; }
-        /// <summary>The living members' ids; the places of the open window; the feeding buildings; the target point; the game time the next window may open.</summary>
+                                                                                                                                                                       
         public List<int> StrikeMemberIds() { var l = new List<int>(); foreach (var m in sgMembers) l.Add(m.o.Id); return l; }
         public IReadOnlyList<(int x, int y)> StrikePlaces => sgPlaces;
         public IReadOnlyList<int> StrikeFeeders => sgFeeders;
         public (int x, int y) StrikeTarget => (sgTx, sgTy);
         public double StrikeAllowedAt => Math.Max(sgAllowedAt, ZWorld.StrikeStartSec * EasySlowScale);   // K434: the Easy computer's first window 1.3 x later (Sim/ZBot.EasySlow.cs)
         public double StrikeWindowEnd => sgDeadline;
-        /// <summary>The common route of the march now: the group's start, the points, the target point (checks, proofs, a view).
-        /// Empty while no group marches or when no route could be laid.</summary>
+                                                                                                                                 
+                                                                                  
         public List<(int x, int y)> StrikeRouteLine()
         {
             var l = new List<(int x, int y)>();
@@ -477,10 +486,10 @@ namespace OpenZ.Sim
             l.Add((sgRouteFromX, sgRouteFromY)); foreach (var p in sgRoute) l.Add((p.x, p.y)); l.Add((sgTx, sgTy));
             return l;
         }
-        /// <summary>The territories (flag ids) whose loss ends the open window: those that hold a feeding building.</summary>
+                                                                                                                              
         public IReadOnlyList<int> StrikeWatchedFlags => sgFlags;
-        /// <summary>One line per member of the open window or the marching group (checks, proofs): type, id, where it is, the path
-        /// it has left, its pace, what it does.</summary>
+                                                                                                                                   
+                                                          
         public string StrikeMemberLines()
         {
             var sb = new System.Text.StringBuilder();
@@ -516,7 +525,7 @@ namespace OpenZ.Sim
                 Log.Add($"{W.Time:F0}s {Team} DV107 strike group {sgGroup}: {kind}{(unitId >= 0 ? " #" + unitId : "")}{(n != 0 ? " n " + n : "")}{(note != null ? " (" + note + ")" : "")}");
         }
 
-        /// <summary>ZWorld.StrikeNoteBuilt: one of our buildings turned out a unit (looked at in this tick's StrikeGroupTick).</summary>
+                                                                                                                                         
         internal void StrikeBuilt(int buildingId, int unitId) => sgBuilt.Add((buildingId, unitId));
 
         // ------------------------------------------------------------------ the tick (ZBot.Tick, every server tick, before the 1 s planner)
@@ -626,7 +635,7 @@ namespace OpenZ.Sim
             return null;
         }
 
-        /// <summary>The buildings that feed a group now: the fort, then its nearest factories (public for the checks).</summary>
+                                                                                                                                 
         public List<ZObject> StrikeFeedersNow()
         {
             var res = new List<ZObject>(); var fort = StrikeFort();
@@ -641,8 +650,8 @@ namespace OpenZ.Sim
         }
         static long SgD2(ZObject a, ZObject b) { long dx = a.CenterX - b.CenterX, dy = a.CenterY - b.CenterY; return dx * dx + dy * dy; }
 
-        /// <summary>One production cycle of the feeding buildings now, in game seconds: the longest build time among the units
-        /// they are building (the game's own formula: flags held, damage), capped (public for the checks).</summary>
+                                                                                                                               
+                                                                                                                     
         public double StrikeCycleNow(List<ZObject> feeders)
         {
             double c = 0;
@@ -655,14 +664,14 @@ namespace OpenZ.Sim
             return Math.Min(ZWorld.StrikeCycleLimitSec, c);
         }
 
-        /// <summary>Building b turned out unit u in this tick: it opens a window when one may open, and joins an open one.</summary>
+                                                                                                                                     
         void StrikeRecruit(int bId, int uId)
         {
             var b = W.Get(bId); var u = W.Get(uId);
             if (b == null || u == null || u.Owner != Team || !u.IsMobile || u.IsMinion || !SgAlive(u) || u.IsFortDefender || !u.CanMove || !u.CanAttack()) return;
             if (sgPhase == StrikePhase.Waiting)
             {
-                if (W.Time + TIME_EPS < Math.Max(sgAllowedAt, ZWorld.StrikeStartSec * EasySlowScale) || W.GameOver) return;
+                if (W.Time + TIME_EPS < Math.Max(sgAllowedAt, ZWorld.StrikeStartSec * EasySlowScale) || W.GameOver) return;   // K434: Easy from 10:24 (the identity elsewhere: sgAllowedAt >= 8:00 always)
                 if (!StrikeOpen(b)) return;
             }
             if (sgPhase != StrikePhase.Forming || !sgFeeders.Contains(bId) || SgEasyHeld) return;   // K434: nobody joins an Easy group while it stands its extra time
@@ -680,7 +689,9 @@ namespace OpenZ.Sim
         {
             var feeders = StrikeFeedersNow();
             if (feeders.Count < 2 || !feeders.Contains(b)) return false;                   // the fort and at least one factory; the window opens with a unit of one of them
-            var places = W.StrikePlacesFor(feeders[0], ZWorld.StrikeMaxMembers);
+            List<(int x, int y)> places;
+            if (!SgIceTeam) places = W.StrikePlacesFor(feeders[0], ZWorld.StrikeMaxMembers);
+            else using (W.Path.Kind(ZPathFinder.GridZodIce)) places = W.StrikePlacesFor(feeders[0], ZWorld.StrikeMaxMembers);   // kit l10_polish_ice: no forming place reached only over a ford
             if (places.Count < ZWorld.StrikeMinMembers) return false;
             sgGroup++; StrikeWindows++;
             sgFort = feeders[0];
@@ -889,10 +900,57 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ the march
-        double[] sgRobotField, sgVehicleField;                                                  // the ways to the target point (ZWorld.StrikeWayField), made when first asked, dropped when the target moves
+        double[] sgRobotField, sgVehicleField;                                                                                                                                                               
         double[] sgRouteField;                                                                  // the field the common route was laid on (one of the two); null = no route
         readonly List<(int x, int y, double way)> sgRoute = new List<(int x, int y, double way)>();
         int sgRouteFromX, sgRouteFromY;
+
+                                                                                                                                 
+        /// <summary>The grid kind sgVehicleField was laid on: GridZodIce when the group had a gated computer vehicle then, else GridZod (today's
+        /// graph). Bot state like the fields themselves (the rules fingerprint folds the objects' orders, which carry its effect).</summary>
+        int sgVehicleKind;
+        /// <summary>This bot's team is one the ford gate holds on this map (switch on, slabs, a computer team): level 10 only.</summary>
+        bool SgIceTeam => ZWorld.IceCpuFordGate && ZWorld.IceDeviation && W.IceLive && Team != Team.Neutral && !W.IsHumanTeam(Team);
+        /// <summary>The kind for the group's vehicle graph now: GridZodIce when a member is a gated computer vehicle, else GridZod.</summary>
+        int SgVehicleKindNow()
+        {
+            if (!SgIceTeam) return ZPathFinder.GridZod;
+            foreach (var m in sgMembers) if (W.IceCpuGated(m.o)) return ZPathFinder.GridZodIce;
+            return ZPathFinder.GridZod;
+        }
+                                                                                                                                       
+                                                                                                                                          
+        double[] SgVehicleFieldNow()
+        {
+            if (sgVehicleField != null) return sgVehicleField;
+            sgVehicleKind = SgVehicleKindNow();
+            if (sgVehicleKind == ZPathFinder.GridZod) return sgVehicleField = W.StrikeWayField(sgTx, sgTy, false);
+            using (W.Path.Kind(sgVehicleKind)) return sgVehicleField = W.StrikeWayField(sgTx, sgTy, false);
+        }
+        /// <summary>The route laid down a field: the vehicle field on the graph it was made on.</summary>
+        bool SgRouteTiles(double[] f, int fx, int fy, bool robot)
+        {
+            if (robot || sgVehicleKind == ZPathFinder.GridZod) return W.StrikeRouteTiles(f, fx, fy, robot, sgRoute);
+            using (W.Path.Kind(sgVehicleKind)) return W.StrikeRouteTiles(f, fx, fy, robot, sgRoute);
+        }
+        /// <summary>A gated computer vehicle of a group whose route lies on the robots' graph (no vehicle way from where it was laid): it never
+        /// follows that line (it leads through water and maybe over a ford); it heads for its own spot on its own grid.</summary>
+        bool SgOffRobotLine(SgMember m) => sgRouteField != null && sgRouteField == sgRobotField && !m.o.IsRobot && sgVehicleKind == ZPathFinder.GridZodIce && W.IceCpuGated(m.o);
+        /// <summary>After a new target (level 10, a group laid on GridZodIce only): a gated vehicle on its way with no way to the new target on
+        /// land leaves the group alone, with an order of the computer's own kind at once (the classic ford rule decides about it).</summary>
+        void SgFordDrop()
+        {
+            if (sgVehicleKind != ZPathFinder.GridZodIce) return;
+            var left = new List<ZObject>();
+            for (int i = sgMembers.Count - 1; i >= 0; i--)
+            {
+                var m = sgMembers[i]; var o = m.o;
+                if (o.IsRobot || !W.IceCpuGated(o) || m.arrivedAt >= 0 || SgFighting(o) || SgWay(o) >= 0) continue;
+                SgFree(o); sgMembers.RemoveAt(i); left.Insert(0, o);
+                SgLog(StrikeEventKind.MemberLeft, o.Id, 0, 0, 0, "no way to the new target without an ice ford");
+            }
+            if (left.Count > 0) StrikeSingles(left, true);
+        }
 
         /// <summary>The route as a line: -1 = its start, 0 .. Count - 1 its points, Count = the target point. Segment j runs from
         /// point j - 1 to point j; a member on segment j heads for point j.</summary>
@@ -918,7 +976,7 @@ namespace OpenZ.Sim
             double qx = a.x + u * vx - px, qy = a.y + u * vy - py;
             return Math.Sqrt(qx * qx + qy * qy);
         }
-        /// <summary>The segment of the route nearest (px, py), from segment <paramref name="from"/> on; on equal distances the later one.</summary>
+                                                                                                                                                    
         int SgNearestSeg(int px, int py, int from, out double d)
         {
             int best = from; d = double.MaxValue;
@@ -943,7 +1001,7 @@ namespace OpenZ.Sim
         /// </summary>
         int SgPlace(SgMember m, out double way)
         {
-            if (sgRouteField == null || ZWorld.StrikeRoundOneForCheck) { way = SgWay(m.o); m.onRoute = false; return sgRoute.Count; }
+            if (sgRouteField == null || ZWorld.StrikeRoundOneForCheck || SgOffRobotLine(m)) { way = SgWay(m.o); m.onRoute = false; return sgRoute.Count; }   // (kit l10_polish_ice: SgOffRobotLine)
             int px = m.o.CenterX, py = m.o.CenterY, cur = Math.Max(0, m.leg);
             int leg = SgNearestSeg(px, py, cur, out double d);
             m.onRoute = d <= ZWorld.StrikeRouteJoinPx;
@@ -964,11 +1022,17 @@ namespace OpenZ.Sim
             return leg;
         }
 
-        /// <summary>A member off the route: walks down the route's way field from (px, py) (its own shortest way to the target point on
-        /// the graph the route was laid on) to the first footprint within StrikeRouteJoinPx of the route (segment <paramref name="from"/>
-        /// on). The point it heads for = the end of that segment; its way = its way to there plus the way along the route from there.
-        /// false = no footprint of that graph near it, or its way meets the route nowhere before the target area.</summary>
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                                            
         bool SgJoin(int px, int py, int from, out int leg, out double way)
+        {
+            if (sgRouteField == sgRobotField || sgVehicleKind == ZPathFinder.GridZod) return SgJoinOn(px, py, from, out leg, out way);
+            using (W.Path.Kind(sgVehicleKind)) return SgJoinOn(px, py, from, out leg, out way);   // kit l10_polish_ice: the steps on the graph the vehicle field was laid on
+        }
+
+        bool SgJoinOn(int px, int py, int from, out int leg, out double way)
         {
             leg = sgRoute.Count; way = -1;
             var f = sgRouteField; int w = W.Path.W, h = W.Path.H; bool robot = f == sgRobotField;
@@ -1022,8 +1086,8 @@ namespace OpenZ.Sim
             for (int pass = vehicle ? 0 : 1; pass < 2 && sgRouteField == null; pass++)
             {
                 bool robot = pass == 1;
-                var f = robot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : (sgVehicleField ??= W.StrikeWayField(sgTx, sgTy, false));
-                if (W.StrikeRouteTiles(f, fx, fy, robot, sgRoute)) sgRouteField = f;
+                var f = robot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : SgVehicleFieldNow();   // kit l10_polish_ice: the vehicle graph with the crossings closed when a gated vehicle marches
+                if (SgRouteTiles(f, fx, fy, robot)) sgRouteField = f;
             }
             foreach (var m in sgMembers) { m.leg = -1; m.onRoute = false; }
             SgRouteGeoLay();
@@ -1078,7 +1142,7 @@ namespace OpenZ.Sim
         /// shortest way), -1 = no way.</summary>
         double SgWay(ZObject o)
         {
-            var f = o.IsRobot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : (sgVehicleField ??= W.StrikeWayField(sgTx, sgTy, false));
+            var f = o.IsRobot ? (sgRobotField ??= W.StrikeWayField(sgTx, sgTy, true)) : SgVehicleFieldNow();   // kit l10_polish_ice: see SgVehicleFieldNow
             double px = W.StrikeWayOf(f, o);
             return px == double.MaxValue ? -1 : px;
         }
@@ -1096,7 +1160,7 @@ namespace OpenZ.Sim
                 if (sgMembers[i].way < 0)
                 {   // no way for this kind of unit: it does not march, it is released alone
                     var o = sgMembers[i].o; SgFree(o); sgMembers.RemoveAt(i); cannot.Add(o);
-                    SgLog(StrikeEventKind.MemberLeft, o.Id, 0, 0, 0, "no way to the target");
+                    SgLog(StrikeEventKind.MemberLeft, o.Id, 0, 0, 0, sgVehicleKind == ZPathFinder.GridZodIce && !o.IsRobot ? "no way to the target without an ice ford" : "no way to the target");   // (kit l10_polish_ice: the log note only)
                 }
             int fcx = 0, fcy = 0;
             foreach (var m in sgMembers) { fcx += m.px; fcy += m.py; }
@@ -1115,8 +1179,8 @@ namespace OpenZ.Sim
             StrikePaces();
         }
 
-        /// <summary>Sends a member on: to the point of the common route it heads for now, or to its own spot at the target. With
-        /// <paramref name="force"/> always (departure, its order again, a new target); else only when it is due for the next point.</summary>
+                                                                                                                                 
+                                                                                                                                              
         void StrikeDepart(SgMember m, bool force)
         {
             int leg = SgPlace(m, out _);
@@ -1202,6 +1266,7 @@ namespace OpenZ.Sim
                     foreach (var m in sgMembers) m.best = -1;                                          // a new order: who moves is looked at afresh
                     SgLog(StrikeEventKind.Retargeted, -1, nx, ny, k);
                     StrikeRouteRelay(nx, ny);                                                          // the route again, from the leader on its way; the stretch behind it kept
+                    SgFordDrop();                                                                      // kit l10_polish_ice: a gated vehicle with no land way to the new target leaves alone (GridZod: nothing)
                     foreach (var m in sgMembers) if (m.arrivedAt < 0 && !SgFighting(m.o)) StrikeDepart(m, true);
                 }
             }
@@ -1251,9 +1316,9 @@ namespace OpenZ.Sim
             StrikePaces();
         }
 
-        // ------------------------------------------------------------------ the end of a group: everybody is free at once
-        /// <summary>Ends the group: every member is released in this tick. Running orders are kept. With <paramref name="orders"/>,
-        /// whoever has nothing to do gets an order of the computer's own kind at once (never stands waiting at the fort).</summary>
+                                                                                                                           
+                                                                                                                                    
+                                                                                                                                    
         void StrikeEnd(StrikeEventKind kind, string why, bool orders)
         {
             bool forming = sgPhase == StrikePhase.Forming;
@@ -1270,14 +1335,14 @@ namespace OpenZ.Sim
             if (orders) StrikeSingles(free, forming);
         }
 
-        /// <summary>
-        /// Released members act alone again. Whoever is walking or fighting keeps at it. Whoever stands with nothing to do gets
-        /// the computer's own order now: the engine's own matching for these units (the same targets, the same regions, each unit
-        /// its nearest target that no other of them has taken; when every target is taken, its nearest), through the same Command
-        /// as every order of the planner. The Easy limit on attackers does not hold these orders back (they still count toward it).
-        /// <paramref name="walking"/>: also the ones still walking to their place at the fort (a window given up: nobody goes on
-        /// to a place to stand there).
-        /// </summary>
+                     
+                                                                                                                                
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                 
+                                       
+                      
         void StrikeSingles(List<ZObject> free, bool walking)
         {
             var idle = new List<ZObject>();

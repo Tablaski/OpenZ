@@ -3,33 +3,38 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// <list type="bullet">
-    /// <item>VIEW ONLY. ZGame adds it on L17. It reads the DayNight clock, the camera and (read only) the map's tile classes; it
-    /// never writes Sim / ZWorld state and has its own seeded generator (OzWeatherPlan: SplitMix64 per match + night).</item>
-    /// <item>Schedule: every night (DayNight 0.46-0.86) rolls one plan: 20 % chance, start inside the moonlit window, 60-120 s
-    /// with ~10 s fade in / out, 2-5 spread-out flashes (+1-2 far rumbles), thunder 0.8-4 s after each flash by distance.
-    /// Game time = the DayNight clock's time base (Time.deltaTime): pause freezes the shower, flashes and pending thunder.</item>
-    /// <item>Rain: two capped Unity particle systems on the always-included OpenZ/FxAdditive shader (no new shader in the build):
-    /// stretched streaks in the camera frustum volume (sized with the view distance, so the look holds at every zoom; custom
-    /// simulation space that pans with the camera) and flat ring splashes on the visible ground (none on open water, where the
-    /// water shader draws drop ripples). The HUD canvases are Screen Space Overlay: the rain is world geometry and can never draw
-    /// over the UI.</item>
-    /// <item>Wet look: shader globals _OzWetness (lags the rain: wets in ~12 s, dries ~45 s after), _OzRain, _OzWetSky,
-    /// _OzWetParams, read by OpenZWet.hlsl in OpenZ/Sand (darker ground, puddles with sky / moon / lamp reflections and drop
-    /// ripples), OpenZ/WaterStylized (drop ripples) and OpenZ/TeamLit (environment class darkens). 0 = dry = unchanged shaders;
-    /// reset to 0 when the component goes away (scene change, leaving Play).</item>
-    /// <item>Lightning: each flash adds a cool pulse to the moon (DayNight's sun) and the trilight ambient for one frame at a time
-    /// (DayNight rewrites both every Update, this runs in LateUpdate; if nothing rewrote them the last addition is taken off
-    /// first, so nothing accumulates), one unshadowed point light high on the flash's side for mid / close flashes, and for a
-    /// close strike a bolt (LineRenderer, HDR, blooms) only where the view shows ground OUTSIDE the play area (never among the
-    /// units: a strike must not read as an attack). REDUCED MOTION: flashes at 35 %, one flicker.</item>
-    /// <item>Audio through AudioDirector (Ambience bus, 2D): amb_l17_rain loop (volume = sqrt(intensity)), amb_l17_thunder_far /
-    /// amb_l17_thunder_close one-shots. Fallback: own 2D AudioSources with the Resources clips when the table lacks the events.</item>
-    /// <item>Options: WEATHER toggle (PlayerPrefs oz_weather, default on) in the pause menu and the main menu options; off
-    /// mid-storm = 3 s fade out. Debug: ForceStorm(), ForceFlash(), StopStorm(), Status() (OpenZ > Weather menu in the editor).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                           
+                                                                                                                                 
+                                                                                              
+                            
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                               
+                                                                                                                          
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                             
+                                                                                                                               
+                                                                                                                                  
+                           
+                                                                                                                        
+                                                                                                                             
+                                                                                                                                
+                                                                                    
+                                                                                                                                   
+                                                                                                                             
+                                                                                                                              
+                                                                                                                               
+                                                                                                         
+                                                                                                                                 
+                                                                                                                                       
+                                                                                                                           
+                                                                                                                                       
+               
+                  
     [DefaultExecutionOrder(210)]
     public class OzWeather : MonoBehaviour
     {
@@ -54,7 +59,7 @@ namespace OpenZ
         [Tooltip("Drops alive at full rain (capped by maxDrops)")] public int dropsAtFull = 2000;
         public float dropSpeed = 21f, dropLife = 0.85f;
         public Vector2 wind = new Vector2(1.6f, 0.7f);
-        [Tooltip("Drop width per metre of view distance")] public float dropWidth = 0.00095f;
+        [Tooltip("Drop width per metre of view distance")] public float dropWidth = 0.00095f;                                                      
         [Tooltip("Streak length per metre of view distance")] public float streakLength = 0.0065f;
         public float rainGain = 0.9f;
         [Range(0, 1)] public float rainAlpha = 0.5f;
@@ -93,6 +98,11 @@ namespace OpenZ
         public float Wetness => wet;
         public bool StormActive => storm != null;
         public float FlashNow { get; private set; }
+        /// <summary>1.4 FOG OF WAR (view only): where the last mid / close flash's light stands (the fog's clouds light up round it).</summary>
+        public Vector3 FlashPoint { get; private set; }
+                                                                                                                                                     
+                                                                                                                              
+        public float FlashPointNow { get; private set; }
 
         // lighting bookkeeping (DayNight rewrites these every Update; see the class summary)
         bool touched; float sunBaseI, sunWrittenI; Color sunBaseC, sunWrittenC;
@@ -155,7 +165,7 @@ namespace OpenZ
         }
         public static bool Force(float totalSeconds = 70f) { if (!I || !Enabled) return false; I.ForceStorm(totalSeconds); return true; }
 
-        /// <summary>One flash now (with its thunder), rain or not: the lightning proof.</summary>
+                                                                                                  
         public void ForceFlash(int kind = OzStormPlan.Close)
         {
             if (!Enabled) return;                                                     // NIGHT & RAIN off: no lightning (OzNightRain.cs)
@@ -259,7 +269,7 @@ namespace OpenZ
         {
             if (OzMotion.Reduced) { f.Brightness *= 0.35f; f.Pulses = 1; OzCalm.Note("lightning"); }   // CALM SCREEN: no strobe
             var a = new ActiveFlash { f = f };
-            if (bolts && !OzMotion.Reduced && f.Kind == OzStormPlan.Close && cam) a.bolt = FindStrike(f.Seed, out a.strike);
+            if (bolts && !OzMotion.Reduced && f.Kind == OzStormPlan.Close && cam) a.bolt = FindStrike(f.Seed, out a.strike);   // bundle_exe2_fx: calm = no bolt
             if (a.bolt) BuildBolt(a.strike, f.Seed);
             flashes.Add(a);
             thunders.Add(new Thunder { f = f, left = f.Delay });
@@ -273,7 +283,7 @@ namespace OpenZ
             {
                 var a = flashes[i]; a.t += dt;
                 if (a.t > (OzMotion.Reduced ? 1.6f : 1.2f)) { flashes.RemoveAt(i); continue; }
-                float v = OzMotion.Reduced ? a.f.Brightness * 0.7f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp01(a.t / 1.6f)), 2f)
+                float v = OzMotion.Reduced ? a.f.Brightness * 0.7f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp01(a.t / 1.6f)), 2f)   // bundle_exe2_fx CALM SCREEN: a soft dim glow (1.6 s, no spikes)
                                            : OzWeatherPlan.FlashLight(a.f, a.t);
                 sum += v;
                 if (v > leadV) { leadV = v; lead = a; }
@@ -283,6 +293,7 @@ namespace OpenZ
             {
                 bool on = lead != null && leadV > 0.01f && (lead.f.Kind == OzStormPlan.Mid || lead.f.Kind == OzStormPlan.Close);
                 flashLight.enabled = on;
+                FlashPointNow = on ? leadV : 0f;
                 if (on)
                 {
                     float h = rts ? rts.height : 70f;
@@ -291,7 +302,7 @@ namespace OpenZ
                     if (lead.bolt) p = lead.strike + Vector3.up * 18f;
                     else { float az = lead.f.Azimuth * Mathf.Deg2Rad; p = focus + new Vector3(Mathf.Sin(az), 0f, Mathf.Cos(az)) * (0.55f * h) + Vector3.up * (0.6f * h + 10f); }
                     float d = Mathf.Max(10f, Vector3.Distance(p, focus));
-                    flashLight.transform.position = p;
+                    flashLight.transform.position = p; FlashPoint = p;
                     flashLight.range = d * 3f;
                     flashLight.intensity = flashPoint * leadV * d * d;                  // ~flashPoint x flash at the view centre (URP 1/d^2)
                     flashLight.color = flashColor;

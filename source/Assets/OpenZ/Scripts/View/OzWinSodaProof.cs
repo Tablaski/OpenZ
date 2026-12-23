@@ -6,21 +6,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K439 Play proof (menu OpenZ/V1.1/Zod: K439 Win Can + Giggles Proof, Editor/OzWinSodaMenu.cs), on any level in Play: the win line
-    /// zod_win_02 played twice as the game's victory transmission (ZodBriefing.DebugLineAs, Kind.Victory), what the player hears recorded
-    /// from the listener into a WAV. Counted PASS / FAIL lines:
-    ///  P1 the line plays as a victory; four sounds planned (the can, Alan, Brad, Alan);
-    ///  P2 the can starts on its moment (the end of "hurt...", within 0.06 s);
-    ///  P3 every giggle starts on its moment (within 0.06 s), the first after his last cue;
-    ///  P4 every sound plays at its level against his voice gain (within 0.3 dB);
-    ///  P5 the commander counts as speaking (the radio, Rachel and Alan wait) until the last giggle ends, and stops within 0.4 s after;
-    ///  P6 the window closes after the last giggle + the hold, later than before;
-    ///  P7 the sound log: four PLAY lines (zod_win_can, zod_win_alan_a, zod_win_brad, zod_win_alan_b), no SKIP;
-    ///  P8 the switch off (one more run): no sound, the window and the speaking end as before (the switch is put back after).
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/zod_win_soda_k439, found upward at run time): win_soda_proof_log.txt,
-    /// k439_win_line_on.wav and k439_win_line_off.wav (the listener's output, 16-bit). Test only.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                          
+                                                                
+                                                                                         
+                                                                               
+                                                                                            
+                                                                                  
+                                                                                                                                        
+                                                                                  
+                                                                                                                
+                                                                                                                              
+                                                                                                                                               
+                                                                                                  
+                  
     public sealed class OzWinSodaProof : MonoBehaviour
     {
         public static string Report = "idle";

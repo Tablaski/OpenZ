@@ -4,28 +4,28 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's night lights (rule DV118, view only), drawn from what OzShuttleNightPlan decides each frame (the plan holds
-    /// every rule and number; this file only builds and draws). Made by OzPlayableShuttle at its bind for every drawn shuttle (level 16's
-    /// own ship and the ones the testing panel drops), held by its belly lamps (OzShuttleSearchlights.Night), stepped once a frame just
-    /// before them.
-    /// <list type="bullet">
-    /// <item>(a) THE LANDING LIGHTS are the two belly lamps of OzShuttleSearchlights: this file gives them the plan's rule (when they
-    /// burn) and turns their heads onto the landing point while the ship comes down or flies in to it (one lamp a little to each side,
-    /// eased, never more than <see cref="LandingMaxAimDeg"/> from its housing's direction), else straight down.</item>
-    /// <item>(b) THE RAMP LIGHT: a warm floodlight in the head of the back doorway, shining out over the ramp and its foot while the ramp
-    /// is down: its lens, halo, a faint cone of light and the pool of light on the ground (the night lights' own pieces).</item>
-    /// <item>(c, d) THE NOSE SEARCHLIGHT: the game's own searchlight head (the fort towers' drum and yoke, NightMeshes, at
-    /// <see cref="NoseScale"/> of their size) hanging under the nose on a short post: lens, halo, beam cone and ground pool, the drum
-    /// turned and tilted as the plan says (the slow sweep ahead, or following the enemy it has caught); calm white, or alarming
-    /// (narrow, hard-edged, red-amber, a slow pulse; no pulse with CALM MODE) with the lock-on beep (<see cref="LockEvent"/>).</item>
-    /// <item>REAL LIGHTS: each lamp owns one spot light that it offers to the night lights' budget (NightBudgetShare, as the belly lamps,
-    /// the field searchlight and the alarm beacons do): a real light only inside the level's count; not granted, its painted pool carries
-    /// the light. LOW (fewer lights): the second landing lamp and the ramp light are not offered (lens and painted pool only). The nose
-    /// searchlight is a shadow candidate (the budget's searchlight shadows, the NIGHT LIGHT SHADOWS option) except on LOW.</item>
-    /// <item>SHOT DOWN: everything goes out at once with the belly lamps (their Kill).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                        
+                    
+                            
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                       
+                                                                                                                                          
+                                                                                                                                 
+                                                                                                                           
+                                                                                                                                      
+                                                                                                                                
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                  
+                                                                                              
+               
+                  
     public sealed class OzShuttleNightLights
     {
         // ------------------------------------------------------------------ the look (numbers to tune by eye in the game)
@@ -37,8 +37,8 @@ namespace OpenZ
         public static Vector3 RampLampAt = new Vector3(0f, 3.47f, -2.75f);
         public static float RampAngle = 85f, RampRange = 10f, RampIntensity = 60f, RampPriority = 5f, RampBeam = 0.25f;   // K256e: was 9 m / 40 (a faint smudge at 70 m)
         public static Color RampColour = new Color(1f, 0.78f, 0.52f, 1f);
-        /// <summary>K256e: the amber lamp lens over the doorway (its size in m, its glow, the halo's size and gain), so the lamp itself reads
-        /// at 70 m (FIX_LIST M14); its colour.</summary>
+                                                                                                                                              
+                                                                                                        
         public static float RampLensM = 0.24f, RampLensGlow = 9f, RampHaloM = 1.1f, RampHaloGain = 2.6f;
         public static Color RampLensColour = new Color(1f, 0.55f, 0.18f, 1f);
         /// <summary>K256e: the bay lamp in the doorway (ShuttleRearDoor's own light): at least this strong and this far (m) (FIX_LIST M14:
@@ -58,7 +58,7 @@ namespace OpenZ
         /// <summary>Tests only: the preset the lights act on (-1 = the game's GRAPHICS QUALITY; 2 = LOW).</summary>
         public static int ProofPreset = -1;
 
-        // ------------------------------------------------------------------ proof counters (every ship)
+                                                                                                         
         public static int Built, Frames, DayLitFrames, NoseOnFrames, RampOnFrames, LandingOnFrames, LandingAimFrames, AlarmFrames, PulseDipFrames,
                           CalmAlarmFrames, CalmPulseFrames, BeepsPlayed, RealNoseFrames, PoolNoseFrames, RealRampFrames, PoolRampFrames, ShadowNoseFrames, Kills,
                           NoseClicks, RampClicks, ReleaseClicks;
@@ -88,7 +88,7 @@ namespace OpenZ
         public NightFixture NoseFixture => nose.fix;
         public NightFixture RampFixture => ramp.fix;
         public bool Dead => dead;
-        /// <summary>K256e proof: the nose searchlight's beam cone, its painted pool and its lens drawn now.</summary>
+                                                                                                                      
         public bool NoseBeamShown => nose.beam && nose.beam.enabled;
         public bool NosePoolShown => nose.pool && nose.pool.enabled;
         public bool NoseLensShown => nose.lens && nose.lens.enabled;
@@ -117,8 +117,8 @@ namespace OpenZ
             var nb = Layer(NightMeshes.Part("OZ_FxNoseBeam", nosePitch, NightMeshes.Cone(), NightMeshes.Beam(), false, new Vector3(0f, 0f, 0.36f), Quaternion.identity, Vector3.one), layer);
             nose.beam = nb.GetComponent<Renderer>(); nose.beamT = nb.transform;
             nose.light = MakeLight(nosePitch, new Vector3(0f, 0f, 0.38f), CalmColour, NoseRange, OzShuttleNightPlan.NoseAngleDeg, 0.6f);
-            // the ids begin "vehicle_" as the headlights' do: never one of the NEARBY LIGHTS shadows (the nose searchlight's shadows are the
-            // budget's searchlight shadows, off on LOW; the ramp light casts none)
+                                                                                                                                             
+                                                                                   
             nose.fix = new NightFixture
             {
                 Kind = NightKind.Searchlight, Id = "vehicle_shuttle_nose_searchlight_" + obj.Id, Light = nose.light, Root = root, Col = nose.light.color, ColLinear = nose.light.color.linear,
@@ -204,7 +204,7 @@ namespace OpenZ
             L.offered = on;
         }
 
-        /// <summary>The belly lamps' rule (called inside their Step): they burn when the plan wants the landing lights, at its level.</summary>
+                                                                                                                                                
         public void LandingWant(ref bool want, ref float share)
         {
             if (dead) return;                                                                      // (never built: the lamps' own rule)
@@ -260,8 +260,8 @@ namespace OpenZ
             }
             Click(nose.light, ref noseWas, plan.Nose, 1.05f, ref NoseClicks);                              // every light that comes on or goes out is heard (the night lights' switch; K256e: one click per change)
             Click(ramp.light, ref rampWas, plan.Ramp, 1.15f, ref RampClicks);
-            // counts for the proofs
-            // by day (night share 0): no light may want to burn, and one still fading out from a sudden jump of the clock is out within its fade
+                                    
+                                                                                                                                                 
             bool anyLit = plan.Landing > 0.001f || plan.Ramp > 0.001f || plan.Nose > 0.001f, anyWant = plan.LandingTarget > 0f || plan.RampTarget > 0f || plan.NoseTarget > 0f;
             dayT = NightGrade.NightK <= 0f ? dayT + dt : 0f;
             if (NightGrade.NightK <= 0f && (anyWant || (anyLit && dayT > OzShuttleNightPlan.DownSec + 0.25f))) DayLitFrames++;
@@ -339,8 +339,8 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>K256e: the doorway's bay lamp (ShuttleRearDoor's DR_BayLight) at least BayLampIntensity strong and BayLampRange far; the
-        /// door's own numbers are raised only where they are lower (its owner may set them itself).</summary>
+                                                                                                                                             
+                                                                                                              
         void BayLamp()
         {
             if (ShuttleRearDoor.LampIntensity < BayLampIntensity) ShuttleRearDoor.LampIntensity = BayLampIntensity;

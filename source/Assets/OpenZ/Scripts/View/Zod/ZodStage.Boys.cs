@@ -1,22 +1,25 @@
-// OpenZ (GPL-3.0)
-// The boys and the opening push-in.
-//  - Two BS-01 grunts (ZGame's Z_bs01_grunt prefab; Resources/OpenZ/Zod/ZodBoys.asset where there is no ZGame, e.g. the menu),
-//    team red, scales 0.92 and 0.84, stand in the left foreground of the opening camera with their backs to it, facing Zod. They
-//    are built once with the stage (inactive), placed for each line from its framing, and hidden as soon as the push has passed
-//    them (no pull-out, wide framing or fist can ever show them later in the line).
-//  - The opening: BeginBoys(hold, push) starts the line `boysBack` m further back along the same line of sight, aimed `boysDrop` lower
-//    and `boysAim` to screen left (Zod a little right of centre, the backs fill the left third), the camera `boysRise` m higher (over
-//    their shoulders: their heads and backs read), field of view x `boysFov`; it holds
-//    `hold` s (window preroll + his first word, "You two!"), then one eased push (smootherstep, `push` s, 0.8 by default) lands
-//    exactly on the line's normal framing: PlaceCamera adds BoysLookOffset / BoysExtraDist / BoysFovMul, all 0 / 1 afterwards.
-//    opening_sim.py, qc/opening_sim.json), so the camera never passes through them, and they are behind the lens or out of frame
-//    at the end of the push (also with the 1.32 pull-out). Composition preview: preview/opening_sheet.png (Blender, same maths).
-//  - Idle life on top of their Animator idle (LateUpdate, bones only): breathing, the big one shifts his weight (a small shuffle,
-//    with a soft robot step) as the window opens, the small one nods ("sir!", with a small servo whirr) as Zod starts; random
-//    start offset and speed, never in lockstep. Both sounds are logged in OzSoundLog ("ZodBoys").
-//  - Look: their own TeamLit materials (red team paint on the shoulders), a warm rim spot on their shoulders from Zod's side and a
-//    faint warm back light on the rendering layer of the stage; `boysShade` darkens them a little (TeamPaint.Charred) so the
-//    foreground reads as depth and Zod stays the brightest thing in the shot. No shadows cast (nothing falls on Zod).
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                      
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                                
+                                                                                    
+                                                                                                                                       
+                                                                                                                                      
+                                                                                       
+                                                                                                                                
+                                                                                                                               
+                                                                                                                           
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                              
+                                                                                                  
+                                                                                                                                   
+                                                                                                                             
+                                                                                                                      
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -48,22 +51,24 @@ namespace OpenZ
         sealed class Boy
         {
             public GameObject go; public Transform t, head, spine; public Animator anim; public TeamPaint paint;
-            public int who; public string idleState = "idle"; public float scaleOverride = -1f, jawSign = 1f;
+            public int who; public string idleState = "idle"; public float scaleOverride = -1f, jawSign = 1f;   // task_alan_brad_briefing: 0 grunt, 1 Alan, 2 Brad
             public Transform mouth, can, canR; public Quaternion mouthRest = Quaternion.identity; public Renderer[] rends;
             public Vector3 lipsLocal;                                                                 // the lips in the MOUTH node's space (zero = the node sits at them)
             public Vector3 basePos; public Quaternion baseRot; public Vector3 face; public float speed = 1f, seed, nodAt = -10f, shuffleAt = -10f, shuffleDir = 1f;
             public bool stepDone, servoDone;
+            // task_owner_1930_alanbrad_spin_antics: the animated pose of the overlaid bones this frame (base) and what the overlays left (out)
             public Quaternion spineBase, spineOut, headBase, headOut; public bool poseOk;
         }
 
-        // ------------------------------------------------------------------------------------------------ overlay base pose
-        // Cause, measured in Play: the
-        // Animator does not rewrite a bone whose clip curve is constant. Alan's HandsClasped and Brad's ArmsCrossed hold the Spine still, so
-        // the bone overlays below (breathing, the nod, the BoysCut talk / shy beats, Alan's hunch) were applied on top of LAST frame's
-        // result: Alan's spine turned ~7 deg per frame (a full turn every second), Brad's swung back and forth. The plan shot plays Talk,
-        // which animates the spine, so it looked right there. Every overlay now starts from the bone's animated pose: a bone still
-        // holding last frame's output gets last frame's animated pose back first (BoysPoseIn), and the output is remembered after the
-        // last overlay (BoysPoseOut). A bone the Animator did write is taken as is.
+                                                                                                                             
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                             
+                                                                                                                                       
+                                                                                                                                          
+                                                                                                                                   
+                                                                                                                                      
+                                                                                    
         void BoysPoseIn()
         {
             foreach (var b in boys)
@@ -132,7 +137,7 @@ namespace OpenZ
         void BuildBoys()
         {
             if (boysBuilt) return;
-            bool ab = BuildAlanBrad();
+            bool ab = BuildAlanBrad();                                                                    // task_alan_brad_briefing: the boys are Alan + Brad (grunts = the fallback)
             var prefab = ab ? null : GruntPrefab(out boysSource);
             if (!ab && !prefab) { Debug.LogWarning("[ZodCameo] the boys: no grunt prefab (" + boysSource + "): lines open on Zod as before"); return; }
             boysBuilt = true;
@@ -149,6 +154,7 @@ namespace OpenZ
                     r.lightProbeUsage = LightProbeUsage.Off;
                     if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
                 }
+                                                                                                                                         
                 // scene (the grunt kit head = the domed helmet with the antenna); their bare BS-01 heads show
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true))
                     if (r.name.Contains("Kit") && r.name.Contains("Head")) { r.enabled = false; BoysHatsHidden++; }
@@ -209,17 +215,17 @@ namespace OpenZ
                 Vector3 toZod = new Vector3(-pos.x, 0f, -pos.z).normalized;
                 b.face = Quaternion.Euler(0f, p.w, 0f) * toZod;
                 b.basePos = pos; b.baseRot = Quaternion.LookRotation(-b.face, Vector3.up);          // BS-01 models face -Z
-                b.t.localPosition = pos; b.t.localRotation = b.baseRot; b.t.localScale = Vector3.one * (b.scaleOverride > 0f ? b.scaleOverride : Mathf.Clamp(p.z, 0.5f, 1.3f));
+                b.t.localPosition = pos; b.t.localRotation = b.baseRot; b.t.localScale = Vector3.one * (b.scaleOverride > 0f ? b.scaleOverride : Mathf.Clamp(p.z, 0.5f, 1.3f));   // task_alan_brad_briefing
                 if (b.paint) b.paint.Charred = boysShade;
-                OpeningLook(b);
+                OpeningLook(b);                                                                         // task_alan_brad_briefing
                 b.go.SetActive(true);
                 if (b.anim && b.anim.runtimeAnimatorController)
                 {   // their idle, desynced (random phase, +-4 % speed)
                     b.speed = Random.Range(0.96f, 1.04f); b.anim.speed = frozen ? 0f : b.speed;
-                    b.anim.Play(b.idleState, 0, Random.value);
+                    b.anim.Play(b.idleState, 0, Random.value);                                     // task_alan_brad_briefing: Alan HandsClasped, Brad ArmsCrossed
                     b.anim.Update(0f);
                 }
-                // big one shifts his weight as the window opens, the small one nods as Zod starts ("You two!")
+                                                                                                               
                 b.shuffleAt = i == 0 ? clock + 0.12f : -10f; b.shuffleDir = Random.value < 0.5f ? -1f : 1f;
                 b.stepDone = i != 0; b.servoDone = false;
                 b.nodAt = i == 1 ? clock + Mathf.Max(0.2f, boysHold - 0.15f) : clock + boysHold + 0.25f;
@@ -237,9 +243,9 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>
-        /// cut back to the over-the-shoulder shot on the boys for Alan's line (hold s), then the push in to Zod again. talk: Alan (the big
-        /// one) bobs his head as he speaks; shy: he hangs his head (looks down, shoulders a little in) for the whole beat.</summary>
+                                                                                                                                             
+                                                                                                                                           
+                                                                                                                                     
         public bool BoysCut(float hold, bool shy)
         {
             if (!BeginBoys(Mathf.Max(0.3f, hold), 0.45f)) return false;
@@ -269,10 +275,10 @@ namespace OpenZ
         {
             bool was = boysOn;
             boysOn = false; BoysK = 0f;
-            foreach (var b in boys) if (b.go && b.go.activeSelf) { PoseClean(b); b.go.SetActive(false); }
+            foreach (var b in boys) if (b.go && b.go.activeSelf) { PoseClean(b); b.go.SetActive(false); }   // task_owner_1930_alanbrad_spin_antics
             if (boysRim) boysRim.enabled = false;
             if (boysBackLight) boysBackLight.enabled = false;
-            EndFront();
+            EndFront();                                                                                   // task_alan_brad_briefing
             if (was) UpdateWantFraming();                                                              // a gesture's wider framing waited for the push
         }
 
@@ -318,8 +324,8 @@ namespace OpenZ
                     b.spine.rotation = Quaternion.AngleAxis(1.1f * Mathf.Sin((t + b.seed) * 2f * Mathf.PI * 0.3f), axisW) * b.spine.rotation;
                 if (b.head)                                                                           // the nod: down and back up in 0.42 s
                     b.head.rotation = Quaternion.AngleAxis(11f * Bump((t - b.nodAt) / 0.42f), axisW) * b.head.rotation;
-                if (b == TalkBoy && t >= boysTalkT0 && t < boysTalkUntil + 0.4f)
-                {
+                if (b == TalkBoy && t >= boysTalkT0 && t < boysTalkUntil + 0.4f)                          // task_alan_brad_briefing: Alan wherever he stands
+                {   // task_endings_fix_v2: Alan's line (BoysCut)
                     float on = Smoother((t - boysTalkT0) / 0.3f) * (1f - Smoother((t - boysTalkUntil) / 0.4f));
                     if (boysShy)
                     {   // shy: the head hangs (28 deg down) and turns a little away to his side so it reads from behind, the back curls

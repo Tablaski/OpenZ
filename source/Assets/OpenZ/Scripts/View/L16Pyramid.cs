@@ -5,21 +5,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: a stepped pyramid in three stages like a rock (intact, damaged at half its hit points, a rubble mound when the
-    /// rules destroy it). It sits beside the DetailProp of the same object: the detail path binds it to its map item
-    /// (ZWorld.L16Pyramids.cs, uid = this object's name), knocks on hits and calls the break on the death event; this component
-    /// owns what is the pyramid's own:
-    /// <list type="bullet">
-    /// <item>the hit test is the stepped shape, not a cylinder (a round that passes over a lower tier does not chip it);</item>
-    /// <item>half hit points: the intact shape goes, the damaged one shows (the top and the temple down on the stair, the tree
-    /// over), with dust, flying stone and the rock crumble sound; fire bowls on its ledges fall and go out;</item>
-    /// <item>destroyed: what stands sinks into a dust cloud while the mound (the detail's RUIN_ child) takes its place, stone flies,
-    /// the rock crash sounds. The tiles under it stay closed (level data).</item>
-    /// </list>
-    /// Stone that flies = the released rock chunk meshes in the pyramid's stone. View only.
-    /// Play check: Stage, LastEvent.
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                                     
+                                                                                                                                
+                                       
+                            
+                                                                                                                                
+                                                                                                                               
+                                                                                                                   
+                                                                                                                                     
+                                                                                  
+               
+                                                                                            
+                                     
+                  
     [RequireComponent(typeof(DetailProp))]
     public sealed class L16Pyramid : MonoBehaviour
     {
@@ -58,6 +58,18 @@ namespace OpenZ
             y /= Mathf.Max(0.01f, size);
             if (y < 0f || y > TopY) return -1f;
             return (y <= PlatformY ? Mathf.Lerp(FootHalf, TopHalf, y / PlatformY) : TempleHalf) * size;
+        }
+
+        /// <summary>bullets_straight (View/ShotLine.cs): a world point inside a pyramid's stepped shape (the rubble mound is not).</summary>
+        public static bool Inside(Vector3 p)
+        {
+            for (int i = 0; i < All.Count; i++)
+            {
+                var y = All[i]; if (y.Stage >= 2) continue;
+                var l = p - y.transform.position; float h = y.HalfAt(l.y);
+                if (h > 0f && Mathf.Abs(l.x) <= h && Mathf.Abs(l.z) <= h) return true;
+            }
+            return false;
         }
 
         bool ShotHits(Vector3 a, Vector3 b)

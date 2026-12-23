@@ -5,34 +5,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// DV108 hero squads, the view (the rules: Sim/ZHeroSquad.cs). View only: nothing here writes the sim.
-    ///  * Models: each member is drawn with its own prefab Resources/OpenZ/HeroSquad/Z_hero_&lt;member&gt; (the real Alan and Brad on
-    ///    humanoid rigs that play the grunt's unit animations: built by the editor menu OpenZ/Hero Squad/1 Build hero prefabs), in
-    ///    the team's colour (<see cref="OzHeroLook"/>). Missing prefab: the grunt's own prefab, with a warning in the log.
-    ///  * Placement: the level data's hero entries are EXTRA squads (Sim/ZHeroSquad.cs): nothing of the scene is hidden or replaced.
-    ///    A hero made at run time (out of a vehicle, a gun or a troop carrier) is drawn as itself too (<see cref="SpawnView"/>).
-    ///  * The campfire of the entry ("camp": [x, y]): <see cref="OzHeroCampfire"/>, made with the squad. With "start": "lounger" the
-    ///    camp is laid out round it (<see cref="OzHeroCampPlan"/>): the two loungers side by side in a shallow V FACING the fire, a
-    ///    clear gap of OzHeroCampPlan.CampGap m between the fire and their foot ends, each parasol beside its lounger on the outer
-    ///    side; the fire stands in front of them on their middle (the "camp" tile is then only where the plan falls back to).
-    ///  * Size: the members are drawn heroes' size (Alan AlanToGrunt x a grunt, Brad AlanToGrunt / AlanToBrad: clearly bigger than
-    ///    a grunt); the map's pick box, frame and health bar of a hero follow it (<see cref="Tall"/>).
-    ///  * Shot sound: a hero's shot plays one of its three gun sounds at random (never the same twice in a row), on the grunt's shot
-    ///    channel at the grunt's shot gain; the clips are levelled to the grunt's bolt bank and enter the shot leveller with their
-    ///    measured loudness, as the bolts do.
-    ///  * Level start ("start": "lounger" in the level data): each member lies in the sun-lounger antic from the first frames,
-    ///    on the antic's own lounger laid out for the standard game view; a click, an order, a hit or an enemy near ends it the
-    ///    antic's own way (the lounger and parasol pop out with its puff and sound; nothing is left on the ground).
-    ///  * Every place a unit's name or picture shows: the unit panel and its crew line (a vehicle, gun or troop carrier they sit in),
-    ///    the help call, the map's hover label, the end screen's face: while the two are together (<see cref="OzHeroPair"/>) the
-    ///    squad's name and its picture of both (Resources/OpenZ/UI/PortraitsHero/portrait_&lt;kind&gt;_&lt;red|blue&gt;); apart (one died,
-    ///    one sits in a vehicle or gun, the squad split) each one his own name ("ALAN" / "BRAD") and his own picture
-    ///    (portrait_&lt;member&gt;_&lt;red|blue&gt;), all rendered by the editor menu OpenZ/Hero Squad/2 Render portraits; a missing picture:
-    ///    the pair's, then the grunt's. The crew line: both aboard = the squad's name, one = his. The end screen's face stays the pair.
-    ///  * Antics: their own rule (<see cref="OzHeroAntics"/>, <see cref="OzHeroAnticPlan"/>): only the drinking antic, every 30 s of
-    ///    idle with no enemy around; the standing idle animation stays a grunt's.
-    /// </summary>
+                 
+                                                                                                           
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                           
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                              
+                                                                                                                                   
+                                                                                                       
+                                                                                                                                     
+                                                                                                                                   
+                                              
+                                                                                                                               
+                                                                                                                                
+                                                                                                                    
+                                                                                                                                      
+                                                                                                                                 
+                                                                                                                                           
+                                                                                                                     
+                                                                                                                                              
+                                                                                                                                        
+                                                                                                                                     
+                                                                                  
+                  
     public sealed class OzHeroSquadView : MonoBehaviour
     {
         public const string PrefabDir = "OpenZ/HeroSquad/", PortraitDir = "OpenZ/UI/PortraitsHero/";
@@ -54,8 +54,10 @@ namespace OpenZ
         public static float AlanToBrad => (float)OzHeroCampPlan.AlanToBrad;
         /// <summary>How many times a grunt's height this robot is drawn (1 for every robot that is not a hero): the map's pick box,
         /// selection frame and health bar of a robot use it.</summary>
-        public static float Tall(ZObject o)
+        public static float Tall(ZObject o) => BoardingView.HatchFigureTall(o, OzRobotScale.Times(TallOwn(o), o));   /* 1.5 R3.25: x the drawn robot size (TallOwn itself at 100 %, View/OzRobotScale.cs) */   // 1.4 DV171 fix round 4: a driver growing out of a tank's hatch: his boxes at his drawn size (View/BoardingView.VehicleExit.cs)
+        static float TallOwn(ZObject o)
         {
+            if (o != null && o.IsEvilZod) return OzEvilZodView.Tall * OzEvilZodView.Size(o);                                       // DV161
             if (o == null || !o.IsHero) return 1f;
             return o.HeroMemberName == "brad" ? AlanToGrunt / Mathf.Max(0.5f, AlanToBrad) : AlanToGrunt;
         }
@@ -70,7 +72,7 @@ namespace OpenZ
         static void Say(string s) { if (Log.Count > 200) Log.RemoveAt(0); Log.Add(s); Debug.Log("[OpenZ HeroSquad] " + s); }
 
         readonly List<UnitView> toLounge = new List<UnitView>();
-        /// <summary>Campfires asked at the level start before the level's own fires (L16Fires) were there to copy: made as soon as they are.</summary>
+                                                                                                                                                       
         readonly List<Vector2Int> pendingCamps = new List<Vector2Int>();
         /// <summary>The start camps (a lounger start with a campfire): laid out once both members can lie down.</summary>
         sealed class CampJob { public ZMapData.Obj entry; public readonly List<UnitView> views = new List<UnitView>(); public bool laid, fireMade, hasFire; public Vector3 fire; }
@@ -122,7 +124,7 @@ namespace OpenZ
         static UnitView MakeView(ZGame g, ZObject o, Transform parent)
         {
             string member = o.HeroMemberName ?? "brad";
-            OzHeroShotSound.Load();                                                                        // item 225: the shot takes load with the first hero view; the log line says what was found where
+            OzHeroShotSound.Load();                                                                                                                                                                         
             var prefab = Resources.Load<GameObject>(PrefabDir + "Z_hero_" + member);
             if (!prefab) { prefab = g.Prefab("Z_bs01_" + o.Type); FallbackViews++; Say($"no prefab {PrefabDir}Z_hero_{member} (menu OpenZ/Hero Squad/1 Build hero prefabs): drawn as a {o.Type}"); }
             if (!prefab) return null;
@@ -200,6 +202,8 @@ namespace OpenZ
                     Say($"camp: the members were not ready to lie down after {LoungeTrySeconds:0} s: the antic's own spots, the fire on its tile");
                 }
             }
+            // Level 1 continues the holiday. Leave the space between the sunbeds empty.
+            if (job.laid && ZGame.I && ZGame.I.level == "L01") job.fireMade = true;
             if (!job.fireMade && job.laid && (CampSourceReady() || since > LoungeTrySeconds))
             {
                 job.fireMade = true;
@@ -321,7 +325,7 @@ namespace OpenZ
         {
             var g = ZGame.I; if (!au || !g || g.World == null) return false;
             var o = g.World.GetAny(shooterId); if (o == null || !o.IsHero) return false;
-            OzHeroShotSound.Play(shooterId, from, au);                                                   // item 225: ONE event "hero_shot", its takes = every clip of one folder, never silent (OzHeroShotSound.cs)
+            OzHeroShotSound.Play(shooterId, from, au);                                                                                                                                                              
             ShotsPlayed++;
             return true;
         }
@@ -329,8 +333,8 @@ namespace OpenZ
         // ------------------------------------------------------------------ unit panel
         static readonly Dictionary<string, Texture2D> portraits = new Dictionary<string, Texture2D>();
 
-        /// <summary>The hero squad's own picture for this unit: the pair's while the two are together, his own when apart
-        /// (<see cref="OzHeroPair"/>); a missing picture: the pair's, then <paramref name="other"/> (every other unit too).</summary>
+                                                                                                                          
+                                                                                                                                      
         public static Texture PortraitOr(ZObject u, Texture other)
         {
             if (u == null || !u.IsHero) return other;
@@ -341,6 +345,15 @@ namespace OpenZ
 
         static Texture Portrait(ZHeroKind k, Team team) => k == null ? null : PortraitKey(OzHeroPair.KindKey(k), team);
 
+        /// <summary>1.2 item 2 (the shuttle's faces of who is aboard, UI/OpenZHud.ShuttleAboard.cs): one member's own picture
+        /// (portrait_brad_red), member -1 = the kind's picture of all of them; a missing picture: the kind's; null = none.</summary>
+        public static Texture MemberPortrait(ZHeroKind k, int member, Team team)
+        {
+            if (k == null) return null;
+            Texture t = member >= 0 && k.Members != null && member < k.Members.Length ? PortraitKey(k.Members[member], team) : null;
+            return t ? t : Portrait(k, team);
+        }
+
         static Texture2D PortraitKey(string who, Team team)
         {
             if (string.IsNullOrEmpty(who)) return null;
@@ -349,12 +362,12 @@ namespace OpenZ
             return t;
         }
 
-        /// <summary>The hero squad's name for this unit: "ALAN &amp; BRAD" while together, "ALAN" / "BRAD" apart (or
-        /// <paramref name="other"/> for every other unit).</summary>
+                                                                                                                     
+                                                                     
         public static string NameOr(ZObject u, string other) => u != null && u.IsHero ? OzHeroPair.NameOf(u) ?? u.Hero.Name : other;
 
-        /// <summary>The unit panel's crew line: the hero squad's name when both members sit in the vehicle's drivers (false) or
-        /// passengers (true), the one member's name when one does, else <paramref name="other"/> (the crew robot type's name).</summary>
+                                                                                                                                
+                                                                                                                                         
         public static string CrewNameOr(ZObject v, bool passengers, string other) => OzHeroPair.CrewName(v, passengers) ?? other;
 
         // ------------------------------------------------------------------ the end screen's face (the team's most numerous robot kind)

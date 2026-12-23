@@ -5,20 +5,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Rocket 1 is the sim's own medium-tank missile (CombatView.MissileFired launches it from the LEFT pod; its MissileExploded is
-    /// the one sim hit, full Zod damage). Rocket 2 is queued here: it leaves the RIGHT pod GapMin-GapMax s later and lands beside
-    /// the real impact. Both land with the same half-size blast (LegacyMatch.MechRocket), so on screen the pair reads as one shot
-    /// split in two; the twin is cosmetic (OpenZFxPlayer.QuietBlast: no damage, no prop breaking). Pod tubes alternate per shot
-    /// (L0/R2, then L1/R3). Pure view: no sim object, event or damage.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                  
+                                               
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                
+                                                                       
+                  
     [DefaultExecutionOrder(55)]
     public class MechRockets : MonoBehaviour
     {
         public const float GapMin = 0.15f, GapMax = 0.25f, TwinSpread = 0.9f, KickM = 0.12f, KickTime = 0.16f;
         public static readonly string[] MuzzlesL = { "MechRocketMuzzle_L0", "MechRocketMuzzle_L1" }, MuzzlesR = { "MechRocketMuzzle_R2", "MechRocketMuzzle_R3" };
 
-        struct Pending { public float at, flight; public int shooter, tube, id; public Vector3 to; }
+        struct Pending { public bool sky; public float at, flight; public int shooter, tube, id; public Vector3 to; }
         struct Landing { public float at; public Vector3 pos; public int shooter, id; }
         readonly List<Pending> launches = new List<Pending>();
         readonly List<Landing> landings = new List<Landing>();
@@ -52,18 +56,20 @@ namespace OpenZ
             var t = Find(av.transform, MuzzlesL[k % 2]);
             if (!t) return fallback;
             if (g) For(g).Kick(Find(av.transform, "MechRocketPod_L"));
+            if (OzFpsView.Socket(av,t,out var seen)) return seen;
+            OpenZFxPlayer.NoteTube(t, Vector3.back, FxWeapon.Rocket);                                 // k92, item 135: rocket 1 leaves this pod tube's mouth along the tube (View/OpenZFxPlayer.K92.cs)
             return t.position;
         }
 
         /// <summary>CombatView.MissileFired (medium), after rocket 1 left: queues rocket 2 from the right pod.</summary>
-        public static void Follow(ZGame g, ZObject a, UnitView av, Vector3 to, float delay)
+        public static void Follow(ZGame g, ZObject a, UnitView av, Vector3 to, float delay, bool emptySky = false)
         {
             if (!g || a == null || !av || av.Dying) return;
             int k = shotIndex.TryGetValue(a.Id, out var n) ? n : 0; shotIndex[a.Id] = k + 1;
             float speed = Mathf.Max(0.25f, g.gameSpeed);
             var off = Random.insideUnitCircle * TwinSpread;
-            var p = to + new Vector3(off.x, 0f, off.y); p.y = OzShuttleAim.SalvoEndY(to, p, g.GroundY(p.x, p.z) + 0.25f);   // DV118: beside the flying shuttle
-            For(g).launches.Add(new Pending { at = Time.time + Random.Range(GapMin, GapMax) / speed, flight = Mathf.Max(0.05f, delay), shooter = a.Id,
+            var p = to + new Vector3(off.x, 0f, off.y); p.y = emptySky ? to.y : ShotLine.TwinY(to, p, g.GroundY(p.x, p.z) + 0.25f);   // DV118: beside the flying shuttle
+            For(g).launches.Add(new Pending { sky = emptySky, at = Time.time + Random.Range(GapMin, GapMax) / speed, flight = Mathf.Max(0.05f, delay), shooter = a.Id,
                                               tube = k % 2, to = p, id = (a.Id * 7919 + k * 131 + 17) & 0x3fffffff });
         }
 
@@ -84,13 +90,18 @@ namespace OpenZ
             var o = v.Obj;
             if (o == null || o.Destroyed || o.Owner == Team.Neutral) return;                          // killed / driver sniped between the two
             var m = Find(v.transform, MuzzlesR[l.tube]);
-            var from = m ? m.position : v.MuzzlePos();
+            bool mounted=OzFpsView.Socket(v,m,out var seen);
+            var from = mounted ? seen : m ? m.position : v.MuzzlePos();
+            if (m && !mounted) OpenZFxPlayer.NoteTube(m, Vector3.back, FxWeapon.Rocket);                          // k92, item 135: its twin leaves the right pod tube's mouth along the tube
             Kick(Find(v.transform, "MechRocketPod_R"));
+            OzFpsView.KickMountedRound(v);
+            if (ShotLine.Cut(from, ref l.to, ref l.flight, FxWeapon.Rocket, null, l.sky ? null : o.AttackObject))
+                l.sky = false;        // bullets_straight: the twin ends on what it meets too, its landing with it
             float flight = l.flight;
-            LegacyMatch.Launch(o, "medium", from, l.to, flight, FxManager.I);
+            LegacyMatch.Launch(o, "medium", from, l.to, flight, FxManager.I, l.sky);                           // The shooter project's rocket: flash, exhaust, smoke trail, halo
             LegacyMatch.LaunchSound("medium", from, l.shooter, CombatAudio.I);
             OzSoundV3.Flight("medium", from, l.to, flight, l.shooter, CombatAudio.I);                 // sound_v3: the twin flies audibly too
-            landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(flight, game.gameSpeed), pos = l.to, shooter = l.shooter, id = l.id });
+            if (!l.sky) landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(flight, game.gameSpeed), pos = l.to, shooter = l.shooter, id = l.id });
             Twins++;
         }
 

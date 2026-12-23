@@ -2,36 +2,36 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// OpenZ deviation DV134 (level 17 "Car Park", on top of DV118's playable shuttle and K256f's EMPTY shuttle): two shuttles of the
-    /// level's own, made at map load, deterministic (fixed places from this file's data, no random draw, no clock):
-    ///  * THE CAR-PARK SHUTTLE, every difficulty: one EMPTY shuttle (no pilot, nobody aboard, the null team: the rules of
-    ///    Sim/ZWorld.ShuttleEmpty.cs) in the free bay of the east car park's first row, the red side, beside the row's light tank, nose
-    ///    south like the row's vehicles (<see cref="L17CarParkShuttleSpot"/>). Only the player takes it: a human team's squad ORDERED into it
-    ///    (its leader becomes the pilot, the ship turns to the squad's team). The CPU never does: every shuttle is left out of "an empty
-    ///    vehicle anyone can enter" (ZObject.CanBeEntered), so the CPU's target lists (ZBot.CollectOurTargets_3 / MatchTargets_3), its car
-    ///    park drive (DV37, ZBot.CarParkRound), the Electrobot's pick and every automatic grab (DV38 / DV55 / DV84) skip it; an ENTER that
-    ///    nobody ordered is dropped (ZObject.ShuttleEmptyAutoDrop); a CPU team's order on it is refused (ZObject.ShuttleEmptyTakes: a human
-    ///    team only). Neutral, it is no target of anyone's automatic fire either (ZObject.CheckPassiveEngageCore skips the null team, and
-    ///    the CPU lists only enemy-owned vehicles); a blast meant for something else can still hurt it like any vehicle. Taken by the
-    ///    player it is the player's shuttle (a target like any of the player's units).
-    ///  * THE FORT SHUTTLE, the battlefield screen's SHUTTLE box (UI/OzShuttleStart.cs; EASY and MEDIUM, the box on, as on level 16): the
-    ///    player's crewed shuttle (its pilot, <see cref="ZWorld.ShuttleTeam"/>, red) parked in the quiet pocket east of the red fort, between
-    ///    the fort's north-east tower, the red robot factory's back and the east cliffs, its ramp to the north-west (toward the fort's gate
-    ///    side) (<see cref="L17FortShuttleSpot"/>). It is <see cref="ZWorld.PlayableShuttle"/>. HARD or the box off: no fort shuttle.
-    ///  * Both are made right after DV66 has re-parked the start vehicles (ZWorld.ClearExitLanes), so every object of the map, every DV66
-    ///    move and the HEAD START places stay as they were; they take the next free ids. Each spot is checked with the landing spot rule on
-    ///    its exact heading (ZWorld.ShuttlePadFreeAt); if the map ever changed under it, the nearest tile within
-    ///    <see cref="L17SpotSearchTiles"/> tiles that takes the ship is used (counted, <see cref="L17ShuttlesMoved"/>), else none is made.
-    ///  * The places were chosen by numbers (the kit's headless measure: every place the landing rule takes, against every vehicle, gun,
-    ///    building, flag, item, drawn prop, exit lane, gate face, the paths the CPU's units use, the walk from the fort's gate): the car-park
-    ///    bay keeps 7.8 m from the nearest vehicle, 7.7 m from the robot factory south of it, 3.0 m from the nearest drawn prop (a mooring
-    ///    bollard) and its ramp lane 1.4 m from the nearest bollard; the fort pocket keeps 7.2 m from the nearest vehicle, 10.1 m from the
-    ///    nearest building, no unit's path crosses it, a 25 m walk from the gate.
-    /// Switches: <see cref="L17ShuttlesDeviation"/> (the game: on, off in 'Zod exact'; headless default off, so every older check keeps its
-    /// numbers) and <see cref="L17StartShuttle"/> (the box's answer at the level start). Needs DV118 on (ShuttlePlayableDeviation) and
-    /// the shuttle rule on (ShuttleOn: always on level 17). Levels 2 and 16 never see any of it (the map file is tested).
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                    
+                                                                                                                          
+                                                                                                                                        
+                                                                                                                                              
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                      
+                                                                                       
+                                                                                                                                          
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                 
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                              
+                                                                                                                                           
+                                                                                                                                           
+                                                                                  
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                                          
+                  
     public sealed partial class ZWorld
     {
         /// <summary>DV134 switch (off = level 17 as before: no shuttle of its own).</summary>
@@ -52,11 +52,11 @@ namespace OpenZ.Sim
         /// <summary>Shuttles this rule made at map load, and those that could not stand on their own place (0 on the map as it is).</summary>
         public int L17ShuttlesMade { get; private set; }
         public int L17ShuttlesMoved { get; private set; }
-        /// <summary>Why a spot made nothing ("" = both as wanted).</summary>
+                                                                             
         public string L17ShuttleWhy { get; private set; } = "";
 
         /// <summary>The view (OzPlayableShuttle.Spawn): this level's shuttles are drawn from the unit prefab (there is no scene ship).</summary>
-        public static bool L17DrawnFromPrefab(ZWorld w) => w != null && w.L17ShuttlesMade > 0;
+        public static bool L17DrawnFromPrefab(ZWorld w) => w != null && (w.L17ShuttlesMade > 0 || w.L18ShuttlesMade > 0);   // 1.5 DV200 (kit level18_rules): level 18's ship too (Sim/ZWorld.L18Rules.cs)
 
         /// <summary>ZWorld.Create hook, right after ClearExitLanes (DV66): the car-park shuttle, then the fort shuttle when the box asks.</summary>
         void AddL17Shuttles()

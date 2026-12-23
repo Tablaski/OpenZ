@@ -3,21 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The v3 bazooka mesh is split (Models/RobotsV3/Split: the tube + the brass warhead = its two
-    /// cone / collar pieces, child BS01_Tough_Warhead of the weapon mesh). On the exact launch frame (WeaponsV2Runner.DoLaunch, or
-    /// CombatView's fallback launch) the warhead is hidden: the flying rocket takes over and the dark bore shows. SlideLen before the
-    /// sim's reload is over (the Tough's attack_speed 1.442 s / game speed, minus SeatMargin so it is seated before the next shot) the
-    /// warhead slides out of the bore to its seat, clicks with a small overshoot, and plays wpn_tough_reload (sound_v3's reload clip:
-    /// in view, camera below 95 m, the event's own cooldown). A knocked-down Tough reloads once it is up, a dying one stays as it is,
-    /// a Tough that boards a vehicle (view disabled) comes back loaded. View only: the sim is untouched.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                         
+                  
     [DisallowMultipleComponent]
     public sealed class ToughWarhead : MonoBehaviour
     {
         public const string PartName = "BS01_Tough_Warhead";
         public static float SlideLen = 0.3f, SeatMargin = 0.12f, SlideDepth = 0.19f, ClickLen = 0.09f;
-        /// <summary>Proof counters: launches that emptied a tube, reloads seated, reload sounds fired.</summary>
+                                                                                                                 
         public static int Emptied, Seated, Sounds;
         public static bool Verbose;
 

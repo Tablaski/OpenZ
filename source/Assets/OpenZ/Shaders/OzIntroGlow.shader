@@ -1,3 +1,4 @@
+// task_intro_cutscene: additive glow for the intro's engine flames, the nuke flash and its glow ring (HDR colour, blooms).
 // uv.y = 0 at the nozzle / centre, 1 at the tip / rim; the colour fades out toward the tip with a white-hot core near 0.
 Shader "OpenZ/Intro/Glow"
 {

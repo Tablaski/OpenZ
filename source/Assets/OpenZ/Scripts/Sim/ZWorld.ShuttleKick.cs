@@ -2,42 +2,42 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV129, the shuttle's kickflip becomes a rule (on top of DV118; the view's flip: View/OzShuttleKickflip.Core.cs and
-    /// View/OzPlayableShuttle.Kickflip.cs). Deterministic: the rules' own clock, the ship's state and hashed rolls only (no random draw is
-    /// added to the world's generator, no frame time).
-    ///  * THE FLIP WINDOW: <see cref="ZWorld.ShuttleKickSec"/> s (the view's curve, 2.5 s). It is opened by the player's double click
-    ///    (the view asks <see cref="ZWorld.ShuttleKickOrder"/> on the frame its flip pops) or by the ship itself (the evasive self-flip,
-    ///    below). Never two at once: while a window (or its speed's way out) runs, every other start is refused.
-    ///  * THE DASH (the spiral): the ship speeds up along its facing through the window, smoothly, and slows back to its cruise:
-    ///    extra speed = (<see cref="ZWorld.ShuttleKickPeak"/> - 1) x its speed at the start x B(t / T), B = 64 u^3 (1 - u)^3 (0 at both
-    ///    ends with its rate and its acceleration: no step; its peak, the top speed x ShuttleKickPeak, at the middle of the roll's fast
-    ///    part). It arrives sooner by that extra way (about 1.6 s of cruise). The extra speed is added to the flight model's own speed
-    ///    (the S-curve, the turns and the planned stop stay as they were); the start test asks for the whole flip, its extra way, the
-    ///    planned stop and a margin before the goal or the next middle point of a route.
-    ///  * THE WAY OUT: a new order (a goal more than <see cref="ZWorld.ShuttleKickSameGoalPx"/> px from the flip's): the extra speed eases
-    ///    to 0 over <see cref="ZWorld.ShuttleKickEaseSec"/> s (a quintic from its value, rate and acceleration), and the flight model turns
-    ///    onto the new course as always; a new order in the pop (before <see cref="ZWorld.ShuttleKickPopSec"/>, well before the roll) also closes the window (the
-    ///    view eases its pop back). A new order to a near point ahead can start the planned stop while the extra speed still runs: the
-    ///    extra speed then eases out over a short quintic (at most <see cref="ZWorld.ShuttleKickTieMaxSec"/> s, at least
-    ///    <see cref="ZWorld.ShuttleKickTieMinSec"/> s) along the stop's line and the stop is planned that much shorter, so the two together
-    ///    end exactly on the goal (no step in the speed); a goal too near for the flight model's stop gets its settle hop instead (the
-    ///    same eased way onto the goal, the extra speed's way out over the shortest length). Only when the stop's line is not the facing
-    ///    (the ship already past the goal) or the cruise ends any other way (a destroyed ship, a hand placement, the descent) is the extra
-    ///    speed dropped at once (counted).
-    ///  * EVASION: while the window is open the ship is a harder target: a gun's hit chance at it x <see cref="ZWorld.ShuttleKickHitMul"/>
-    ///    (the same single roll of the world's generator, so the draws stay the same); a rocket or shell fired at it then reaches it with
-    ///    that share (a hashed roll per shot: the others are aimed past its hull and burst behind it), and a blast already in flight that
-    ///    would reach it does so with that share (a hashed roll). Hits sound and count as before.
-    ///  * THE EVASIVE SELF-FLIP (instead of the view's 5 % flip by itself): on a long flight (at least
-    ///    <see cref="ZWorld.ShuttleKickSelfMinRemainM"/> m left to the goal or the next middle point, at least
-    ///    <see cref="ZWorld.ShuttleKickSelfFlownM"/> m flown since the take-off: never near a take-off or a landing), in the steady cruise
-    ///    at cruise height, when enemy fire is aimed at it (a rocket or shell in flight at it, a gun's roll at it or a hit within
-    ///    <see cref="ZWorld.ShuttleKickShotHoldSec"/> s) without a pause for its reaction time (0.5 .. 1.0 s, hashed per flip), and at
-    ///    least <see cref="ZWorld.ShuttleKickCooldownSec"/> s after the end of its last flip: it flips by itself.
-    /// Switch: <see cref="ZWorld.ShuttleKickDeviation"/> (on; off = DV118 as it was: the flip is a picture only). Matters only while DV118
-    /// makes shuttles.
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                                           
+                                                       
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                 
+                                                                                                                                 
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                      
+                                                                                         
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                                                  
+                                                                                                                                       
+                                                                                                                         
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                           
+                                           
+                                                                                                                                           
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                  
+                                                                                                       
+                                                                                                               
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                                                       
+                                                                                                                  
+                                                                                                                                           
+                       
+                  
     public partial class ZObject
     {
         /// <summary>DV129: seconds into the flip's window (-1 = none), whether that flip is the ship's own (evasive), flips started.</summary>
@@ -54,7 +54,7 @@ namespace OpenZ.Sim
         /// <summary>DV129 counts: planned stops that took over the extra speed's way out (the extra speed eased out along the stop's line), of
         /// them settle hops (the goal too near for the stop).</summary>
         public int ShuttleKickTies, ShuttleKickTieHops;
-        /// <summary>DV129: why the last start test said no ("" = it could start).</summary>
+                                                                                            
         public string ShuttleKickWhy { get; private set; } = "";
         /// <summary>DV129: the world time of the last gun roll at this ship (hit or miss).</summary>
         public double ShuttleShotAt = -1e9;
@@ -332,9 +332,9 @@ namespace OpenZ.Sim
         /// reaction time (s, hashed per flip), the pause after any flip (s).</summary>
         public static double ShuttleKickSelfMinRemainM = 45.0, ShuttleKickSelfFlownM = 12.0, ShuttleKickSelfSpeed = 0.8, ShuttleKickSelfAccel = 0.15, ShuttleKickSelfTurnDeg = 8.0;
         public static double ShuttleKickShotHoldSec = 1.0, ShuttleKickReactMinSec = 0.5, ShuttleKickReactMaxSec = 1.0, ShuttleKickCooldownSec = 10.0;
-        /// <summary>DV129 counts (all shuttles): gun rolls at a flipping ship, of them hits, misses the flip made (they would have hit);
-        /// rockets / shells fired at a flipping ship, of them aimed past it; blasts in flight that reached a flipping ship's radius, of them
-        /// dodged; flips the player asked for, refused.</summary>
+                                                                                                                                         
+                                                                                                                                             
+                                                                  
         public static int ShuttleKickShots, ShuttleKickShotHits, ShuttleKickShotDodged, ShuttleKickRockets, ShuttleKickRocketsPast, ShuttleKickBlastRolls, ShuttleKickBlastDodged, ShuttleKickOrders, ShuttleKickOrdersRefused;
 
         /// <summary>DV129: the player's double click flip pops now (View/OzPlayableShuttle.KickEvade.cs, the frame its flip starts): the

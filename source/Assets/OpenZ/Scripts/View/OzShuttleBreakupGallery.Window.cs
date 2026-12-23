@@ -3,19 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The break-up proof's fort-gun stages G19 and K3 (test only): their time window follows the rules' reload. The fort's big gun fires
-    /// every 30 s of game time (DV25) after its lay, so a fixed 90 s of frames held two shells at most when the first shell came late, and
-    /// K3's kill came about 13 s after the window (run 28: the gun was ready, but its first shell left 30-60 s into the window).
-    /// <list type="bullet">
-    /// <item>At the start, in game time: the time until the gun is ready again (its reload or lay still running) + the lay +
-    /// (<see cref="FortShells"/> - 1) reloads + the lob's flight to the ship + <see cref="FortSpareSec"/>, never shorter than the old
-    /// <see cref="FortMinSec"/> s.</item>
-    /// <item>When the first shell leaves (however late): the window stays open at least (<see cref="FortShells"/> - 1) reloads + the
-    /// lob's flight + <see cref="FortSpareSec"/> after it, so the rules' reload always has room for the shells counted.</item>
-    /// <item><see cref="FortRealCapSec"/> s of real time is the last stop.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                           
+                                                                                                                                 
+                            
+                                                                                                                             
+                                                                                                                                      
+                                          
+                                                                                                                                     
+                                                                                                                               
+                                                                                  
+               
+                  
     public sealed partial class OzShuttleBreakupGallery
     {
         /// <summary>Shells the window holds (G19 counts 3; K3 has 3 tries); spare game time (s); the real-time stop (s).</summary>

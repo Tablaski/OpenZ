@@ -88,7 +88,13 @@ namespace OpenZ
         }
 
         /// <summary>One antic sound event (AudioDirector logs it in OzSoundLog with its outcome).</summary>
-        public static void Sound(string id, Vector3 at, int emitter, float volMul = 1f) => AudioDirector.Fire(id, at, emitter, volMul);
+        public static void Sound(string id, Vector3 at, int emitter, float volMul = 1f)
+        {
+                                                                                            
+                                                                               
+            if (OzBlueCameo.CustomsActive || ZodBriefing.HolidayClock >= 0f) return;
+            AudioDirector.Fire(id, at, emitter, volMul);
+        }
 
         /// <summary>Runs the pops (AnticDirector.LateUpdate, after the Animator and UnitView).</summary>
         public static void Step()
@@ -119,9 +125,9 @@ namespace OpenZ
             }
         }
 
-        // ------------------------------------------------------------------ prop instancing
-        /// <summary>Instantiates a prop model under a new holder. The holder is the "weapon convention" root: put it on a socket with a zero
-        /// local transform (the model keeps its own import root transform inside the holder). Every renderer gets `mat` when given.</summary>
+                                                                                             
+                                                                                                                                             
+                                                                                                                                              
         public static Transform Make(GameObject model, string name, Material mat)
         {
             if (!model) return null;

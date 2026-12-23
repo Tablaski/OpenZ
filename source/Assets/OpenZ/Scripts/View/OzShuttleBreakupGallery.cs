@@ -8,26 +8,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The K256e Play proof of the shuttle's break-up and of the weapons gallery's blast weapons (rule DV118, the third round; menu
-    /// OpenZ/V1.1/Shuttle: K256e Break-up Proof, Editor/OzShuttleBreakupGalleryMenu.cs), on level 16 in Play. Counted PASS / FAIL lines,
-    /// the whole take's sound log (flushed every 2 s, no cap), full-screen pictures from the normal RTS camera at 70 m with a FIXED camera
-    /// (it never follows the ship), strips as half-size frames in a sub-folder.
-    /// (G) the ship HOVERS (over a spot it cannot land on, so it holds still) while each blast weapon in turn fires at it from 12 m:
-    /// the electrobot's bolt, the light tank, the mech rockets, the gun cannon, the missile cannon (the review's retakes: no ground light
-    /// or shock ring under the flying ship, counted by OpenZFxPlayer's air-burst gate, and the exp2 blasts near it read from its log), the
-    /// grunts' grenades (at least 3, one on the hull, one picture with a grenade near the hull) and, moved into the blue fort's reach with
-    /// the fort's roof defenders and the other shooters round it taken out, the fort's own gun (at least 3 shells, one on the hull, a
-    /// picture of a shell in flight from the fort to the hull and one of its blast on the hull).
-    /// (K) first a light tank destroyed on open ground (the wreck the shuttle's is compared with: stills at +1.5 s and +6 s, its luma),
-    /// then four kills, each after a fresh start of the level with a squad aboard and the ship hovering: a rocket salvo (the mid-air
-    /// burst), a howitzer shell and the fort's gun (the split: a second blast, a 12-15 m scatter), rifle fire (the drop: 1.0-1.5 s tilted
-    /// and smoking, the break on the ground). Each: a 36-frame strip (0.25 s apart, from the hit to rest), the breaking / landed / 6 s
-    /// stills, the body panels' median luma by day (45-55; the intact hull and the grass beside it measured the same way), the fires and
-    /// the smoulder at 6 s, the scatter, every piece's first contact heard, the fire's crackle, no ground ring under the flying ship.
-    /// Output folder: <see cref="Folder"/> (built at run time from the project's place). Test only.
-    /// </summary>
-    public sealed partial class OzShuttleBreakupGallery : MonoBehaviour                        // K256j: + OzShuttleBreakupGallery.KeepOn.cs (the fort stages' staging)
+                 
+                                                                                                                                    
+                                                                                                                                         
+                                                                                                                                           
+                                                                                
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                 
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                    
+                  
+    public sealed partial class OzShuttleBreakupGallery : MonoBehaviour                                                                                                
     {
         public static string Report = "idle";
         /// <summary>The output folder: the work tree's records folder found upward from the project at run time
@@ -95,7 +95,7 @@ namespace OpenZ
         }
         int Played(string key) { Flush(); return soundRows.TryGetValue(key, out var r) ? r[0] : 0; }
 
-        // ------------------------------------------------------------------ helpers (as the K256b proof's)
+                                                                                                            
         ZObject Squad(string type, int tx, int ty, Team t)
         {
             OzCheatSpawner.FreeTile(W, tx, ty, 1, true, out tx, out ty);
@@ -118,7 +118,7 @@ namespace OpenZ
         bool Move(int x, int y) => W.SendWaypoints(me, s, new[] { new ZWaypoint { mode = WpMode.Move, x = x, y = y, playerGiven = true } });
         bool Enter(ZObject sq) => sq != null && W.SendWaypoints(me, sq, new[] { new ZWaypoint { mode = WpMode.Enter, refId = s.Id, x = s.CenterX, y = s.CenterY, playerGiven = true } });
         void Attack(ZObject o) { if (o != null && !o.Destroyed && s != null) W.SendWaypoints(them, o, new[] { new ZWaypoint { mode = WpMode.Attack, refId = s.Id, x = s.CenterX, y = s.CenterY, attackTo = true } }); }
-        /// <summary>The staging's shooters (or the fort's defenders) leave without a trace (no death drawn): out of the rules, their views gone.</summary>
+                                                                                                                                                           
         void Clear(List<ZObject> list)
         {
             foreach (var o in list)
@@ -134,8 +134,8 @@ namespace OpenZ
         static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
         int Open(int tx, int ty, int r) { int n = 0; for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (W.Path.TilePassable(tx + i, ty + j, true)) n++; return n; }
 
-        /// <summary>A spot the ship cannot land on (so it hovers there and holds still), flat distance minM-maxM m from nearW, with open
-        /// ground round it (the pieces fall on grass) and, when asked, the shooters' row 12 m to its south open: the nearest of the most open.</summary>
+                                                                                                                                         
+                                                                                                                                                         
         int[] HoverSpot(Vector3 nearW, float minM, float maxM, bool shooters, System.Func<int, int, bool> also = null)
         {
             int[] best = null; float bestScore = float.MaxValue;

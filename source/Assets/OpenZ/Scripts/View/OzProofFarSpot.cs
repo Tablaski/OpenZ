@@ -5,25 +5,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K419b, the kickflip proofs' far landing spot (test only; K344 / K390 Kickflip Proof, K411 Kickflip-by-itself Proof). The far
-    /// stages want a free landing spot 42-60 m from the landed ship and click it on screen. From the level-start view (the camera on
-    /// the ship at 70 m, FOV 32 deg, pitch 55 deg) the click box (0.18-0.82 across, 0.30-0.82 up: clear of the HUD panels) reaches only
-    /// about 25 m to the sides of the ship, so run 27D and run 28 found no spot at all (:
-    /// k1, k2, k4, k5, k6 never flew).
-    /// <para><see cref="Frame"/>: every free, landable spot 42-60 m round the ship (9 rings x 48 bearings, the rules' own pad test and
-    /// the view's landable test, as the proofs did), then the camera is put over the middle between the ship and the spot, at 70 m
-    /// first and higher (80, 90, 100, 115 m: RTS heights, high and wide) only when 70 m cannot hold both; the first spot that sits in the
-    /// click box with the ship in view is taken and its screen point returned. The camera stays there for the click (the proof sets its
-    /// own height and follow right after the order).</para>
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                         
+                                       
+                                                                                                                                       
+                                                                                                                                   
+                                                                                                                                          
+                                                                                                                                        
+                                                            
+                  
     public static class OzProofFarSpot
     {
         /// <summary>The click box (viewport) the spot must sit in, and the looser box the ship must sit in.</summary>
         public const float SpotX0 = 0.18f, SpotX1 = 0.82f, SpotY0 = 0.30f, SpotY1 = 0.82f, ShipX0 = 0.06f, ShipX1 = 0.94f, ShipY0 = 0.22f, ShipY1 = 0.94f;
         /// <summary>Camera heights tried (m), lowest first.</summary>
         public static readonly float[] Heights = { 70f, 80f, 90f, 100f, 115f };
-        /// <summary>Proof counts: spots framed, searches with no spot; the last framing's height and distance.</summary>
+                                                                                                                         
         public static int Framed, NotFound; public static float LastHeight, LastDistM;
 
         static bool In(Vector3 vp, float x0, float x1, float y0, float y1) => vp.z > 0f && vp.x >= x0 && vp.x <= x1 && vp.y >= y0 && vp.y <= y1;

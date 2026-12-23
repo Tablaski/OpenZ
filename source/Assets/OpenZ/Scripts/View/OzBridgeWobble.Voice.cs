@@ -4,23 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The plank bridge's wobble sounds, through the game's sound table (Resources/OpenZ/Audio/openz_sound_events.json) and
-    /// AudioDirector, driven by the wobble itself:
-    /// - bld_bridge_plank_knock: a loose plank knocks (one knock or two in a row) each time a vehicle's contact reaches a pile row
-    ///   (every 2 m, where the water rings start);
-    /// - bld_bridge_wood_creak: the planks creak as the span sags under a moving vehicle (the pace of Creak: a jeep every 2.5-4 s,
-    ///   tanks about once a second, the heavy tank and the rocket launcher twice a second), and softly under robots on foot (every
-    ///   1.6-3 s while any walks on a deck);
-    /// - bld_bridge_beam_groan: the long groan of the beams when a tank's weight comes onto the span, and 1 in 4 creaks of the heaviest class;
-    /// - bld_bridge_rope_strain: the rope rails strain on the sway of the span (every 2-3.4 s; a jeep's lighter sway every 3.5-5 s).
-    /// Weight: robots 0.4, jeep 0.55, tanks 0.8, heavy tank and rocket launcher 1.0 of the event's level, times 0.75-1 with speed;
-    /// the rope strain also grows with the span's sway. The earlier clips of this script (the plank creaks, the load creak, the rope
-    /// creak) are variations of these events now, and still play on the bridge's own source when no sound table is loaded. The plank
-    /// rumble loop and the spring-back behind the last axle stay as they were.
-    /// Sound log: AudioDirector's own line for every sound ("AD", the event, the clip, PLAY or why not) and one "L16" line saying why
-    /// (what moved, the weight class).
-    /// </summary>
+                 
+                                                                                                                            
+                                                   
+                                                                                                                                   
+                                                   
+                                                                                                                                   
+                                                                                                                                   
+                                             
+                                                                                                                                               
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                     
+                                                                               
+                                                                                                                                      
+                                       
+                  
     public sealed partial class OzBridgeWobble
     {
         public const string KnockEv = "bld_bridge_plank_knock", CreakEv = "bld_bridge_wood_creak", GroanEv = "bld_bridge_beam_groan", RopeEv = "bld_bridge_rope_strain";

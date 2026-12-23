@@ -9,18 +9,21 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// a soft skirt that ends at h = 0) drawn with the level's own ground material (Sand.shader, role 2: ground paint by UV0 + the
-    /// crater decal by UV1), the ground under it cut by a clip in every Sand pass (role 1, global _OzCraters[12]).
-    /// Heights: the patch is seated per vertex on the RENDERED ground (TrackSurface.RenderY), its collider (COL_CRATER) on the
-    /// terrain collider. GroundY / TerrainY / track marks / scorches / FX ground add the crater's polar-grid height (built from the
-    /// imported collider mesh, so no axis convention is assumed) while it eases in over 0.25 s; then the terrain collider chunk
-    /// under it is swapped for a copy with the bowl cut out (baked in a job, no main-thread cook) and the bowl collider goes live:
-    /// ragdolls, debris, wheels and cans rest IN the crater. The sim is untouched (view only: paths and line of sight ignore it).
-    /// At most 12; each is removed after ~2 min only when off screen with nothing resting in it.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                                                                                                                            
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                   
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                 
+                  
     [DefaultExecutionOrder(104)]
-    public sealed class CraterField : MonoBehaviour
+    public sealed partial class CraterField : MonoBehaviour
     {
         public const string Pref = "oz_deformable_ground";
         public const string Label = "EXPERIMENTAL · DEFORMABLE GROUND";
@@ -33,7 +36,7 @@ namespace OpenZ
 
         public static bool Enabled
         {
-            get => PlayerPrefs.GetInt(Pref, 1) == 1;
+            get => PlayerPrefs.GetInt(Pref, 1) == 1;                                   // task_owner_defaults_1830: default ON
             set
             {
                 PlayerPrefs.SetInt(Pref, value ? 1 : 0); PlayerPrefs.Save();
@@ -92,15 +95,15 @@ namespace OpenZ
             public Mesh pending; public JobHandle job; public bool busy; public readonly List<Crater> pendingSet = new List<Crater>();
         }
 
-        /// <summary>Bakes ONE mesh off the main thread. Crash fix (native "pure virtual function" in Physics.BakeMesh): a mesh
-        /// must never be baked by two threads at once, nor while a collider uses it. The rules, all kept by ScheduleChunk:
-        /// <list type="bullet">
-        /// <item>a job gets only the brand-new cut mesh of its chunk, which nothing else knows until the job is completed</item>
-        /// <item>a chunk's original mesh (already baked, maybe in use by its collider) is never baked again</item>
-        /// <item>a crater's own bowl mesh is baked once, on the main thread, when the crater is made (Spawn), never in a job</item>
-        /// <item>the jobs run one after the other (each depends on the one before: <see cref="bakeChain"/>)</item>
-        /// <item>the main thread touches a job's mesh (assign, destroy) only after job.Complete()</item>
-        /// </list></summary>
+                                                                                                                               
+                                                                                                                           
+                                
+                                                                                                                                 
+                                                                                                                   
+                                                                                                                                    
+                                                                                                                   
+                                                                                                         
+                             
         struct BakeJob : IJob
         {
             public int id; public MeshColliderCookingOptions opt;
@@ -200,6 +203,7 @@ namespace OpenZ
             }
             catch (System.Exception e) { failed = true; Debug.LogError("[OpenZ Craters] init failed, deformable ground off this match: " + e); return; }
             ready = true;
+            ZGame.GroundGridDirtyAll("deformable ground ready");                            // 1.4 perf_ground_grid: its chunks now carry the walk layer
             if (System.Array.Exists(FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None), r => System.Array.Exists(r.sharedMaterials, m => m && m.shader && m.shader.name == LayeredGround)))   // K264: by the ground's own shader, not the map kind
             {   // the layered ground is laid on by world position on every terrain mesh (ground, stream beds, rock walls, apron):
                 // each of them is cut under a crater, so no neighbouring mesh shows through a bowl at a border
@@ -473,7 +477,7 @@ namespace OpenZ
             // only a brand-new cut mesh goes to a job (see BakeJob): never the chunk's original, never the mesh its collider uses
             bool fresh = ch.pending && ch.pending != ch.orig && ch.pending != ch.mc.sharedMesh && ch.pending.vertexCount >= 3;
             if (fresh) { ch.job = new BakeJob { id = ch.pending.GetInstanceID(), opt = ch.mc.cookingOptions }.Schedule(bakeChain); bakeChain = ch.job; bakeJobs++; }
-            else ch.job = default;                                                          // nothing to bake: "completed" at once
+            else ch.job = default;                                                                                                 
             ch.busy = true;
         }
 
@@ -509,13 +513,13 @@ namespace OpenZ
             foreach (var k in craters.ToArray()) if (k.removing && !k.dead && k.chunks.TrueForAll(c2 => !c2.busy)) Kill(k);
         }
 
-        // ------------------------------------------------------------------------------------------------ self test
-        /// <summary>Self test of the collider bake path (the check for the bake crash fix). Each round makes up to <see cref="Cap"/>
-        /// craters in ONE frame on neighbouring chunk corners (a crater there lies on 2-4 chunks and shares them with the next
-        /// one: the case that crashed), lets 0-3 frames pass while the bake jobs run, removes some craters one by one (which
-        /// re-schedules busy chunks) and clears the rest; every 4th round waits until the craters are live first (the swap path).
-        /// Start it in a running level: StartCoroutine(CraterField.SelfTest(200, Debug.Log)); or start the game with
-        /// "-oz-craterselftest 200" (it loads L17, runs the test, writes the result to the log and quits).</summary>
+                                                                                                                     
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                             
+                                                                                                                                  
+                                                                                                                     
+                                                                                                                     
         public static System.Collections.IEnumerator SelfTest(int rounds, System.Action<string> done)
         {
             float t0 = Time.realtimeSinceStartup;
@@ -593,23 +597,24 @@ namespace OpenZ
             string result = null;
             yield return SelfTest(rounds, s => result = s);
             Debug.Log("[OpenZ Craters] self test " + (result ?? "FAILED: no result"));
-            Application.Quit(result != null && result.StartsWith("PASSED") ? 0 : 3);
+            OzQuit.ExitCode = result != null && result.StartsWith("PASSED") ? 0 : 3;                       // 1.5 kit quit_loading_crash_r5: the Windows end (View/OzQuit.cs step 6) leaves with it
+            Application.Quit(OzQuit.ExitCode);
         }
 
         // ------------------------------------------------------------------------------------------------ placement
         public static void OnBlast(Vector3 at, float s, FxBlastKind kind)
         {
-            if (!Enabled) return;
+            if (!Enabled || OzUeHooks.NoGroundDressing) return;                                     // 1.2 item 6: not on the Unit editor's code-drawn floor (its patches are the levels' ground)
             var f = Ensure();
             if (!f.ready) return;
             if (kind == FxBlastKind.Nuke || kind == FxBlastKind.Crate || kind == FxBlastKind.Debris || kind == FxBlastKind.Grenade) return;
             if (s < MinStrength) { f.Reject("small blast"); return; }
-            float chance = s >= 1.6f ? 0.7f : 0.45f;
+            float chance = s >= 1.6f ? 0.7f : 0.45f;                                                                                            
             if (Random.value > chance) { f.Reject("chance"); return; }
             f.TrySpawn(at, s, kind.ToString(), false);
         }
 
-        /// <summary>Proof / test: a crater at the ground point under the screen centre (the filter still applies; chance skipped).</summary>
+                                                                                                                                             
         public static string TestAtScreenCentre(float s = 1.7f)
         {
             if (!Enabled) return "deformable ground is OFF (Options)";
@@ -699,8 +704,15 @@ namespace OpenZ
             return ZGame.I ? ZGame.I.GroundY(x, z) : 0f;
         }
 
-        // ------------------------------------------------------------------------------------------------ spawn / seat
-        static readonly string[] SandDecals = { "CraterDecal_Sand_01_Mul", "CraterDecal_Sand_02_Mul", "CraterDecal_Sand_03_Mul" }, PavedDecals = { "CraterDecal_Paved_01", "CraterDecal_Paved_02" };
+                                                                                                                        
+                                                                                                                                                                 
+                                                                                                                                                                  
+                                                                                                                                                          
+                                                                                                                                                       
+                                                                                                                                                 
+                                          
+        public static Color PavedClodTint = new Color(0.27f, 0.26f, 0.245f, 1f);
+        static readonly string[] SandDecals = { "CraterDecal_Sand_01_NoRing_Mul", "CraterDecal_Sand_02_NoRing_Mul", "CraterDecal_Sand_03_NoRing_Mul" }, PavedDecals = { "CraterDecal_Paved_01_NoRing_Mul", "CraterDecal_Paved_02_NoRing_Mul" };
 
         void Spawn(Variant v, Vector3 at, float s, (Renderer r, Bounds b, Vector3 ua, Vector3 va, Material m, int slot) gu, bool paved, string src)
         {
@@ -725,7 +737,7 @@ namespace OpenZ
             c.patch.vertices = c.pBase; c.patch.uv = uv0; c.patch.uv2 = uv1; c.patch.triangles = v.ptri;
             var pg = new GameObject("Patch"); pg.transform.SetParent(c.root.transform, false); pg.layer = gu.r.gameObject.layer;
             pg.AddComponent<MeshFilter>().sharedMesh = c.patch;
-            c.patchR = pg.AddComponent<MeshRenderer>(); c.patchR.sharedMaterial = PatchMaterial(gu.m, paved ? PavedDecals[Random.Range(0, PavedDecals.Length)] : SandDecals[Random.Range(0, SandDecals.Length)], !paved);
+            c.patchR = pg.AddComponent<MeshRenderer>(); c.patchR.sharedMaterial = PatchMaterial(gu.m, paved ? PavedDecals[Random.Range(0, PavedDecals.Length)] : SandDecals[Random.Range(0, SandDecals.Length)], true);   // scorch_soft_edges (1.5): every decal is a 2x multiply (was: !paved)
             c.patchR.shadowCastingMode = ShadowCastingMode.Off; c.patchR.receiveShadows = true;
             c.patchR.renderingLayerMask = gu.r.renderingLayerMask;
             {   // the ground's per-slot overrides (ShoreBeach paint B on L02) drawn on the patch too, so paint and patch match; role 2 on top
@@ -743,13 +755,14 @@ namespace OpenZ
             var kg = new GameObject("Clods"); kg.transform.SetParent(c.root.transform, false); kg.layer = pg.layer;
             kg.AddComponent<MeshFilter>().sharedMesh = c.clods;
             c.clodR = kg.AddComponent<MeshRenderer>(); c.clodR.sharedMaterial = kitMat; c.clodR.enabled = false; c.clodR.shadowCastingMode = ShadowCastingMode.On;
+            if (paved && PavedClodTint.a > 0f) { var kb = new MaterialPropertyBlock(); kb.SetColor("_BaseColor", PavedClodTint); c.clodR.SetPropertyBlock(kb); }   // 1.5 last_small_fixes: dark clods on a dark road
             // bowl collider on the terrain collider's heights (live once the chunk under it is swapped)
             if (physicsOk)
             {
                 var cvw = new Vector3[v.cv.Length];
                 for (int i = 0; i < cvw.Length; i++) { var w = c.ToWorld(v.cv[i]); cvw[i] = new Vector3(w.x, OrigY(w.x, w.z, c.c.y) + v.cv[i].y, w.z); }
                 c.colMesh = new Mesh { name = c.root.name + "_col" }; c.colMesh.vertices = cvw; c.colMesh.triangles = v.ctri; c.colMesh.RecalculateBounds();
-                bakeChain.Complete();                                                            // strict: no bake job runs while the main thread bakes
+                bakeChain.Complete();                                                                                                                   
                 Physics.BakeMesh(c.colMesh.GetInstanceID(), false, orig.cookingOptions);        // crash fix: once, here, never in a job (it was baked by every chunk job at once)
                 var cgo = new GameObject("COL_Crater") { layer = ZGame.WalkLayer }; cgo.transform.SetParent(c.root.transform, false);
                 c.col = cgo.AddComponent<MeshCollider>(); c.col.enabled = false; c.col.cookingOptions = orig.cookingOptions; c.col.sharedMaterial = orig.sharedMaterial;
@@ -762,6 +775,7 @@ namespace OpenZ
                 }
             }
             craters.Add(c); spawned++;
+            GridHold(c);                                                                       // 1.4 perf_ground_grid: GroundY casts its ray here until the crater is gone (View/CraterField.GroundGrid.cs)
             Seat(c);
             Mirror(); PushGlobals();
             foreach (var ch in c.chunks) ScheduleChunk(ch);
@@ -926,6 +940,7 @@ namespace OpenZ
         {
             if (c.dead) return;
             c.dead = true;
+            GridRelease(c);                                                                    // 1.4 perf_ground_grid: its ground is baked again once settled
             foreach (var ch in c.chunks) ch.craters.Remove(c);
             if (c.col) craterCols.Remove(c.col);
             ScorchDecals.ClearIn(c.c, c.v.R);
@@ -966,7 +981,10 @@ namespace OpenZ
             for (int i = 0; i < n; i++)
             {
                 var c = act[i];
-                glob[k++] = new Vector4(c.c.x, c.c.z, c.v.R * Mathf.Cos(Mathf.PI / 64f) - 0.002f, c.ease);   // the clip circle = the render patch's 64-gon inner circle
+                // scorch_ring_fix (1.5): the clip circle = the render patch's 64-gon inner circle minus 4 cm (was 2 mm): with only 2 mm, a millimetre of height
+                // difference between the patch rim and the real ground let oblique pixels hit neither (a dotted light circle round every crater); the patch now
+                // overlaps the ground in a 4 cm band where its decal is exactly neutral (alpha 0 from 0.96 R). OzGunZone.Tiles reads this value + 0.1 m.
+                glob[k++] = new Vector4(c.c.x, c.c.z, c.v.R * Mathf.Cos(Mathf.PI / 64f) - 0.04f, c.ease);
             }
             for (; k < Cap; k++) glob[k] = Vector4.zero;
             Shader.SetGlobalVectorArray(CratersId, glob);

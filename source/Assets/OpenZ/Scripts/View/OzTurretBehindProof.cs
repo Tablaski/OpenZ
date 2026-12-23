@@ -6,20 +6,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K433 Play proof (item 432, View/UnitAim.BehindFix.cs): a missile cannon whose target stands behind it turns round and fires from
-    /// the front. Any level in Play (menu OpenZ/V1.1/Combat: K433 Turret Behind Proof, Editor/OzTurretBehindMenu.cs). Set-up on a free
-    /// open spot away from every other unit: a red missile cannon and, 6 tiles east of it, a blue laser squad that cannot be hurt and does
-    /// no harm (the cannon's punching bags, as in CombatViewCheck). Trials: the moment the cannon has its laser target, its turret is put
-    /// at rest with the barrels pointing (180 + eps) deg away from it, then 3.5 s are watched:
-    ///  eps 0, +1, -1, +2.5, -2.5, +4, -4 (straight behind, inside the old lock band) and 90, -135 (ordinary turns, unchanged):
-    ///   on the laser within 2.0 s; every rocket leaves from the front (the gun's own tube error at launch, UnitAim's counts, at most
-    ///   20 deg; the old fault gave about 175) and none leaves tubes that point away; still on it after 2 s (within 25 deg);
-    ///  the split case really happened (UnitAim.BehindFixed rose in the straight-behind trial);
-    ///  comparison (INFO, not counted): eps 0 with the fix off for that one trial (then on again): today's lock, if it shows.
-    /// Pictures from the normal RTS camera: the fix on and the fix off, 1.5 s into the straight-behind trial.
-    /// Output: <see cref="Folder"/> (a folder of the work tree's records, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                          
+                                                                                               
+                                                                                                                                
+                                                                                                                                      
+                                                                                                                             
+                                                                                                
+                                                                                                                              
+                                                                                                              
+                                                                                                                
+                  
     public sealed class OzTurretBehindProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -92,7 +92,7 @@ namespace OpenZ
             try
             {
                 if (W == null) { Check("a game is running in Play", false); yield break; }
-                int bots = W.Bots.Count; W.Bots.Clear();                                              // as the K408 proof: no CPU orders the test squad away
+                int bots = W.Bots.Count; W.Bots.Clear();                                                                                                     
                 Log($"set-up: CPU removed {bots} (for the rest of this Play session)");
                 if (!FindSpot(out int cx, out int cy)) { Check("a free open spot on this level", false); yield break; }
                 cannon = W.CreateObject("cannon", "missile_cannon", cx * 16, cy * 16, Team.Red); g.SpawnUnitView(cannon);

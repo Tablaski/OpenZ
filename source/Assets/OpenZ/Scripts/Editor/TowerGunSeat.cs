@@ -11,19 +11,20 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// tower gun on the upper-left of the dark cap plate, no plinth, barrel toward the fort). Cause: two placement rules. UnitView seats
-    /// a tower cannon at run time (TowerMounts: base plate / turn axis on the measured plate centre, on the plinth, outward), but the
-    /// saved scenes still hold OpenZSetup.FortRoofY's placement (root on a 0.5 m raycast average of the cap's corner region, 35 cm
-    /// below the plate, root +z outward) and the plinths only exist at run time. Every edit-mode Game / Scene view, every edit-mode
-    /// capture and the first frames of a level show that: L02 gun_49_72 59 cm off (20 W, 56 N), L17 howitzers 23-86 cm off, all 35 cm
-    /// sunk and turned 84-175 deg off the tower diagonal. The socket audit only printed it as INFO ("UnitView reseats it at run time").
-    ///
-    /// This seats every tower cannon of the open scene with the SAME rule as Play (TowerMounts.ApplySeat), bakes the 4 plinths per
-    /// fort into the scene (root OZ_TowerMounts_Baked, hidden by TowerMounts.Build in Play, which builds its own identical ones),
-    /// and gates both: OpenZ > Tower Guns > Gate (edit) here, and the Play gate (TowerGunGate: 4 types x every pad, top-down captures).
-    /// OpenZSetup.BuildLevel calls SeatAll too, so a level rebuild cannot bring the old placement back.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                        
+       
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                        
+                                                                                                        
+                  
     public static class TowerGunSeat
     {
         public const float TolXZ = 0.05f, TolY = 0.01f, TolDeg = 1f, TolPlinth = 0.01f;
@@ -60,8 +61,9 @@ namespace OpenZ.EditorTools
 
         static Transform Axis(Transform unit) => unit.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.EndsWith("TurretYaw"));
 
-        /// <summary>Base-plate centre measured from the base part's own geometry (the largest-footprint renderer that does not turn
-        /// </summary>
+                                                                                                                                    
+                                                                                                                                                     
+                                                                                                                                                    
         public static bool BaseCentre(Transform unit, out Vector3 centre, out float bottom)
         {
             centre = default; bottom = 0f; float best = -1f; var axis = Axis(unit);
@@ -94,7 +96,7 @@ namespace OpenZ.EditorTools
         public static void SeatBothLevels()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) { Debug.LogWarning("[TowerGunSeat] stop Play first"); return; }
-            EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();                             // save rule (the project rules), no modal dialog (editor scripts)
+            EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();                             //                                                          
             string back = SceneManager.GetActiveScene().path;
             foreach (var lv in Levels)
             {
@@ -162,8 +164,8 @@ namespace OpenZ.EditorTools
             return m;
         }
 
-        /// <summary>The run-time plinths (TowerMounts.Build: PadWorld, fort yaw, MountMesh, steel + dark) baked into the scene so edit
-        /// mode shows what Play shows. Rebuilt from scratch each time (idempotent).</summary>
+                                                                                                                                       
+                                                                                              
         static string BakePlinths(Scene scene, List<Fort> forts)
         {
             foreach (var r in scene.GetRootGameObjects()) if (r.name == TowerMounts.BakedRootName) Undo.DestroyObjectImmediate(r);
@@ -199,9 +201,9 @@ namespace OpenZ.EditorTools
             TowerGunGate.Run();
         }
 
-        /// <summary>Edit-mode gate for the open level: every scene tower cannon's turn axis and base plate within 5 cm of its pad
-        /// centre, root on the plinth top within 1 cm, rest heading on the tower diagonal within 1 deg; 4 baked plinths per fort on
-        /// </summary>
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                          
         public static string Gate(bool write)
         {
             var sb = new StringBuilder(); int fail = 0, n = 0;

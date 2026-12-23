@@ -21,7 +21,7 @@ namespace OpenZ
         [Range(4, 8)] public int sides = 6;
         [System.NonSerialized] public bool Suspended;
 
-        // flat cells of textures/BS01_Kit_BaseColor.png (kitpal.py layout: 8 x 8 cells of 128 px in a 1024 atlas)
+                                                                                                                  
         static readonly Vector2 UvBrass = new Vector2(0.6875f, 0.8125f), UvLink = new Vector2(0.9375f, 0.8125f),
                                 UvRubber = new Vector2(0.4375f, 0.6875f), UvFerrule = new Vector2(0.8125f, 0.8125f);
 
@@ -34,6 +34,8 @@ namespace OpenZ
             mf = GetComponent<MeshFilter>(); mr = GetComponent<MeshRenderer>();
             mesh = new Mesh { name = "BS01KitCable" };                 // never shared: a cloned unit gets its own
             mesh.MarkDynamic();
+            cachedMesh = null;
+            ozBuilt = false;
             mf.sharedMesh = mesh;
         }
 
@@ -43,7 +45,117 @@ namespace OpenZ
             mesh = null;
         }
 
-        void LateUpdate() => Rebuild();
+                                                                                                                                   
+        public static bool OzFast = true;
+                                                                        
+        public static long OzSkipped;
+        UnitView ozView; bool ozLooked, ozBuilt; Vector3[] ozCtrl, ozFrameN, ozFrameB;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void OzBoot()
+        {
+            OzFast = CacheGeometry = true; OzSkipped = 0;
+            if (!OzRelease.IsRelease)
+            {
+                try
+                {
+                    var a = System.Environment.GetCommandLineArgs();
+                    for (int i = 0; i < a.Length; i++)
+                    {
+                        if (string.Equals(a[i], "-ozuncachedcables", System.StringComparison.OrdinalIgnoreCase)) CacheGeometry = false;
+                        if (string.Equals(a[i], "-ozperfold", System.StringComparison.OrdinalIgnoreCase)) OzFast = false;
+                        if (string.Equals(a[i], "-ozcable", System.StringComparison.OrdinalIgnoreCase) && i + 1 < a.Length) OzFast = a[i + 1].Trim() != "0";
+                    }
+                }
+                catch { }
+            }
+            Debug.Log("[OpenZ Perf] belt and hose " + (OzFast ? "on (not rebuilt while the robot is unseen, work arrays kept)" : "OFF (as 1.5)"));
+        }
+
+        // A ring belongs to one moving path point. Duplicate end vertices retain
+        // their per-segment UV and sleeve radius, including the two seam sides.
+        Mesh cachedMesh;
+        int cachedN, cachedSides;
+        Style cachedStyle;
+        Vector2[] circle;
+        bool[] raised;
+        public static bool CacheGeometry = true;
+
+        void PrepareTopology(int segments)
+        {
+            if (circle == null || circle.Length != sides)
+            {
+                circle = new Vector2[sides];
+                for (int j = 0; j < sides; j++)
+                {
+                    float angle = j * Mathf.PI * 2 / sides;
+                    circle[j] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                }
+            }
+            if (raised == null || raised.Length != segments) raised = new bool[segments];
+            int ti = 0;
+            for (int k = 0; k < segments; k++)
+            {
+                float f = (k + 0.5f) / segments;
+                bool sleeve = style != Style.Belt && (Mathf.Abs(f - 0.12f) < 0.03f || Mathf.Abs(f - 0.88f) < 0.03f || Mathf.Abs(f - 0.5f) < 0.02f);
+                raised[k] = sleeve;
+                var uv = style == Style.Belt ? ((k & 1) == 0 ? UvBrass : UvLink) : (sleeve ? UvFerrule : UvRubber);
+                int start = k * sides * 2;
+                for (int j = 0; j < sides; j++)
+                {
+                    int a = start + j, b = start + (j + 1) % sides;
+                    uvs[a] = uvs[a + sides] = uv;
+                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = a + sides;
+                    tris[ti++] = b; tris[ti++] = b + sides; tris[ti++] = a + sides;
+                }
+            }
+        }
+
+        void UpdateRings(int segments, Matrix4x4 inv, Vector3[] normals, Vector3[] binormals, float r)
+        {
+            bool changed = cachedMesh != mesh || cachedN != segments || cachedSides != sides || cachedStyle != style || mesh.vertexCount != verts.Length;
+            if (changed) PrepareTopology(segments);
+            for (int k = 0; k <= segments; k++)
+            {
+                int next = k * sides * 2, prior = next - sides;
+                float r0 = k > 0 && raised[k - 1] ? r * 1.3f : r;
+                float r1 = k < segments && raised[k] ? r * 1.3f : r;
+                for (int j = 0; j < sides; j++)
+                {
+                    Vector3 direction = normals[k] * circle[j].x + binormals[k] * circle[j].y;
+                    Vector3 normal = inv.MultiplyVector(direction).normalized;
+                    if (k > 0)
+                    {
+                        verts[prior + j] = inv.MultiplyPoint3x4(path[k] + direction * r0);
+                        norms[prior + j] = normal;
+                    }
+                    if (k < segments)
+                    {
+                        verts[next + j] = k > 0 && r0 == r1 ? verts[prior + j] : inv.MultiplyPoint3x4(path[k] + direction * r1);
+                        norms[next + j] = normal;
+                    }
+                }
+            }
+            mesh.vertices = verts; mesh.normals = norms;
+            if (changed)
+            {
+                mesh.uv = uvs; mesh.colors32 = cols;
+                mesh.SetTriangles(tris, 0, false);
+                cachedMesh = mesh; cachedN = segments; cachedSides = sides; cachedStyle = style;
+            }
+            mesh.RecalculateBounds();
+        }
+
+        void LateUpdate()
+        {
+
+            if (OzFast && ozBuilt)
+            {   // 1.6 kit perf16_cable: nobody can see this robot (View/OzFarUnits.cs Unseen): its belt / hose keeps the mesh it has
+                if (!ozLooked) { ozLooked = true; ozView = GetComponentInParent<UnitView>(); }
+                if (OzFarUnits.Unseen(ozView)) { OzSkipped++; return; }
+            }
+            Rebuild(); ozBuilt = true;
+        }
 
         public void Rebuild()
         {
@@ -61,7 +173,9 @@ namespace OpenZ
 
             // control points: every span gets a sagging midpoint (gravity in world space)
             int nCtrl = points.Length * 2 - 1;
-            var ctrl = new Vector3[nCtrl];
+            Vector3[] ctrl;
+            if (OzFast) { if (ozCtrl == null || ozCtrl.Length != nCtrl) ozCtrl = new Vector3[nCtrl]; ctrl = ozCtrl; }   // 1.6 kit perf16_cable: every entry is written below
+            else ctrl = new Vector3[nCtrl];
             for (int i = 0; i < points.Length; i++)
             {
                 ctrl[i * 2] = points[i].position;
@@ -93,7 +207,9 @@ namespace OpenZ
             var inv = transform.worldToLocalMatrix;
             Vector3 tPrev = (path[1] - path[0]).normalized;
             Vector3 n0 = Vector3.Cross(tPrev, Vector3.up); if (n0.sqrMagnitude < 1e-6f) n0 = Vector3.Cross(tPrev, Vector3.right); n0.Normalize();
-            var frameN = new Vector3[nSeg + 1]; var frameB = new Vector3[nSeg + 1];
+            Vector3[] frameN, frameB;
+            if (OzFast) { if (ozFrameN == null || ozFrameN.Length != nSeg + 1) { ozFrameN = new Vector3[nSeg + 1]; ozFrameB = new Vector3[nSeg + 1]; } frameN = ozFrameN; frameB = ozFrameB; }   // 1.6 kit perf16_cable: every entry is written below
+            else { frameN = new Vector3[nSeg + 1]; frameB = new Vector3[nSeg + 1]; }
             for (int k = 0; k <= nSeg; k++)
             {   // parallel transport: no twisting when the belt swings
                 var tk = (path[Mathf.Min(k + 1, nSeg)] - path[Mathf.Max(k - 1, 0)]).normalized;
@@ -101,6 +217,12 @@ namespace OpenZ
                 frameN[k] = n0; frameB[k] = Vector3.Cross(tk, n0);
             }
             float r = radius * s;
+            if (CacheGeometry && OzFast)
+            {
+                UpdateRings(nSeg, inv, frameN, frameB, r);
+                return;
+            }
+            cachedMesh = null;
             int vi = 0, ti = 0;
             for (int k = 0; k < nSeg; k++)
             {

@@ -7,17 +7,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// the final pose of each frame (UnitView, UnitAim, OpenZWading, WeaponHold all ran), and measures:
-    ///  * STANDING robots = the base layer shows "idle" (no transition) the whole window: the largest move of each foot and toe
-    ///    bone relative to the robot's root (the idle animation itself: must stay under 1 cm) and in the world (planted: under
-    ///    1 cm unless the root itself was moved, which is listed as a glide, or the body pivoted toward a pre-aim target);
-    ///  * SIM-IDLE robots (no waypoints, not moving, no target the whole window): base-layer state changes (leg flips, must be 0);
-    ///  * squads: the spread of the idle phases (desync, never lockstep).
-    /// Only robots on screen count (>= 80 % of the frames): off screen the Animator is culled (CullUpdateTransforms) and nothing
-    /// the editor; start it with menu OpenZ/BS-01: Idle legs check (Play, 5 s) or IdleLegsCheck.Begin().
-    /// and counted culled off-screen robots.
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                        
+                                                                                                                                
+                                                                                                                               
+                                                                                                                           
+                                                                                                                                   
+                                                                          
+                                                                                                                                 
+                                                                                                                                
+                                                                                                         
+                                                                                                                               
+                                             
+                  
     [DefaultExecutionOrder(1000)]
     public class IdleLegsCheck : MonoBehaviour
     {

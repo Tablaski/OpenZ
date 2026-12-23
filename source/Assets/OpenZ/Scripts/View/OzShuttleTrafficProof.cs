@@ -7,20 +7,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K338 Play proof: several shuttles in the air (rule DV118's traffic, Sim/ZWorld.ShuttleTraffic.cs; the look, View/OzPlayableShuttle.Traffic.cs),
-    /// on any level in Play (menu OpenZ/V1.1/Shuttle: K338 Air Traffic Proof, Editor/OzShuttleTrafficMenu.cs). Counted PASS / FAIL lines and
-    /// full-screen pictures from the normal RTS camera at 70 m (uncropped), the camera on the middle of the ships. Set-up: the CPU teams removed
-    /// (so the blue ships take orders, as a second player's would), morning (day clock 0.10, held). Stages:
-    ///  T1 the testing panel's own drop (OzCheatShuttle.Spawn) of 4 shuttles, 2 red on one side, 2 blue on the other, about 80 m apart;
-    ///  T2 they swap sides (red across to the blue side, blue across to the red side: head on and crossing in the middle). Every frame: the
-    ///     rules' closest two ships in the air (middles), their silhouettes in the camera's picture, the motion off their lines turning back,
-    ///     the avoid offset's hardest acceleration, each ship's drawn height; a strip of pictures every 0.5 s while they meet;
-    ///  T3 all 4 sent to one point: they land round it, each on its own spot;
-    ///  T4 night (day clock 0.62): they swap sides again: each ship's own landing lamps for its own descent, its nose searchlight in flight, its
-    ///     own landing mark under it; pictures.
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_air_traffic_proof, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                                       
+                                                                                                                                             
+                                                                                                                                                 
+                                                                                                            
+                                                                                                                                        
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                               
+                                                                              
+                                                                                                                                                 
+                                                
+                                                                                                                                          
+                  
     public sealed class OzShuttleTrafficProof : MonoBehaviour
     {
         public static string Report = "idle";

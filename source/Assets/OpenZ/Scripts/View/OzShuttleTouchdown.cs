@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's rough landing, a CRASH landing drawn with physics (rule DV118: the rules decide it and own its timing,
-    /// ZObject.ShuttleRoughLanding / ShuttleRoughSide / ShuttleTouchdownAt / ShuttleLevelStartAt / ShuttleLevelledAt; no health is lost).
-    /// The last 0.5 s of the descent it comes in fast (5 m/s at the touch) and leaning hard (12 degrees to the side the rules name, 3.5
-    /// nose down), so one corner's pad hits first. The touch is a small rigid body, stepped at 1/120 s on the rules' clock: its height,
-    /// its roll about its forward axis and its pitch about its side axis, gravity, a spring and damper at each of its four real pad soles
-    /// against the ground under it, a pad never shown more than 3 cm in the ground (a hard stop that bounces). So the first side slams
-    /// down and bounces up (about 0.4 m), comes down on it again and its two struts give (the legs slide 0.62 m up into their pods), the
-    /// other side bangs down, it rocks and pitches; it slides on 1.1 m along its flight with the friction of its pads and slews a few
-    /// degrees (dust off the pads and a metal scrape while it slides). It comes to rest CROOKED on its four pads (about 8 degrees, the
-    /// first side's struts still down) and lies still; at the rules' levelling start the hydraulic pushes those struts out again, so it
-    /// rights itself smoothly onto its four-pad ground fit and back onto the rules' point and heading, done exactly when the rules let
-    /// the ramp, EXIT and the take-off go. OzPlayableShuttle draws the legs' strokes (the foot lamps ride on the legs). Sounds and effects,
-    /// all the game's own: the first slam = the wreck crash (the tank impact bank), the heavy metal crash, a big dust burst round the
-    /// ship and a camera kick; the second side = the debris clank; the slide = the debris scrape; the levelling = the shuttle's levelling
-    /// hydraulic and a servo whine; metal sparks at every hitting pad. Output: an additive pose (height, roll, pitch, slide, slew) that
-    /// OzPlayableShuttle puts on top of the ground fit. The numbers have a line-for-line twin off the editor: tools/c_view_touch_twin.py.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                          
+                  
     public sealed class OzShuttleTouchdown
     {
         public static float TouchSpeed = 5f, LeanDeg = 12f, PitchDeg = 3.5f, Stiff = 2600f, Damp = 48f, MaxIn = 0.03f, Bounce = 0.6f;
@@ -31,9 +31,9 @@ namespace OpenZ
         public static float BurstM = 8f, Kick = 0.4f;
         /// <summary>The rules' timing (s after the touch) when the view runs without them: crash, rest, levelling.</summary>
         public static float CrashSec = 0.8f, RestSec = 0.2f, LevelSec = 0.7f;   // K426: the rules' crash timing (was 1.4 / 1.0 / 1.2 s; Sim/ZWorld.ShuttleExitSooner.cs)
-        /// <summary>Proof: rough landings begun, pad contacts, the worst pad depth (m), the time the tilt stayed over 6 deg, levelling (s),
-        /// the most it pitched (deg), how far off the rules' level moment the drawn ship stood level (s), skid dust puffs, the first slam's
-        /// speed (m/s), the bounce after it (m), the tilt at rest (deg), the slide (m).</summary>
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                  
         public static int Rough, Contacts, SkidPuffs, Scrapes;
         public static float WorstPadIn, TiltHeld, LevelTook = -1f, PitchPeak, LevelOff = -1f, FirstSlam, BounceM, RestTiltDeg, SlideM;
         public static readonly StringBuilder Log = new StringBuilder();

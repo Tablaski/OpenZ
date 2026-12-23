@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1, the shuttle's break-up pieces as broken metal (item 375's look, for the ship). The ship's rear body breaks into curved
-    /// hull panels: open shells, not solid blocks. So their cuts are torn with the cannon's own fracture field but left open
-    /// (<see cref="Tear"/>), and every panel becomes a plate of real thickness (<see cref="Plate"/>):
-    /// <list type="bullet">
-    /// <item>the tear follows a seeded fracture surface (a tilted plane minus a height field of long bends, a mid layer, fine ripples and
-    /// small steps), each side its own field, so the edge is jagged and no two panels match; the painted lip near the tear is bent in a
-    /// few centimetres and darkened by soot (vertex colours);</item>
-    /// <item>the inside of the plate is <see cref="PlateM"/> under the painted skin: dark scorched broken steel, its texture in metres
-    /// with a turn and an offset of its own (no grid, nothing lines up), sooty near the tear, rust, straw and blue temper colours along
-    /// the rim;</item>
-    /// <item>a wall closes the plate along every torn edge (the plate's thickness seen at the break).</item>
-    /// </list>
-    /// The domes' small shard cut is the cannon's relief cut (<see cref="ReliefQuiet"/>), with the cannon's counters left as they were.
-    /// Mesh space (the ship's root space, metres). View only. Any failure falls back to the plain cut.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                             
+                                                                                                      
+                            
+                                                                                                                                          
+                                                                                                                                        
+                                                                     
+                                                                                                                                       
+                                                                                                                                        
+                       
+                                                                                                             
+               
+                                                                                                                                        
+                                                                                                       
+                  
     public static partial class OzFractureCut
     {
         // ------------------------------------------------------------------ tuning (metres)
@@ -29,7 +29,7 @@ namespace OpenZ
         /// <summary>The inside's overall level (x the broken-steel texture and the material's colour) and its wall's level.</summary>
         public static float PlateLevel = 1f, WallLevel = 0.6f;
 
-        // ------------------------------------------------------------------ proof (the shuttle's own counters; the cannon's stay its own)
+                                                                                                                                           
         public static int ShellTears, ShellPlain, Plates, PlateInnerTris, PlateWallTris, PlateEdges, ReliefCuts, ReliefPlain;
         public static float ShellMaxMs;
         public static string ShellError = "-";
@@ -117,12 +117,12 @@ namespace OpenZ
             return true;
         }
 
-        // ------------------------------------------------------------------ the plate (inside, walls) of an open panel
-        /// <summary>Makes the open panel `p` a plate: its inside (every skin triangle again, turned round, <see cref="PlateM"/> in along the
-        /// skin's averaged normal, so the inside has no cracks) and a wall along every open edge, both in the cap sub-mesh (the broken-steel
-        /// material) with their UVs in metres (one turn and offset per panel from `rnd`) and their colours (soot near the tear, rust and
-        /// temper at the rim, a slow variation). Returns the torn edges (for the ember rim). The panel's open edges are its tears: the body
-        /// it comes from is closed.</summary>
+                                                                                                                        
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                                         
+                                                                                                                                            
+                                              
         public static List<TornEdge> Plate(OzMeshSlice.Part p, System.Random rnd)
         {
             var edges = new List<TornEdge>();

@@ -10,12 +10,12 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Editor-only: drives the real Input System (queued keyboard / mouse state events, frame by frame) through the RTS
-    /// basics and checks PlayerInput's result: Ctrl+1 store, 1 recall, 1 again = camera flies, Shift+click
-    /// add/remove, Ctrl+A, double-click = all of that type on screen, Shift+right-click queue (markers) + send on release.
-    /// Report: InputSelfTest.Report (also logged).
-    /// </summary>
+                 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                           
+                                                   
+                  
     public class InputSelfTest : MonoBehaviour
     {
         public static string Report = "running";

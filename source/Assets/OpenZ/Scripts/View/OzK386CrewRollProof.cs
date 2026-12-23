@@ -94,7 +94,7 @@ namespace OpenZ
             if (ti >= 0 && ti < W.TechBonus.Length) W.TechBonus[ti] = tech0;
             BoardingView.K386On = grow0;
             if (jeepExercised == 0)
-            {
+            {                                                                                                                
                 Line("FAIL  no jeep frame exercised the fault: the hull never drew smaller while the driver was shown and no factory push moved a posed driver (see the door fits in the K386 State line and report it)");
                 fails++;
             }
@@ -148,7 +148,7 @@ namespace OpenZ
                 frame++;
             }
             if (sheet) { try { File.WriteAllBytes(Path.Combine(outDir, "k386_" + runTag + "_jeep_strip_sheet.png"), sheet.EncodeToPNG()); } catch (System.Exception) { } Destroy(sheet); }
-            // the final pose (hull full size) is the reference for the head-in-hull drift (information: the seated clip sways a little)
+                                                                                                                                        
             Vector3 headRef = Vector3.zero; float fullLossy = 1f, ratioRef = 0f; bool haveRef = false;
             for (int i = rows.Count - 1; i >= 0; i--) if (rows[i].s.shown && rows[i].s.grow >= 0.999f) { headRef = rows[i].s.headInHull; fullLossy = rows[i].lossy; ratioRef = rows[i].s.size / Mathf.Max(1e-5f, rows[i].lossy); haveRef = true; break; }
             float maxAnchor = 0f, maxSize = 0f, maxRatio = 0f, maxDrift = 0f; int shownFrames = 0, grownShown = 0;
@@ -176,7 +176,7 @@ namespace OpenZ
                 fails++; yield break;
             }
             if (!everShown)
-            {   // a buttoned-up tank: nothing of the crew is drawn while it rolls out (Zod: the lid opens only when it stops / is told)
+            {                                                                                                                           
                 Line($"PASS  {label}: {type} #{u.Id}: hull grew from {minGrow:0.000} to 1 in {(fullAt >= 0f ? fullAt.ToString("0.00") : ">16")} s; {who}: not drawn in any of the {rows.Count} sampled frames (hatch shut), nothing to be out of place");
                 passes++; yield break;
             }

@@ -7,13 +7,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// While armed (OpenZ/Deaths/Trace deaths, Play) every frame logs: the sim's MissileExploded blasts CombatView draws, the
-    /// Death events, the frame UnitView.Die runs and the death it picked (ragdoll + Zod flight / airborne / melt / pop), the robot's
-    /// hips every frame for 6 s (first frame it moved 5 cm and 25 cm, apex, landing time and distance), the death / pop sound
-    /// plays counted per frame (CombatAudio.PlayCounts), and blast reactions. On disarm it writes
-    /// Die -> first motion in frames and ms, flight time, landing distance, sound frame). View only, off unless armed.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                              
+                                                                                                  
+                                                                                                                                      
+                                                                                                                       
+                  
     [DefaultExecutionOrder(200)]
     public class OzDeathTrace : MonoBehaviour
     {
@@ -49,13 +51,13 @@ namespace OpenZ
                 Time.frameCount, Time.unscaledTime, sim, ev, id, kind, p.x, p.y, p.z, value, note));
         }
 
-        /// <summary>Proof hook (harness): every blast CombatView draws for a sim MissileExploded, with its drawn point.</summary>
+                                                                                                                                  
         public static System.Action<ZEvent, Vector3> BlastDrawn;
 
         /// <summary>CombatView, MissileExploded (after the blast is drawn).</summary>
         public static void Blast(ZEvent e, Vector3 at)
         {
-            BlastDrawn?.Invoke(e, at);                                                              // proof hook (CombatFeelProof E1), view only
+            BlastDrawn?.Invoke(e, at);                                                                                                           
             if (!Armed) return;
             inst.blasts.Add((Time.frameCount, Time.unscaledTime, at, e.radius / 8f));
             Row("blast_drawn", e.objId, e.flag ? "grenade" : e.flag2 ? "debris" : "missile", at, e.radius / 8f);
@@ -134,7 +136,7 @@ namespace OpenZ
         void Write()
         {
             done.AddRange(tracks); tracks.Clear();
-            string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../../work/records/qc"));
+            string dir = OzProofWords.Records("qc");
             try { Directory.CreateDirectory(dir); } catch { dir = Application.temporaryCachePath; }
             string stamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
             var md = new StringBuilder();

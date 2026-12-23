@@ -4,20 +4,21 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    // ============================================================================================================================
-    //  (5) OPTIONS is a centred modal now (was pinned next to the list at x 620 and 460 u wide): the same rows, 1.2x
-    //      (552 u wide on the 1080 u canvas: 552 px at 1080p, 818 px at 2560x1600; at most 80 % of the height), over a dark
-    //      scrim that blocks the list; ESC or a click on the scrim closes it (a click on the plate itself does not: a silent
-    //      blocker hot covers it, review fix), and while a modal is open the keyboard only answers Esc (Keys() hook, review fix:
-    //      W/S + Space moved and ran the list behind it). Two more rows at the end: MUSIC (the oz_music
-    //      switch that was hidden) and FULLSCREEN (native resolution, OzSettings).
-    //  (6) CONTROLS is a centred 1120 x 720 u modal with the two-column OzControlsTable and key rebinding (OzBindings).
-    //  (8) HEAD START is its own switch on every difficulty and both maps (was: greyed out unless MEDIUM + L02), readable
-    //      label, a tooltip plate on hover; MEDIUM is the default difficulty (OpenZDifficulty).
-    //  (9) a map card hover plays ui_hover (the FocusCard hook in OpenZMainMenu.cs; was ui_level_preview = demo-flyby-whoosh).
-    // Hooks in OpenZMainMenu.cs (apply.py): partial class, BuildOptions -> ExeOptions, BuildControls -> BuildControlsExe,
-    // TickSide scale x SideScale, Update -> TickExe / TickHeadTip, Keys() waits while a key is captured, the scrim's silent hover.
-    // ============================================================================================================================
+                                                                                                                                   
+                                                                                                                            
+                                                                                                                     
+                                                                                                                            
+                                                                                                                             
+                                                                                                                                 
+                                                                                                        
+                                                                                   
+                                                                                                                        
+                                                                                                                          
+                                                                                                
+                                                                                                                               
+                                                                                                                          
+                                                                                                                                   
+                                                                                                                                   
     public partial class OpenZMainMenu
     {
         const float OptionsMaxScale = 1.2f, ModalMaxH = 864f;                                                 // 80 % of the 1080 u canvas
@@ -28,7 +29,7 @@ namespace OpenZ
 
         float SideScale(Side s) => s == Side.Options ? optionsScale : s == Side.Controls ? controlsScale : s == Side.Changes ? changesScale : 1f;
 
-        /// <summary>End of BuildOptions: the two new rows, the tab strip, then the modal beside the menu list.</summary>
+                                                                                                                         
         void ExeOptions(RectTransform p)
         {
             int j = toggles.Count;                                                                             // after every row the live BuildOptions made
@@ -38,15 +39,33 @@ namespace OpenZ
                 Debug.Log($"[OpenZ Menu] music: {(v ? "ON" : "OFF")} (oz_music {(v ? 1 : 0)}, saved)");
             });
             AddToggle(p, j + 1, OzSettings.FullLabel, () => OzSettings.Fullscreen, v => OzSettings.Fullscreen = v);
-            if (OpenZ.Intro.OzIntro.Offered) AddToggle(p, j + 2, "PLAY INTRO · ON GAME START", () => OpenZ.Intro.OzIntro.Enabled, v => OpenZ.Intro.OzIntro.Enabled = v);
+            if (OpenZ.Intro.OzIntro.Offered) AddToggle(p, j + 2, "PLAY INTRO · ON GAME START", () => OpenZ.Intro.OzIntro.Enabled, v => OpenZ.Intro.OzIntro.Enabled = v);   // Good Holiday, once per launch, default ON
             exeMusicRow = toggles[j].row.Rt; exeFullRow = toggles[j + 1].row.Rt;
             AddCycle(p, toggles.Count, OzSettings.ResLabel, () => OzSettings.ResolutionName, OzSettings.StepResolution);   // RESOLUTION, under FULLSCREEN (OzSettingTips.TabRows): NATIVE (default) and the lower steps of this display (oz_res_h), saved and applied at once
             toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);   // its longest value is wider than the 170 u of a cycle row
+            { var rh = hots[hots.Count - 1]; rh.click = () => OzSettings.ResolutionClick(Shift ? -1 : 1); rh.rclick = () => OzSettings.ResolutionClick(-1); }   // 1.5 issue 8: a left click one size larger, a right click (or Shift + click) one size smaller, wherever on the row
             AddToggle(p, toggles.Count, OzOvertake.Label, () => OzOvertake.On, v => OzOvertake.On = v);         // DV105 FAST UNITS PASS SLOW ONES: oz_overtake, default OFF, from the next match (OzOvertake.cs); its tab and place come from OzSettingTips
-            AddToggle(p, toggles.Count, OzFreeCam.Label, () => OzFreeCam.On, v => OzFreeCam.On = v);         // FREE CAMERA: oz_free_camera, default OFF, live (OzFreeCam.cs); its tab and place come from OzSettingTips
+            CamControlRows(p);                                                                               // 1.4: MIDDLE MOUSE (was FREE CAMERA, its saved switch carries over), SCROLL SPEED, RIGHT-DRAG SCROLL (UI/OpenZMainMenu.CamControls.cs); tab and place from OzSettingTips
             AddCycle(p, toggles.Count, OzOverlapOption.Label, () => OzOverlapOption.Name, OzOverlapOption.Step);   // FRIENDLY UNITS OVERLAP: NO (default) / YES, oz_overlap, live (OzOverlapOption.cs); its tab and place (under HIT FLASH, GAME tab) come from OzSettingTips
-            AddCycle(p, toggles.Count, OzTrackpadScroll.Label, () => OzTrackpadScroll.Name, OzTrackpadScroll.Step);   // TRACKPAD SCROLL: ZOOM (default) / MOVE MAP, oz_trackpad_scroll, live (OzTrackpadScroll.cs); its tab and place (ADVANCED, under TOUCH · GAMEPAD) come from OzSettingTips
+            AddCycle(p, toggles.Count, OzRangeRingsOption.Label, () => OzRangeRingsOption.Name, OzRangeRingsOption.Step);   // 1.4 RANGE RINGS ON SELECTED UNITS: FADE (default) / ALWAYS, oz_range_rings, live (UI/OzRangeRingsOption.cs); GAME, under HEALTH BARS (OzSettingTips)
+            AddToggle(p, toggles.Count, OzGroupedRangeOption.Label, () => OzGroupedRangeOption.On, v => OzGroupedRangeOption.On = v);   // 1.6 kit ui16_grouped_range: GROUPED RANGE, oz_grouped_range, default ON, live (UI/OzGroupedRangeOption.cs); GAME, under RANGE RINGS (OzSettingTips)
+            if (OzTerritoryBorders.RowShown) AddCycle(p, toggles.Count, OzTerritoryBorders.Label, () => OzTerritoryBorders.Name, OzTerritoryBorders.Step);   // 1.6 kit borders16_territory: TERRITORY BORDERS NONE (default) / DOTTED LINES / STROKE, oz_territory_borders, live (View/OzTerritoryBorders.cs)
+            AddToggle(p, toggles.Count, OzTacticalPause.Label, () => OzTacticalPause.On, v => OzTacticalPause.On = v);   // 1.5 TACTICAL PAUSE: oz_tactical_pause, default OFF, live (View/OzTacticalPause.cs); GAME, last row (OzSettingTips)
+            AddCycle(p, toggles.Count, OzRobotSizeOption.Label, () => OzRobotSizeOption.Name, OzRobotSizeOption.Step);   // 1.5 R3.25 ROBOT SIZE: 60 to 100 %, oz_robot_size, default 100 % (= the robots as before), live (UI/OzRobotSizeOption.cs); GAME, under VEHICLE SIZE (OzSettingTips)
+            AddCycle(p, toggles.Count, OzFlagSizeOption.Label, () => OzFlagSizeOption.Name, OzFlagSizeOption.Step);
+            AddCycle(p, toggles.Count, OzVehicleSizeOption.Label, () => OzVehicleSizeOption.Name, OzVehicleSizeOption.Step);   // VEHICLE SIZE: 60 to 100 %, oz_vehicle_size, default 90 %, live (OzVehicleSizeOption.cs); GAME, under FRIENDLY UNITS OVERLAP (OzSettingTips)
+            AddCycle(p, toggles.Count, OzTrackpadScroll.Label, () => OzTrackpadScroll.Name, OzTrackpadScroll.Step);                                                                                                                                                                             
+            AddToggle(p, toggles.Count, OzLensEdges.Label, () => OzLensEdges.On, v => OzLensEdges.On = v);                                                                                                                                                                    
+            AddToggle(p, toggles.Count, OzMassLod.Label, () => OzMassLod.On, v => OzMassLod.On = v);                                                                                                                                        
+                                                                                                                                                              
+            AddToggle(p, toggles.Count, OzLightRows.LightestLabel, () => OzLightRows.Lightest, v => OzLightRows.Lightest = v);   // a helper: no saved value of its own
+            AddToggle(p, toggles.Count, OzLightRows.ShadowsLabel, () => OzLightRows.ShadowsOn, v => OzLightRows.ShadowsOn = v);   // oz_lite_shadows, default ON
+            AddToggle(p, toggles.Count, OzLightRows.AoLabel, () => OzLightRows.AoOn, v => OzLightRows.AoOn = v);             // oz_lite_ao, default ON
+            AddCycle(p, toggles.Count, OzLightRows.TreesLabel, () => OzLightRows.TreesName, OzLightRows.TreesStep);          // oz_lite_trees FULL (default) / LIGHT / LIGHTEST
+            AddCycle(p, toggles.Count, OzLightRows.WrecksLabel, () => OzLightRows.WrecksName, OzLightRows.WrecksStep);       // oz_lite_wrecks FULL (default) / LIGHT
+            if (OzLowPicture.InOptions) AddCycle(p, toggles.Count, OzLowPicture.Label, () => OzLowPicture.Name, OzLowPicture.Step);   // 1.5 issue 8: 3D PICTURE SHARP (default) / SOFT / SOFTEST, oz_lite_picture, live, LOW only (View/OzLowPicture.cs); not in the Mac player
             float h = BuildOptTabs(p);                                                                        // options tabs: the strip, every tab's rows from the top; the plate is as tall as the tallest tab
+            foreach (var t in toggles) OzSettingTips.CentreRow(t.row);                                                                                                                                                                           
             optionsScale = Mathf.Min(OptionsMaxScale, ModalMaxH / h, (CW - OzMenuLayout.CreditsX - 60f) / OptW);   // beside the list: 60 u stay free on the right
             Modal(optionsRt, OptW, h, Side.Options, true);
         }
@@ -61,12 +80,12 @@ namespace OpenZ
             SmallButton(p, "ResetKeys", "RESET TO DEFAULTS", new OzRect(32, OzControlsTable.FullH - 60, 220, 36), View.Main, Side.Controls, () => controlsTable.ResetAll());
         }
 
-        /// <summary>Centre a side panel on the canvas at w x h, or (beside) put it next to the menu list like ROADMAP (its plate follows), and put the scrim's hot UNDER the panel's hots
-        /// (Poll walks the list from the end, so the panel's rows win and the menu list behind is blocked). Review fix: a blocker hot
-        /// for the panel rect itself (no click, no hover tick) sits between the two, so a click on a label, title, band or gap
-        /// inside the plate does nothing; only a click outside the plate reaches the scrim and closes the modal. The blocker's
-        /// rect is the panel's, so RectangleContainsScreenPoint follows the 1.2x localScale.</summary>
-        /// <summary>A panel that would have to shrink below this to fit beside the list is centred at full size instead.</summary>
+                                                                                                                                                                                          
+                                                                                                                                      
+                                                                                                                               
+                                                                                                                               
+                                                                                                       
+                                                                                                                                   
         public const float BesideMinFit = 0.8f;
         void Modal(RectTransform rt, float w, float h, Side s, bool beside = false)
         {
@@ -83,21 +102,21 @@ namespace OpenZ
                 rt.anchoredPosition = new Vector2(OzMenuLayout.CreditsX, 0f);
             }
             var plate = rt.Find("Plate") as RectTransform; if (plate) plate.sizeDelta = new Vector2(w, h);
-            // review fix 2: Build() (a resolution change: the first switch to fullscreen, the FULLSCREEN row, Alt+Enter) destroys the
-            // old root, but Destroy lands at the end of the frame, so the old scrim still looks alive here. Reusing it left the
-            // modal with no backdrop and let a click outside the plate reach the menu list (QUIT / PLAY). A scrim that is not under
-            // the current mainRoot is replaced; it keeps the old alpha (no blink when the modal is open) and scrimFor = None makes
-            // TickExe put it under the open panel again.
+                                                                                                                                      
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                                   
+                                                         
             if (!modalScrim || modalScrim.transform.parent != mainRoot)
             {
                 float keepA = modalScrim ? modalScrim.color.a : 0f;
                 modalScrim = Hud.Img(mainRoot, "ModalScrim", OzUi.A(OzUi.GM950, keepA)); modalScrim.rectTransform.Fill();
                 modalScrim.gameObject.SetActive(keepA > 0.001f); scrimFor = Side.None;
             }
-            var hot = new Hot { rt = modalScrim.rectTransform, view = View.Main, side = s, click = CloseSide, sfx = "" };   // "": no hover tick (Poll hook)
+            var hot = new Hot { rt = modalScrim.rectTransform, view = View.Main, side = s, click = CloseSide, sfx = "" };                                   
             int first = hots.FindIndex(x => x.side == s);
             if (first < 0) hots.Add(hot); else hots.Insert(first, hot);
-            var block = new Hot { rt = rt, view = View.Main, side = s, click = null, sfx = "" };            // review fix: the plate swallows its own clicks
+            var block = new Hot { rt = rt, view = View.Main, side = s, click = null, sfx = "" };                                                            
             hots.Insert(hots.IndexOf(hot) + 1, block);
             Debug.Log($"[OpenZ Menu] {s} panel: {(beside ? "beside the list, left edge " + OzMenuLayout.CreditsX.ToString("0") + " u," : "centred modal")} {w * SideScale(s):0} x {h * SideScale(s):0} u on the {CW:0} x 1080 u canvas ({Screen.width}x{Screen.height})");
         }
@@ -105,7 +124,7 @@ namespace OpenZ
         /// <summary>Update, main view: the scrim, the key capture.</summary>
         void TickExe(float dt)
         {
-            bool modal = side == Side.Options || side == Side.Controls || side == Side.Changes;
+            bool modal = side == Side.Options || side == Side.Controls || side == Side.Changes;   // task_menu_changes_updates
             if (modalScrim)
             {
                 float target = modal ? 0.62f : 0f, dur = Mathf.Max(0.01f, OzMotion.Dur(OzMotion.Short, true));
@@ -125,18 +144,18 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------- HEAD START (level select)
-        /// <summary>BuildDeployBar, after the head start block: the "L02 ONLY" chip goes (both maps have one), the label reads
-        /// brighter, and a tooltip plate explains the switch.</summary>
+                                                                                                                               
+                                                                        
         void ExeHeadStart(RectTransform p, (Image bg, Image edge, OzText text) chip)
         {
             if (chip.bg) chip.bg.transform.parent.gameObject.SetActive(false);
             var lbl = p.Find("HeadLabel"); if (lbl && lbl.GetComponent<Graphic>() is Graphic g) g.color = OzUi.Ink2;
             var hr = OzMenuLayout.HeadStart; float headX = XR(hr.x);
-            headTip = Hud.Node("HeadStartTip", p).Place(new OzRect(headX - 70, hr.y - 156, 336, 136));
+            headTip = Hud.Node("HeadStartTip", p).Place(new OzRect(headX - 70, hr.y - 172, 336, 152));
             Hud.Plate(headTip, "md", 0f, OzUi.Amber);
             headTipCg = headTip.gameObject.AddComponent<CanvasGroup>(); headTipCg.alpha = 0f; headTipCg.blocksRaycasts = false;
             Hud.Label(headTip, "Title", "HEAD START · KEY H", 12, OzUi.Amber, 0.2f).At(16, 14, OzH.L, false, 300);
-            Hud.Label(headTip, "Body", "Extra vehicles wait at your fort when the match starts.\nL02 DESERT: 2 light tanks, 2 jeeps, 1 mech, crewed.\nL16 JUNGLE: 2 jeeps, 1 light tank, crewed.\nL17 CAR PARK: 1 MLRS, 1 heavy tank, parked empty.\nOFF: the standard map start.",
+            Hud.Label(headTip, "Body", "Extra vehicles at your fort, crewed unless noted.\nL01 · 2 jeeps\nL02 · 2 light tanks, 2 jeeps, 1 Mech\nL03-08, 16, 18, 20 · 2 jeeps, 1 light tank\nL17 · 1 MLRS, 1 heavy tank, parked empty\nL10, MAYHEM or OFF · standard start",
                       11, OzUi.Ink2, 0f, OzStyle.Plain).Body(16, 36, 304);
             headTip.gameObject.SetActive(false);
         }
@@ -145,6 +164,16 @@ namespace OpenZ
         void RefreshHeadStart(GameDifficulty d)
         {
             string id = levels[focusCard].Id; bool on = OpenZDifficulty.HeadStartToggle; int n = OpenZDifficulty.HeadStartCount(id);
+            if (OpenZDifficulty.Choice == GameDifficulty.Mayhem)                                                                                                                                                                     
+            {
+                if (headRow.Interactable) { headRow.Interactable = false; headRow.Refresh(); }
+                headText.Set(OzShuttleStart.LockedRowMayhem); headText.color = OzUi.Dim;
+                headState.Set("OFF"); headState.color = OzUi.Dim;
+                headKnob.color = OzUi.A(OzUi.GM500, OzDeployBar.LockKnobA);
+                headKnob.rectTransform.anchoredPosition = new Vector2(DeployBlockW - 12 - 48 + 2, headKnob.rectTransform.anchoredPosition.y);
+                headHint.Set(OzDeployBar.HeadOff); headHint.color = OzUi.Dim;
+                return;
+            }
             if (!headRow.Interactable) { headRow.Interactable = true; headRow.Refresh(); }
             headText.Set(n > 0 ? $"+{n} VEHICLES" : "NOT ON THIS MAP"); headText.color = n > 0 ? (Color)OzUi.Ink : (Color)OzUi.Dim;
             headState.Set(on ? "ON" : "OFF"); headState.color = on ? (Color)OzUi.Amber : (Color)OzUi.Muted;
@@ -154,7 +183,7 @@ namespace OpenZ
             headHint.color = on ? (Color)OzUi.Ink2 : (Color)OzUi.Muted;
         }
 
-        // ---------------------------------------------------------------- proof hooks (MenuExeProof, Play only)
+                                                                                                                 
         public void ProofOpen(string which) { var s = which == "options" ? Side.Options : which == "controls" ? Side.Controls : which == "changes" ? Side.Changes : which == "roadmap" ? Side.Roadmap : Side.None; if (s == Side.None) CloseSide(); else OpenSide(s); }
         public RectTransform ProofPanel(string which) => which == "options" ? optionsRt : which == "controls" ? controlsRt : which == "changes" ? changesRt : which == "roadmap" ? roadmapRt : null;
         public OzControlsTable ProofTable => controlsTable;
@@ -168,14 +197,14 @@ namespace OpenZ
         public float ProofCanvasWidth => CW;
         public bool ProofOptionRows => exeMusicRow && exeFullRow;
         public string ProofSide => side.ToString();
-        /// <summary>Play check: screen points on the left and the right arrow of the value row `label` (for ProofClickAt).</summary>
+                                                                                                                                     
         public bool ProofArrowPoints(string label, out Vector2 left, out Vector2 right)
         {
             left = right = default;
             foreach (var t in toggles)
                 if (t.label == label && t.value != null)
                 {
-                    ShowOptTab(t.tab); var rt = t.value.rectTransform; var r = rt.rect; float tw = Mathf.Min(t.value.preferredWidth, r.width);
+                    RevealSetting(t); var rt = t.value.rectTransform; var r = rt.rect; float tw = Mathf.Min(t.value.preferredWidth, r.width);
                     left = RectTransformUtility.WorldToScreenPoint(null, rt.TransformPoint(new Vector3(r.xMax - tw + 5f, r.center.y, 0f)));
                     right = RectTransformUtility.WorldToScreenPoint(null, rt.TransformPoint(new Vector3(r.xMax - 5f, r.center.y, 0f)));
                     return true;
@@ -183,7 +212,7 @@ namespace OpenZ
             return false;
         }
         public int ProofFocusItem => focusItem;
-        /// <summary>Review fix 2: the rebuild a resolution change runs (Update -> Build when Screen.width / height change).</summary>
+                                                                                                                                      
         public void ProofRebuild() => Build();
         /// <summary>The scrim is live for the open modal: under the current mainRoot, shown, dark, right under the open panel.</summary>
         public bool ProofScrimOk
@@ -205,8 +234,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>The hot a click at screen point mp lands on (the same walk as Poll): "scrim", "plate" (the blocker), "control"
-        /// or "none".</summary>
+                                                                                                                                   
+                                
         public string ProofHotAt(Vector2 mp) { var h = HotAt(mp); return h == null ? "none" : h.rt == (modalScrim ? modalScrim.rectTransform : null) ? "scrim" : h.click == null && (h.rt == optionsRt || h.rt == controlsRt) ? "plate" : "control"; }
 
         /// <summary>A left click at screen point mp as Poll resolves it (press + release on the same hot): its sound, then its click.</summary>
@@ -214,6 +243,15 @@ namespace OpenZ
         {
             string what = ProofHotAt(mp); var h = HotAt(mp);
             if (h != null && h.click != null) { if (!string.IsNullOrEmpty(h.sfx)) Sfx(h.sfx); lastMouse = mp; h.click(); }
+            return what;
+        }
+
+        /// <summary>1.5 issue 8: a right click at screen point mp as Poll resolves it (its sound, then the hot's right click; a hot
+        /// without one: nothing).</summary>
+        public string ProofRightClickAt(Vector2 mp)
+        {
+            string what = ProofHotAt(mp); var h = HotAt(mp);
+            if (h != null && h.rclick != null) { if (!string.IsNullOrEmpty(h.sfx)) Sfx(h.sfx); lastMouse = mp; h.rclick(); }
             return what;
         }
 
@@ -229,7 +267,8 @@ namespace OpenZ
             return null;
         }
 
-        /// <summary>Hot rect -> "TITLE|body|" (OzSettingTips) for every OPTIONS row; the plate shows beside the modal while one is hovered.</summary>
+                                                                                                                                 
+                                                                                                                                                      
         readonly System.Collections.Generic.Dictionary<RectTransform, string> optTips = new System.Collections.Generic.Dictionary<RectTransform, string>();
         RectTransform optTip; CanvasGroup optTipCg; OzText optTipTitle, optTipBody; string optTipShown; RectTransform optTipFor, proofTipRow; float optTipK, optTipSince;
         public static int OptTipShows { get; private set; }
@@ -255,7 +294,7 @@ namespace OpenZ
             if (!optTip) return;
             string tip = null; RectTransform rowRt = null;
             var hr = proofTipRow ? proofTipRow : hotOver != null ? hotOver.rt : null;
-            if (view == View.Main && side == Side.Options && hr && optTips.TryGetValue(hr, out var t)) { tip = t; rowRt = hr; }
+            if (view == View.Main && side == Side.Options && hr && hr.gameObject.activeInHierarchy && optTips.TryGetValue(hr, out var t)) { tip = t; rowRt = hr; }
             if (rowRt != optTipFor) { optTipFor = rowRt; optTipSince = OzMotion.Now; }
             bool want = tip != null && OzMotion.Now - optTipSince > 0.3f;
             float dur = Mathf.Max(0.01f, OzMotion.Dur(0.12f, true));
@@ -283,12 +322,12 @@ namespace OpenZ
             optTip.position = new Vector3(Mathf.Round(x), Mathf.Round(y), 0f);
         }
 
-        /// <summary></summary>
+        /// <summary>Play check (bundle_exe2_ui): the tip of the option row whose label is `label` as if hovered (null = none).</summary>
         public string ProofOptTip(string label)
         {
             proofTipRow = null;
             foreach (var t in toggles)
-                if (t.label == label && optTips.TryGetValue(t.row.Rt, out var tip)) { ShowOptTab(t.tab); proofTipRow = t.row.Rt; optTipFor = t.row.Rt; optTipSince = OzMotion.Now - 1f; return tip; }
+                if (t.label == label && optTips.TryGetValue(t.row.Rt, out var tip)) { RevealSetting(t); proofTipRow = t.row.Rt; optTipFor = t.row.Rt; optTipSince = OzMotion.Now - 1f; return tip; }
             return null;
         }
         public RectTransform ProofOptTipRt => optTip;

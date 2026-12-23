@@ -3,11 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Zod throws every destroyed map object as EMapObjectTurrent to its debris point (omapobject.cpp:107-131: +-300 px,
-    /// 3-4 s, 2083 HP r 40, NULL team), and the sim already fires that debris missile (ZWorld.DeathDebris). The view now shows it for
-    /// the barrels (L17 map_object 11 = Z_barrel): the barrel itself is blown up, spins (Zod dangle +-240 deg/s) along an arc to
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                 
+                                                                                                                                                 
+                                                                                                       
+                  
     public class PropToss : MonoBehaviour
     {
         Vector3 from, to, axis; float dur, t, apex, spin; int id;
@@ -17,7 +20,7 @@ namespace OpenZ
         {
             if (game == null || o == null || !o.Type.StartsWith("map_object")) return false;
             if (!game.StaticViews.TryGetValue(o.Id, out var go) || !go || !go.activeInHierarchy) return false;
-            bool barrel = go.name.ToLowerInvariant().Contains("barrel") || (game.level == "L17" && o.Type == "map_object11");   // OpenZSetup: L17 map_object 11 = Z_barrel
+            bool barrel = go.name.ToLowerInvariant().Contains("barrel") || (OzCity.Is(game.level) && o.Type == "map_object11");   // OpenZSetup: L17 map_object 11 = Z_barrel
             if (!barrel) return false;
             ZMissile m = null;
             foreach (var x in game.World.PendingMissiles) if (x.debris && x.attackerId == o.Id) { m = x; break; }

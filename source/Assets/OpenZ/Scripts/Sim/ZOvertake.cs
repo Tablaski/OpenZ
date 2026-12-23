@@ -40,15 +40,15 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        /// <summary>Faster units pass slower ones (Sim/ZOvertake.cs). Static like every rule switch: the game sets it at every match
-        /// start (View/ZGame.cs: on unless 'Zod exact' or the Options row is off). Default OFF; a Play session in the editor leaves
-        /// it as the game set it, so the counted checks (Editor/OzV11Kit.cs GameSwitches) and the parity report (Editor/OpenZParity.cs,
-        /// Editor/OpenZParity.Deviations.cs) turn it off themselves: they run without it unless a check sets it. A future online
-        /// match must send it with the match settings.</summary>
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                        
+                                                                                                                                 
+                                                                 
         public static bool OvertakeDeviation = false;
 
-        /// <summary>Turns the passing rule off until it is disposed, then puts back what was there (the parity report's Deviations
-        /// block holds one: a Play session may leave the switch on).</summary>
+                                                                                                                                   
+                                                                               
         public sealed class OvertakeHold : IDisposable
         {
             readonly bool was;
@@ -67,8 +67,8 @@ namespace OpenZ.Sim
         internal double passCheckAt = -1;                   // when the strip is looked at again
         internal double passNow = -1;                       // the tick the gate last let it side-step for this pass
         internal bool aimLoose;                             // it side-stepped for a pass and was re-aimed from between two pixels: to be aimed exactly once it drives straight again
-        internal int deniedId = -1; internal double deniedUntil = -1;   // no room found beside this unit: not asked again until then
-        // ---- the line it left (the leg it was on when the pass began) and its way back onto it
+        internal int deniedId = -1; internal double deniedUntil = -1;                                                                
+                                                                                                 
         internal bool lineOn; internal double lineX, lineY, lineHx, lineHy; internal int lineTx, lineTy; internal ZWaypoint lineWp = ZWaypoint.Cleared;
         internal double lineTry = -1, retUntil = -1;       // next look for a way back; no look after this time
         internal bool retOn; internal int retX, retY;       // walking to this point on its line
@@ -127,11 +127,11 @@ namespace OpenZ.Sim
         /// leave the unit on the slow ground). Where the strip is as fast as its line (open ground): PassLookOpen px at most (if the
         /// room ends later the unit simply queues again, nothing is lost).</summary>
         public const double PassLookMin = 32, PassLookMax = 640, PassLookOpen = 160;
-        /// <summary>A pass that gains nothing on the slow unit for PassStall s has failed: the unit stands (at most FallInMax s) until the
-        /// slow one is far enough ahead and falls in behind it on its line. It never stands in anybody's way: the moment a unit of
-        /// its team is held up by it, or an enemy comes within ContactRange, it drives on (and keeps looking for its way back).
-        /// The stand is an orderly wait: while it lasts the unit is no dead jam for the layer's last resort (ZBridges.cs
-        /// UnstickDeadJams, "no movement for 6 s: passes through"), so nobody drives through it and it drives through nobody.</summary>
+                                                                                                                                           
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                         
+                                                                                                                                        
         public const double PassStall = 3, FallInMax = 12;
         /// <summary>No pass within this many px of the end of the unit's way: there the arrival rules decide.</summary>
         public const double PassMinLeft = 96;
@@ -140,8 +140,8 @@ namespace OpenZ.Sim
         public const double ReturnMin = 32, ReturnRetry = 0.25, ReturnKeep = 60, ReturnOff = 3;
         /// <summary>A unit that has not side-stepped for a pass for AimAfter s is aimed exactly at its path point again (ZObject.PathAimExact).</summary>
         public const double AimAfter = 0.25;
-        /// <summary>A group order whose clicked point has an enemy unit, gun or building within ContactRange px goes into contact: today's
-        /// rules for all of it. No unit starts a pass with an enemy within ContactRange px of itself (looked at every ContactRecheck s).</summary>
+                                                                                                                                           
+                                                                                                                                                   
         public const double ContactRange = 256, ContactRecheck = 0.5;
         /// <summary>Headless A/B only (never set by the game): [0] passing, [1] in contact today's rules (a group order into contact,
         /// a unit with an enemy near), [2] the way back onto the line.</summary>
@@ -211,7 +211,7 @@ namespace OpenZ.Sim
             return !TestOvertake[1] || !EnemyNear(a);                                       // in contact: today's rules, the group stays as it is
         }
 
-        /// <summary>An enemy unit, gun or building within ContactRange px of the unit (looked at every ContactRecheck s).</summary>
+                                                                                                                                    
         bool EnemyNear(ZObject a)
         {
             var p = a.PO; double now = W.Time;
@@ -429,7 +429,7 @@ namespace OpenZ.Sim
             foreach (var u in group) { u.PO.together = contact; foreach (var m in u.Minions) if (m != null) m.PO.together = contact; }
         }
 
-        /// <summary>An enemy unit, gun or building within ContactRange px of the point.</summary>
+                                                                                                  
         bool ContactAt(int px, int py, Team team)
         {
             foreach (var o in W.Objects)

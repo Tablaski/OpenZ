@@ -1,15 +1,16 @@
-// OpenZ/FlagCaptureFx: the flag capture moment on the ground and in the air (capture pop + starburst, as in our earlier projects):
-//   _Mode 0 ring    : terrain-draped disc around the flag: capture ring with a bounce (0.13 sin(17t) e^-3t), chase
-//                     (3 lobes), flash (e^-5.5t), halo, wash, plus a shock wave running out to _Center.w; fades 1.1-2.25 s
-//   _Mode 1 wash    : terrain-draped zone rectangle: the new colour sweeps out from the flag (front radius eases out over
-//                     _Anim.y s), bright front band, glowing trail, then fades (tint hold _Anim.w keeps a faint tint)
-//   _Mode 2 border  : the ZoneMarkers band mesh: old colour outside the front, new colour inside, glowing front
-//                     (ZoneMarkers.ShowBorders off by default: the band then fades in, sweeps, and fades out again)
-//   _Mode 3 sparks  : particle quads (vertex colour), additive glow
-//   _Mode 4 confetti: particle quads (vertex colour), solid
-// Premultiplied alpha (Blend One OneMinusSrcAlpha): alpha 0 = additive light, alpha 1 = solid colour.
-// Ground modes get their values from a MaterialPropertyBlock (a handful of transient renderers, disabled when idle);
-// particles use two material copies with _Mode set. Colours arrive linear (Material/MPB SetColor converts).
+                                                                                                                
+                                                                                                            
+                                                                                                                                       
+                                                                                                                           
+                                                                                                                          
+                                                                                                                      
+                                                                                                                
+                                                                                                                    
+                                                                    
+                                                            
+                                                                                                      
+                                                                                                                     
+                                                                                                            
 Shader "OpenZ/FlagCaptureFx"
 {
     Properties
@@ -90,7 +91,7 @@ Shader "OpenZ/FlagCaptureFx"
                 float3 nc = _NewColor.rgb;
 
                 if (_Mode < 0.5)
-                {   // ---- ring around the flag (sfSectors loop)
+                {                                                                    
                     if (t < 0) return 0;
                     float ang = atan2(d2.y, d2.x);
                     float fade = 1 - smoothstep(1.1, 2.25, t);

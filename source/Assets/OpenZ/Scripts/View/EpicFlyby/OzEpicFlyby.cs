@@ -1,21 +1,21 @@
 #if UNITY_EDITOR
-// OpenZ (GPL-3.0) - epic flybys: saved, replayable flyby scenarios recorded frame by frame with their world sound (editor only).
-// The take is the menu flybys' way (CaptureKit.RecordCine: fixed step through the Game view at the take's size, JPG frames, the heat
-// hold every 30 frames) with the sound rendered offline in step with the frames (AudioRenderer, 48 kHz float WAV). New here:
-//  - the data: one scenario file per flyby (OzEpicFlyby.Data.cs): clock, weather, seed, units and their start states, timed orders,
-//    the camera keys with seconds, lens and hard cuts, the mix;
-//  - NEARLY THE SAME BATTLE every run: fixed steps from the moment the units are placed (the pre-roll runs settle_s x fps steps,
-//    then the world is held while the capture starts), the game's random streams seeded from the file. Not bit for bit: the
-//    crocodiles' hunt starts and cool-downs hash the level's tick count (it differs with the real-time briefing before the take) and
-//    the crocodiles stand elsewhere when the units are placed, so a catch may come, go or move between runs (the recorder compares
-//    the 4K take log with the preview's and says DIFFERS);
-//  - every take starts from a fresh level: a take runs only in a Play session that has not staged one (out of Play the request
-//    enters Play itself; the recorder leaves Play after each take), so no squad, lounger, flag or gun of an earlier take is left;
-//  - the camera runs this file's own spline (OzEpicFlyby.Camera.cs) on top of the capture kit's cine mode (the painted flyby sky
-//    and its sun disc, HUD off), and steps aside / up when a living unit comes within 3 m of the lens (4.5 m for a vehicle);
-//  - a 1920 x 1080 preview of the same take (same steps, nearly the same battle) to check a path cheaply before the 3840 x 2160 pass.
-// Session-only: the mix, the voice gate, the clock, the lounge wake distance and the campfire burn time are put back when the take
-// ends; the game's rules and looks for normal play are untouched. Run: menu OpenZ/Epic Flybys, or OzEpicFlyby.Request(...).
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                             
+                                                                                                                                    
+                                                                
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                                     
+                                                                                                                                   
+                                                           
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                                 
+                                                                                                                             
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                            
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -29,7 +29,7 @@ namespace OpenZ
     {
         public const string PendingKey = "oz_epic_flyby_pending", OutDirPref = "oz_epic_flyby_out";
         public static OzEpicFlyby I { get; private set; }
-        /// <summary>Where the take is: idle, starting, loading ..., waiting ..., staging, pre-roll, recording, writing, done, failed: ...</summary>
+                                                                                                                                                    
         public static string Phase = "idle";
         public static string CurrentName = "", CurrentMode = "", CurrentDir = "", LastResult = "none";
         public static int FrameNow = -1, FramesWanted;
@@ -49,9 +49,9 @@ namespace OpenZ
             return !string.IsNullOrEmpty(p) ? p : Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "EpicFlybys").Replace('\\', '/');
         }
 
-        /// <summary>Runs a scenario (mode "preview" = 1920 x 1080, "4k" = 3840 x 2160) from a fresh level: only out of Play mode. It
-        /// enters Play, the take starts by itself, loads Level 16 if needed and waits for the level-start briefing to end. In Play mode
-        /// it is refused (leave Play first): an earlier take's squads, loungers, flag and gun, or a played match, would be in the take.</summary>
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                                  
         public static string Request(string name, string mode, string outDir = null)
         {
             if (string.IsNullOrEmpty(outDir)) outDir = DefaultOutDir();
@@ -65,7 +65,7 @@ namespace OpenZ
             return "entering Play mode: the take " + name + " (" + mode + ") starts by itself when the level is ready";
         }
 
-        /// <summary>True once a take has placed its units in this Play session (a second take would run on top of them).</summary>
+                                                                                                                                   
         static bool stagedThisPlay;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -83,7 +83,7 @@ namespace OpenZ
 
         public static bool Busy => I && Phase != "idle" && Phase != "done" && Phase != "aborted" && !Phase.StartsWith("failed") && !Phase.StartsWith("refused");
 
-        /// <summary>Starts the take in Play mode (called by Request through the Play-mode entry; see Request).</summary>
+                                                                                                                         
         public static string Begin(string name, string mode, string outDir)
         {
             if (!Application.isPlaying) return "not in Play mode (use Request)";
@@ -115,7 +115,7 @@ namespace OpenZ
             ";play=" + Application.isPlaying + ";level=" + (ZGame.I ? ZGame.I.level : "-") + ";brief=" + (Application.isPlaying && ZodBriefing.BriefingActive) +
             ";screen=" + Screen.width + "x" + Screen.height + ";cfr=" + Time.captureFramerate + ";result=" + LastResult;
 
-        /// <summary>Stops a running take (frames so far stay on disk, no .done marker) and puts the session back.</summary>
+                                                                                                                            
         public static string Abort()
         {
             if (!I) return "no take";
@@ -182,7 +182,7 @@ namespace OpenZ
                 try { LoungeAtStep(k, pre); } catch (Exception e) { Note("WARNING lounge_at: " + e.Message); }     // the scenario's own loungers (OzEpicFlyby.Island.cs)
                 yield return null;
             }
-            // the world holds (no game time) while the capture kit settles its 1 real second; frame 0 lets it go again
+                                                                                                                       
             Time.timeScale = 0f; frozen = true;
             Phase = "recording";
             Note("take " + sc.name + " (" + mode + "): " + W4 + "x" + H4 + ", " + n + " frames at " + fps + " fps, pre-roll " + pre + " steps, clock " + sc.time_of_day +
@@ -193,7 +193,7 @@ namespace OpenZ
             catch (Exception e) { Fail("writing: " + e.Message); yield break; }
         }
 
-        // ------------------------------------------------------------------ the session (all put back by Restore)
+                                                                                                                   
         Dictionary<string, float> busSave; Dictionary<string, float> busTable; bool voiceGateSet; float wakeSave = -1f, burnSave = -1f;
         System.Reflection.FieldInfo speakingF;
 
@@ -231,7 +231,7 @@ namespace OpenZ
             else if (sc.audio.voice_gate) Note("WARNING the voice gate was not found (the voice buses are still at -80 dB)");
             // the CPU players out of the take (the staged units fight by their orders and the rules)
             W.Bots.Clear();
-            // loungers: the robots on them get up when an enemy comes this close (session only)
+                                                                                                
             if (sc.lounge_wake_m > 0f) { wakeSave = AnticDirector.CancelThreatM; AnticDirector.CancelThreatM = sc.lounge_wake_m; }
             burnSave = OzHeroCampfire.StartBurnSeconds; OzHeroCampfire.StartBurnSeconds = 1e6f;      // the take's campfires burn by day too
             rtsSave = new Vector4(rts ? rts.focus.x : 0f, rts ? rts.focus.y : 0f, rts ? rts.focus.z : 0f, rts ? rts.height : 70f); fovSave = cam.fieldOfView;

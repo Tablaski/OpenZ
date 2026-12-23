@@ -1,0 +1,80 @@
+// Editor-only perf lab. Excludes low banks and lights, evaluates just the repeated haze term.
+#pragma kernel Fill
+#pragma kernel Arithmetic
+#pragma kernel Linear
+#pragma kernel Corners
+#pragma kernel Exact
+
+float4 _Origins[3]; // integer grid offsets
+float4 _TestShift;
+float4 _RayOrigin;
+RWTexture3D<float4> _PlanesOut;
+RWTexture3D<float> _SingleOut;
+Texture3D<float4> _Planes;
+Texture3D<float> _Grid;
+SamplerState sampler_LinearClamp;
+RWStructuredBuffer<float> _Measure;
+float Hash3(float3 p) { p = frac(p * 0.3183099 + 0.1); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float Noise3(float3 x)
+{
+    float3 i = floor(x); float3 f = frac(x); f = f * f * (3 - 2 * f);
+    return lerp(lerp(lerp(Hash3(i + float3(0,0,0)), Hash3(i + float3(1,0,0)), f.x), lerp(Hash3(i + float3(0,1,0)), Hash3(i + float3(1,1,0)), f.x), f.y),
+                lerp(lerp(Hash3(i + float3(0,0,1)), Hash3(i + float3(1,0,1)), f.x), lerp(Hash3(i + float3(0,1,1)), Hash3(i + float3(1,1,1)), f.x), f.y), f.z);
+}
+float Fbm(float3 p) { return 0.55 * Noise3(p) + 0.3 * Noise3(p * 2.03 + 11.7) + 0.15 * Noise3(p * 4.1 + 3.1); }
+
+[numthreads(8,8,4)]
+void Fill(uint3 id : SV_DispatchThreadID)
+{
+    uint octave = id.z / 64;
+    float3 i = _Origins[octave].xyz + float3(id.xy,id.z & 63);
+    float4 h = float4(Hash3(i),Hash3(i+float3(1,0,0)),Hash3(i+float3(0,1,0)),Hash3(i+float3(1,1,0)));
+    _PlanesOut[id]=h;
+    _SingleOut[id]=h.x;
+}
+
+float noiseGrid(float3 x, int band, uint mode)
+{
+    float3 i=floor(x);
+    float3 f=frac(x);
+    f=f*f*(3-2*f);
+    float3 xyz=i-_Origins[band].xyz;
+    if(any(xyz<0) || any(xyz>62))return Noise3(x);
+    xyz.z+=band*64;
+    if(mode==1)return _Grid.SampleLevel(sampler_LinearClamp,(xyz+f+.5)*float3(1./64.,1./64.,1./192.),0.).x;
+    int4 tp=int4(xyz,0);
+    float4 aa,bb;
+    if(mode==2) {
+        aa=_Planes.Load(tp);
+        bb=_Planes.Load(tp+int4(0,0,1,0));
+    } else {
+        aa=float4(_Grid.Load(tp),_Grid.Load(tp,int3(1,0,0)),_Grid.Load(tp,int3(0,1,0)),_Grid.Load(tp,int3(1,1,0)));
+        bb=float4(_Grid.Load(tp,int3(0,0,1)),_Grid.Load(tp,int3(1,0,1)),_Grid.Load(tp,int3(0,1,1)),_Grid.Load(tp,int3(1,1,1)));
+    }
+    return lerp(lerp(lerp(aa.x,aa.y,f.x),lerp(aa.z,aa.w,f.x),f.y),
+                lerp(lerp(bb.x,bb.y,f.x),lerp(bb.z,bb.w,f.x),f.y),f.z);
+}
+float value(float3 p,uint mode)
+{
+    if(mode==0)return Fbm(p);
+    return 0.55*noiseGrid(p,0,mode)+0.3*noiseGrid(p*2.03+11.7,1,mode)+0.15*noiseGrid(p*4.1+3.1,2,mode);
+}
+float sampleFog(uint3 id,uint mode)
+{
+    float2 uv=(id.xy+.5)/float2(1920,1080)-.5;
+    float3 dt=normalize(float3(uv.x,-.75-uv.y*.75,uv.y+.6));
+    float jump=-_RayOrigin.y/dt.y/16.;
+    float jitter=frac(52.9829189*frac(dot(id.xy,float2(0.06711056,0.00583715))));
+    float density=0;
+    [loop] for(int i=0;i<16;i++)
+    {
+        float3 p=_RayOrigin.xyz+dt*((i+jitter)*jump);
+        float3 q=p*_RayOrigin.w+_TestShift.xyz;
+        density += value(q,mode) * (1.-.05*i);
+    }
+    return density;
+}
+[numthreads(8,8,1)]void Arithmetic(uint3 id:SV_DispatchThreadID){_Measure[id.y*1920+id.x]=sampleFog(id,0);}
+[numthreads(8,8,1)]void Linear(uint3 id:SV_DispatchThreadID){_Measure[id.y*1920+id.x]=sampleFog(id,1);}
+[numthreads(8,8,1)]void Corners(uint3 id:SV_DispatchThreadID){_Measure[id.y*1920+id.x]=sampleFog(id,2);}
+[numthreads(8,8,1)]void Exact(uint3 id:SV_DispatchThreadID){_Measure[id.y*1920+id.x]=sampleFog(id,3);}

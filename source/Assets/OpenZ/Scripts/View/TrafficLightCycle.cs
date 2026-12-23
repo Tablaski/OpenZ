@@ -91,7 +91,7 @@ namespace OpenZ
                 if (state >= 0)
                 {
                     var at = transform.position + Vector3.up * prop.hitHeight * 0.8f;
-                    if (DetailProp.NearListener(at, DetailProp.HearRange))                  // review fix: the listener rig (focus), not the camera
+                    if (DetailProp.NearListener(at, DetailProp.HearRange))                                                                         
                         DetailProp.Play(clickEvent, clickClips, at, clickVol, Random.Range(0.95f, 1.05f));
                 }
                 state = s;

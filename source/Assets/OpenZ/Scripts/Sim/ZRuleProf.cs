@@ -5,14 +5,14 @@ using System.Text;
 
 namespace OpenZ.Sim
 {
-    /// <summary>b109 (log only, the rules are untouched): where the time of one rule tick goes. One clock, charged to the part that
-    /// runs: ZWorld.Tick starts every tick as "other"; the hooks switch to orders (the waypoint step of a unit), path (way search
-    /// ZPathFinder.FindPath and the pathing layer's per-tick and per-unit set-up), targets (a unit's passive search for an enemy, a
-    /// vehicle, a flag, a crate), bot (the computer player and the idle sweep), move (a unit's step and the pathing layer's spacing
-    /// push), combat (a unit's shots and the blasts of the tick) and back. A nested part (a way search inside an order or inside the
-    /// computer player) is charged to itself only, so the seven parts add up to the whole tick. No allocation per tick: two
-    /// Stopwatch time stamps per switch into fixed arrays. Off (the default, every headless check): each hook is one flag test.
-    /// ZGame turns it on and writes one line a minute of play; the ending profile adds the same split once a second.</summary>
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                            
+                                                                                                                                
+                                                                                                                               
     public static class ZRuleProf
     {
         public const int Orders = 0, Path = 1, Targets = 2, Bot = 3, Move = 4, Combat = 5, Other = 6, Parts = 7;
@@ -42,7 +42,7 @@ namespace OpenZ.Sim
             inTick = false; cur = Other; ticks++;
         }
 
-        /// <summary>Switches the clock to <paramref name="part"/>; returns the part to go back to (pass it to Exit).</summary>
+                                                                                                                               
         public static int Enter(int part)
         {
             if (!inTick) return Other;
@@ -60,7 +60,7 @@ namespace OpenZ.Sim
             cur = prev;
         }
 
-        /// <summary>A stretch of ticks: Mark at its start, Take at its end ("ms per tick X (orders a, ..., other g)").</summary>
+                                                                                                                                 
         public sealed class Window
         {
             readonly long[] at = new long[Parts];

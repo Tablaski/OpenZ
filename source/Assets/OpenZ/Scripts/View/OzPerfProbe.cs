@@ -8,18 +8,20 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// started with -ozperf, or the editor menu OpenZ > Perf > Probe: start is used in Play. While it runs:
-    ///  - uncapped: Application.targetFrameRate -1, vSync 0, GameBoot.CapFps -1 (so the heat guard also comes back to uncapped);
-    ///  - every WindowS seconds (5 s) one Player.log line "[OpenZ Perf] ..." and one CSV row: fps (avg, 1 % low), CPU frame /
-    ///    main-thread / render-thread ms and GPU ms from FrameTimingManager (avg + p95), GC bytes allocated per frame, batches /
-    ///    SetPass / draw calls / triangles, enabled lights (with shadows), live units, the GPU temperature, and a HEAT flag when
-    ///    any fps cap was active in the window (drop those rows: they are not uncapped numbers);
-    ///  - -ozperfstorm (with -ozperf): 30 s into each level the night rain storm is forced (OzWeather.Force: night + rain, 900 s),
-    ///    so the heaviest weather moment is repeatable in the exe; the window is marked "storm".
-    /// Nothing is saved (no PlayerPrefs), nothing is drawn, the sim is not touched. Mark("nuke") labels the current window.
-    /// Counters a release player does not expose (GC Allocated In Frame needs a development build) are written as -1.
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                            
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                 
+                                                                                                                         
+                                                                                                                                   
+                                                                                                 
+                                                                                                                            
+                                                                                                                      
+                  
     public class OzPerfProbe : MonoBehaviour
     {
         public static OzPerfProbe I { get; private set; }
@@ -43,7 +45,7 @@ namespace OpenZ
         public static void Begin(string why)
         {
             if (I) return;
-            var go = new GameObject("OZ_PerfProbe");
+            var go = new GameObject("OZ_PerfProbe");                                                                                                                                         
             DontDestroyOnLoad(go);
             I = go.AddComponent<OzPerfProbe>();
             I.Init(why);
@@ -51,7 +53,7 @@ namespace OpenZ
 
         public static void End() { if (I) Destroy(I.gameObject); }
 
-        /// <summary>Labels the current window (e.g. "nuke", "fort fall", "exp2 salvo") in the log line and the CSV row.</summary>
+                                                                                                                                  
         public static void Mark(string label) { if (I) I.mark = string.IsNullOrEmpty(I.mark) ? label : I.mark + "+" + label; }
 
         // ------------------------------------------------------------------ state

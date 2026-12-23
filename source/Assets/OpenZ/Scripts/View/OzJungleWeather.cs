@@ -4,32 +4,33 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16 weather: tropical rain by DAY, with wind, beside the city level's night storm (OzWeather.cs). ZGame adds it on
-    /// level 16. VIEW ONLY: it reads the day clock, the camera and (read only) the map; it never writes anything of the rules
-    /// and draws all its numbers from its own generators (OzWeatherPlan.Rng), never the rules' dice, never UnityEngine.Random.
-    /// <list type="bullet">
-    /// <item>When: OzRainSchedule (View/OzRainPlan.cs): never on the first day, from the second day one roll at each sunrise
-    /// (a pause freezes the spell; the level-start briefing holds it).</item>
-    /// <item>Wind first: 8 s before the first drops the level's wind turns to the spell's direction and rises to 5 m/s
-    /// (OzJungleAir: flags, banners, building parts, the fog and the plants follow it), and it stays 15 s after the last.</item>
-    /// <item>Rain: slanted streaks along the spell's wind in the camera's view volume and ring splashes on the ground in view
-    /// (two capped particle systems, off when dry, never over the interface); on the water the water shader draws the drop
-    /// rings (_OzRain). After the rain: drips under the tree crowns in view and a low steam while the ground dries.</item>
-    /// <item>Wet look: the shared globals _OzWetness / _OzRain / _OzWetSky / _OzWetParams (wets in 12 s, dries in 60 s); on the
-    /// jungle ground these puddles lie only on road and bare soil, grass only darkens and takes a soft sheen
-    /// (Shaders/OpenZJungleWet.hlsl). At 0 every shader is exactly its dry self. The low, worn grass and the gravel paths have
-    /// puddles of their own that grow while it rains and dry slowly after it (OzJungleWeather.LowPuddles.cs).</item>
-    /// <item>Light: sun at 65 % and toward warm grey, sky light at 92 %, shadows half as strong; the haze 1.8 times thicker
-    /// and greyer. No lightning: 2 to 4 soft far rumbles a spell.</item>
-    /// <item>Sound (AudioDirector, Ambience): the downpour bed, rain on leaves under it, rain on water and on metal by what
-    /// the camera sees, gusts in the trees on the wind's peaks, far thunder, drips after the rain. Five more are named and
-    /// silent until their files exist (MISSING_SOUNDS.md of the kit).</item>
-    /// <item>Options: the WEATHER switch (OzWeather.Enabled, saved as oz_weather). Off = none of it: no spell starts, a running
-    /// one fades in 3 s with its wind, its lean, its wet ground and its sounds. The quiet sway of the leaves is not weather
-    /// and stays, as the desert palms' does.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                              
+                                                                                                                               
+                            
+                                                                                                                             
+                                                                                                                              
+                                                                              
+                                                                                                                       
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                           
+                                                                                                                           
+                                                                                                                                
+                                                                                                             
+                                                                                                                               
+                                                                                                                     
+                                                                                                                            
+                                                                         
+                                                                                                                            
+                                                                                                                           
+                                                                             
+                                                                                                                                
+                                                                                                                            
+                                                    
+               
+                  
     [DefaultExecutionOrder(210)]
     public sealed partial class OzJungleWeather : MonoBehaviour
     {
@@ -101,7 +102,7 @@ namespace OpenZ
         /// <summary>Tree crowns in view the last time the drips looked (0 = no tree in view: nothing drips).</summary>
         public int CrownsInView => dripCrowns.Count;
         public int SplashesOnWater { get; private set; }
-        /// <summary>Rings drawn on open water, specks on a roof, specks on a road, buildings whose roof was read (the counted check).</summary>
+                                                                                                                                                
         public int WaterRings { get; private set; }
         public int RoofSplashes { get; private set; }
         public int RoadSplashes { get; private set; }
@@ -174,6 +175,16 @@ namespace OpenZ
         /// <summary>A spell now: the wind rises at once, the first drops fall 8 s later. azimuth = the way the wind goes
         /// (degrees: 0 north, 90 east; below 0 = drawn like a planned one). makeDay: sets the clock to mid-morning when it is
         /// dusk or night.</summary>
+#if UNITY_EDITOR
+        internal bool PrimeForShot(float amount)
+        {
+            ForceSpell(60f, 66f, false);
+            if(spell==null) return false;
+            rainGain=Mathf.Clamp(amount,.2f,3.8f);
+            spellClock=spell.WindLead+spell.FadeIn+1.5f;
+            return true;
+        }
+#endif
         public void ForceSpell(float totalSeconds = 60f, float azimuth = -1f, bool makeDay = true)
         {
             if (!OzWeather.Enabled) { Debug.Log("[OzJungleWeather] WEATHER is off: no spell"); return; }   // off = none of it, not even a forced one
@@ -476,13 +487,13 @@ namespace OpenZ
                     var q = new Vector3(x, 0f, z);
                     var vp = cam.WorldToViewportPoint(q);
                     if (vp.x < -0.05f || vp.x > 1.05f || vp.y < -0.05f || vp.y > 1.05f) continue;
-                    float gy = game ? game.GroundY(x, z) : 0f;
+                    float gy = SplashGround(x, z, game ? game.GroundY(x, z) : 0f, out bool farWet);   // beyond the plateau: the ground drawn there (OzJungleWeather.FarGround.cs)
                     q.y = gy;
-                    if (fxp ? fxp.WetAt(q, gy) : OpenZFxPlayer.IsWaterTile(q))
+                    if (farWet || (fxp ? fxp.WetAt(q, gy) : OpenZFxPlayer.IsWaterTile(q)))
                     {   // open water: the water draws its own fine drop rings; a share of the drops also leaves a ring that is seen from the default height
                         SplashesOnWater++;
                         if (fx.Value() >= waterRingShare) continue;
-                        q.y = fxp ? fxp.WaterYAt(q) : gy;
+                        q.y = farWet ? gy : fxp ? fxp.WaterYAt(q) : gy;
                         ep.position = q + Vector3.up * 0.04f;
                         ep.startSize = s * waterRingSize * fx.Range(0.8f, 1.3f);
                         ep.startLifetime = fx.Range(0.55f, 0.85f);
@@ -501,9 +512,9 @@ namespace OpenZ
                     splashes.Emit(ep, 1); SplashesEmitted++;
                 }
             }
-            // ---- drips: small rings under the tree crowns in view, while the ground dries. Every ring is drawn from the crowns
-            //      that stand in the visible ground (plus 4 m), looked up four times a second: most of the level's crowns are the
-            //      jungle round the map, so a crown picked from all of them would nearly never be one in view
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                              
             else if (dripping && OzFloraWind.I)
             {
                 if (Time.unscaledTime >= crownsAt) { crownsAt = Time.unscaledTime + 0.25f; OzFloraWind.I.CrownsIn(min, max, 4f, dripCrowns); }
@@ -517,9 +528,9 @@ namespace OpenZ
                     var c = dripCrowns[fx.Range(0, dripCrowns.Count)];
                     float a = fx.Range(0f, 6.2832f), rr = c.w * Mathf.Sqrt(fx.Value());
                     float x = c.x + Mathf.Cos(a) * rr, z = c.z + Mathf.Sin(a) * rr;
-                    float gy = game ? game.GroundY(x, z) : c.y;
+                    float gy = SplashGround(x, z, game ? game.GroundY(x, z) : c.y, out bool farWet);   // beyond the plateau: the ground drawn there (OzJungleWeather.FarGround.cs)
                     var q = new Vector3(x, gy, z);
-                    if (fxp ? fxp.WetAt(q, gy) : OpenZFxPlayer.IsWaterTile(q)) continue;
+                    if (farWet || (fxp ? fxp.WetAt(q, gy) : OpenZFxPlayer.IsWaterTile(q))) continue;
                     ep.position = q + Vector3.up * 0.05f;
                     ep.startSize = s * fx.Range(0.7f, 1.2f);
                     ep.startLifetime = fx.Range(0.3f, 0.45f);
@@ -598,7 +609,7 @@ namespace OpenZ
             return r;
         }
 
-        /// <summary>The roof over a place (world height), or float.MinValue where no read building stands.</summary>
+                                                                                                                     
         float RoofAt(float x, float z)
         {
             for (int i = 0; i < roofList.Count; i++)

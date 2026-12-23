@@ -4,16 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1: a gun's range ring IS the units' range ring, nothing of its own. A selected gun goes through Rebuild like every
-    /// unit: the same ring (bursts out of the gun, holds, fades), the same feathered dots, spacing, size, lift, crawl, material and
-    /// team colour; only the radius is the gun's own range. The gun being placed gets the same ring too, made by the same Begin,
-    /// Timing and Draw (Alloc, Build, Mat): OzGunRange says which gun and where, every frame of the placement; the ring bursts out
-    /// of the spot as a unit's ring bursts out of its unit, follows the spot, holds while the placement lasts (a unit's ring holds
-    /// for holdTime) and fades as a unit's ring fades when its unit leaves the selection (dropFade). Under a spot that takes no
-    /// gun its dots are dimmed (OzGunRange.invalidDim), never hidden. The placement ring and the selection's rings never hide each
-    /// other's dots (the placement ring has its own type key).
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                                   
+                                                               
+                  
     public partial class AttackRangeRings
     {
         const string PlaceKey = "place:", AuditKey = "audit:";
@@ -57,14 +57,14 @@ namespace OpenZ
             placeOn = false;
         }
 
-        // ------------------------------------------------------------------ audit (Play mode, for the proof steps)
-        /// <summary>For every gun on the map: its ring made exactly as a selected gun's ring is made (Begin, Timing, Build at full
-        /// size, at the camera's zoom), beside a unit's ring (a grunt's range) at the same centre; 360 points (for each degree the
-        /// dot that the crawl brings there, its 13 vertices). Counted: the radius = (range + 3) px / 8, the dots' number from the
-        /// same spacing, the same material instance, the same dot shape (x, z offsets), the same lift; no visible vertex under the
-        /// walk ground the dots stand on (GroundY) on open ground or road. Reported, not counted: the same next to rock or water and
-        /// off the map (where a unit's ring does the same), and the height over the drawn ground (TrackSurface lattice, exact on the
-        /// 1 m grid) with where it is under it (rock / bank / off the map / open ground). violations = the lines that must be 0.</summary>
+                                                                                                                    
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                           
         public static string AuditGuns(out int violations)
         {
             violations = 0;
@@ -72,6 +72,7 @@ namespace OpenZ
             var z = I; var g = z ? (z.game ? z.game : (z.input && z.input.game ? z.input.game : ZGame.I)) : null;
             if (!z || !g || g.World == null) { violations = 1; return sb.Append("FAIL no game / no AttackRangeRings in the scene\n").ToString(); }
             z.game = g;
+            bool clip = z.edgeClip; z.edgeClip = false;                                                          // the ring's shape, whole: a dot hidden at the map's edge is still this dot (AttackRangeRings.PlayEdge.cs)
             bool placer = OzGunRange.I && OzGunRange.I.isActiveAndEnabled;
             if (!placer) violations++;
             sb.Append(placer ? "OK   " : "FAIL ").Append("OzGunRange is in the scene: the gun being placed gets this same ring (Placement)\n");
@@ -87,13 +88,13 @@ namespace OpenZ
                 guns++;
                 var c = g.Views.TryGetValue(o.Id, out var view) && view ? view.transform.position : g.CenterWorld(o, false); c.y = 0f;   // as Middle
                 float age = z.expandTime + 0.5f * z.holdTime;                                                       // in the hold: full radius, full alpha
-                z.Begin(gun, AuditKey + "gun", o.Owner, o.AttackRadius, 0f); gun.center = c; z.Timing(gun, age, age);
+                z.Begin(gun, AuditKey + "gun", o.Owner, o.RingRadius, 0f); gun.center = c; z.Timing(gun, age, age);
                 z.Begin(unit, AuditKey + "unit", o.Owner, unitPx, 0f); unit.center = c; z.Timing(unit, age, age);
                 float camDist = cam ? Vector3.Distance(cam.transform.position, c) : 40f;
                 float size = Mathf.Clamp(camDist / 40f, z.zoomScale.x, z.zoomScale.y);                             // as Draw, after the landing swell
                 float up = z.lift + 0.35f * (z.dotWidth * 0.5f * size);
                 int want = Mathf.Clamp(Mathf.RoundToInt(2f * Mathf.PI * gun.radius / Mathf.Max(0.2f, z.dotSpacing) / 4f) * 4, z.minDots, z.maxDots);
-                bool radiusOk = Mathf.Abs(gun.radius - (o.AttackRadius + 3) / 8f) < 1e-5f, dotsOk = gun.n == want;
+                bool radiusOk = Mathf.Abs(gun.radius - (o.RingRadius + 3) / 8f) < 1e-5f, dotsOk = gun.n == want;
                 bool matOk = z.Mat(gun.team) && ReferenceEquals(z.Mat(gun.team), z.Mat(unit.team));
                 int shape = 0, liftOff = 0, underWalk = 0, underWalkEdge = 0, points = 0, rockU = 0, bankU = 0, offU = 0, openU = 0, drawnPts = 0;
                 float minWalk = float.PositiveInfinity, maxWalk = float.NegativeInfinity, minDrawn = float.PositiveInfinity, maxDrawn = float.NegativeInfinity;
@@ -134,7 +135,7 @@ namespace OpenZ
                 int bad = (radiusOk ? 0 : 1) + (dotsOk ? 0 : 1) + (matOk ? 0 : 1) + (shape > 0 ? 1 : 0) + (liftOff > 0 ? 1 : 0) + (underWalk > 0 ? 1 : 0);
                 violations += bad;
                 sb.Append(bad == 0 ? "OK   " : "FAIL ").Append(o.Type).Append(" #").Append(o.Id).Append(" (").Append(o.Owner).Append("): ring ").Append(gun.radius.ToString("0.000"))
-                  .Append(" m = (").Append(o.AttackRadius).Append(" + 3) px / 8 ").Append(radiusOk ? "yes" : "NO").Append("; ").Append(gun.n).Append(" dots (the units' spacing: ")
+                  .Append(" m = (").Append(o.RingRadius).Append(" + 3) px / 8 ").Append(radiusOk ? "yes" : "NO").Append("; ").Append(gun.n).Append(" dots (the units' spacing: ")
                   .Append(want).Append(") ").Append(dotsOk ? "yes" : "NO").Append("; material ").Append(matOk ? z.Mat(gun.team).name + " = a unit's" : "DIFFERENT")
                   .Append("; dot shape differs from a unit's at ").Append(shape).Append(" vertices; lift ").Append((up * 100f).ToString("0.0")).Append(" cm (the units'), off at ").Append(liftOff)
                   .Append("; 360 points (").Append(points).Append(" visible vertices): over the walk ground ").Append((minWalk * 100f).ToString("+0.0;-0.0")).Append(" .. ")
@@ -147,6 +148,7 @@ namespace OpenZ
             }
             if (gun.mesh) Destroy(gun.mesh);
             if (unit.mesh) Destroy(unit.mesh);
+            z.edgeClip = clip;
             sb.Append("guns measured: ").Append(guns).Append("; the drawn ground read from ").Append(surf != null && surf.RenderHeights ? "the TER meshes' lattice" : "nowhere (no TrackSurface heights)").Append('\n');
             return sb.ToString();
         }

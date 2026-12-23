@@ -4,20 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    // ============================================================================================================================
-    // Every music event is a shuffled playlist instead of one looping clip:
-    //  - a track plays once to its natural ending and crossfades into the next track of the same mood (crossfade = the track's
-    //    measured decay tail, 2.5-8 s); never the same track twice in a row (also not across a reshuffle or a mood change);
-    //  - each cycle is a fresh shuffle of the level's own tracks plus ONE guest track of the other level's same mood
-    //    (clips tagged line "guest" in openz_sound_events.json), so a 30 min match hears every calm / battle track;
-    //  - the Zod danger switching (CALM / ATTACKING / FORT, debounce + hold) is unchanged: a mood switch still crossfades at once
-    //    (2 s, fort 1 s) and enters the new track on a section start (process_music.py cue points) instead of a random second;
-    //  - coming back to a mood within musicResumeWindow seconds resumes the track where it was left (a short skirmish no longer
-    //    restarts the calm music from a new song every time);
-    //  - after the game: the victory lap playlist on a win (then the menu playlist), the menu playlist on a defeat;
-    //  - an event with ONE clip (or musicPlaylist off) loops that clip exactly as before (whole-file loop).
-    // Track data: Resources/OpenZ/Audio/openz_music_meta.json (length, crossfade tail, entry cues, tempo, mood, energy).
-    // ============================================================================================================================
+                                                                                                                                   
+                                                                                                                            
+                                                                                                 
+                                                                                                                               
+                                                                                                                            
+                                                                                                                     
+                                                                                                                    
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                
+                                                              
+                                                                                                                    
+                                                                                                            
+                                                                                                                         
+                                                                                                                                   
     public partial class AudioDirector
     {
         [Serializable] public class MusicMeta { public string n, mood, flavour; public float len, tail, bpm, lufs; public int energy; public float[] entries; }
@@ -51,7 +52,7 @@ namespace OpenZ
         public int MusicTrackChanges { get; private set; }
         public int MusicBackToBack { get; private set; }
         public readonly List<string> MusicHistory = new List<string>();
-        /// <summary>music_v2: "event: clip @ time / length" of the track playing now (debug HUD, tests).</summary>
+                                                                                                                   
         public string MusicNowPlaying
         {
             get

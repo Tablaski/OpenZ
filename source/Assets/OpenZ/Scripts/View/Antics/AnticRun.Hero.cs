@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// DV108 (View/OzHeroSquadView.cs): the hero squad's level-start lounger. A run with <see cref="StartLying"/> begins in the lying
-    /// loop at once: the weapon is away and the lounger and parasol simply stand there (no pop, no creak: nothing "happens" at the
-    /// level start). With <see cref="Hold"/> the lying loop never ends by itself; a click, an order, a hit or a threat cancels it
-    /// through the antic's own cancel (UnitView.AnticCancel -> Finish): the lounger and the parasol pop out with the antic's own puff
-    /// and pop sound, the weapon pops back, exactly as for any sun-lounger antic. The team-lead rule of resting does not end a held
-    /// lie (AnticDirector). View only.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                    
+                                       
+                  
     public sealed partial class AnticRun
     {
         /// <summary>The lying loop holds until the run is cancelled.</summary>

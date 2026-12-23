@@ -7,11 +7,14 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// (humanoid_source/LEGACY_Robot_Clips.fbx, T-pose) are imported as Humanoid on their own avatar, and RobotBS01.controller
-    /// (a copy of Robot.controller with those clips and a humanoid upper-body mask) plays them on BS-01. Weapons per type sit
-    /// in the RightHandWeapon socket; WeaponHold and RobotRagdoll find the bones through Animator.GetBoneTransform.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                       
+                                                                                                                                
+                                                                                                                               
+                                                                                                                              
+                                                                                                                    
+                  
     public static class OpenZBS01
     {
         const string Dir = "Assets/OpenZ/Models/BS01", Anim = "Assets/OpenZ/Animation", Pref = "Assets/OpenZ/Prefabs", Mat = "Assets/OpenZ/Materials/Units";
@@ -39,6 +42,7 @@ namespace OpenZ.EditorTools
                 wi.materialImportMode = ModelImporterMaterialImportMode.None; wi.importCameras = false; wi.importLights = false;
                 wi.SaveAndReimport();
             }
+            // the old generic anims file isn't used on this route (Humanoid retargets the shooter project's clips)
             var ai = (ModelImporter)AssetImporter.GetAtPath(Dir + "/BS01_Robot_Anims.fbx");
             if (ai != null) { ai.materialImportMode = ModelImporterMaterialImportMode.None; ai.animationType = ModelImporterAnimationType.None; ai.importAnimation = false; ai.SaveAndReimport(); }
 
@@ -51,6 +55,7 @@ namespace OpenZ.EditorTools
             bi.SaveAndReimport();
             log.Add("BS01 avatar: " + AvatarInfo(Body));
 
+            // The shooter project's clips: Humanoid on their own (T-pose) avatar, in place, loop flags like OpenZSetup.LoopClips
             var ci = (ModelImporter)AssetImporter.GetAtPath(Clips);
             ci.preserveHierarchy = true; ci.materialImportMode = ModelImporterMaterialImportMode.None; ci.importCameras = false; ci.importLights = false;
             ci.animationType = ModelImporterAnimationType.Human; ci.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
@@ -69,7 +74,7 @@ namespace OpenZ.EditorTools
                 list.Add(c);
             }
             ci.clipAnimations = list.ToArray(); ci.SaveAndReimport();
-            log.Add("The legacy clips avatar: " + AvatarInfo(Clips) + $", {list.Count} humanoid clips");
+            log.Add("The shooter project's clips avatar: " + AvatarInfo(Clips) + $", {list.Count} humanoid clips");
             AssetDatabase.SaveAssets();
             return string.Join("\n", log);
         }
@@ -259,8 +264,8 @@ namespace OpenZ.EditorTools
         };
         static readonly string[] Fingers = { "Thumb", "Index", "Middle", "Ring", "Little" };
 
-        /// <summary>Humanoid description from the mixamorig names; tpose: arms swung out horizontally and legs straight in the avatar skeleton
-        /// (Unity's "Enforce T-Pose"), the mesh and bind pose are not changed.</summary>
+                                                                                                                                               
+                                                                                         
         static HumanDescription Describe(GameObject src, bool tpose)
         {
             var inst = Object.Instantiate(src);

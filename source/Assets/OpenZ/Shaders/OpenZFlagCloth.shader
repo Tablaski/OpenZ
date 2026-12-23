@@ -1,19 +1,26 @@
-// OpenZ/FlagCloth: every OpenZ flag (zone flags + both fort flags) and its pole, one material, SRP Batcher compatible.
-//
-// Cloth = a flat grid mesh built by FlagView (x = 0 at the pole .. W at the fly end, y = -H .. 0, z = 0); the wave runs on
-// at the pole, weight grows to the fly end) plus a second ripple, a fast tip flutter and a calm-air droop.
-//   TEXCOORD0 = (u 0 pole .. 1 fly end, v 0 bottom .. 1 top);  u < 0 marks rigid pole / finial vertices (no wave)
-//   TEXCOORD1 = (cloth width, cloth height in metres, wave phase seed in radians, 0) (per mesh)
-//   COLOR     = owner colour (LINEAR rgb, set by FlagView) + a = energy: 0..1 boosts the flutter; only the part above 0.3
-//               adds the capture glow (a = 1 at the raise), so drops, fort flinches and dips flutter without glowing
-//   _OZFlagWind (global, FlagView) = (strength 0.25-1.6, gust 0-1, wave phase in radians (wraps at 2 pi), time)
-// The flag's own phase comes from its mesh (no per-renderer properties -> no MaterialPropertyBlock, the SRP
-// Batcher batches every flag and pole). Two-sided: Cull Off, the normal is flipped toward the viewer, soft wrap light,
-// sun shining through the cloth from behind (translucency), clean stylized shading like OpenZ/TeamLit.
-// never shimmers at RTS distance), darker double hem with its fold line, dashed stitched border (free edges + hoist tape),
-// crease shade / crest sheen from the wave normal, translucency toward the sun blocked by double layers, and the team
-// emblem read from the owner vertex colour: red = five-point star, blue = double chevrons (light applique with a stitched
-// edge), neutral = plain warm grey cloth (no emblem). _EmblemMode 1 / 2 forces star / chevrons for both, 3 = off.
+                                                                                                                       
+  
+                                                                                                                           
+                                                                                                                                    
+                                                                                                           
+                                                                                                                  
+                                                                                                
+                                                                                                                          
+                                                                                                                     
+                                                                                                                
+                                                                                                            
+                                                                                                                       
+                                                                                                       
+                                                                                                                          
+                                                                                                                           
+                                                                                                                      
+                                                                                                                          
+                                                                                                                  
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                      
+                             
 Shader "OpenZ/FlagCloth"
 {
     Properties
@@ -143,7 +150,7 @@ Shader "OpenZ/FlagCloth"
             float dzdy = amp * (w * (0.9 * cos(ph1) + 0.32 * 2.6 * cos(ph2)) / H + tipAmp * u4 * 5.0 * cos(ph3) / H);
 
             p.z += z;
-            p.y += amp * 0.12 * w * sin(ph1 + 0.7);             // the free edge lifts a little on each wave
+            p.y += amp * 0.12 * w * sin(ph1 + 0.7);             // the free edge lifts a little on each wave (map-wind.js)
             p.x -= 0.18 * abs(z) * u;                            // cloth does not stretch: the fly end pulls in on big waves
             n = normalize(float3(-dzdx, -dzdy, 1.0));
 
@@ -176,6 +183,7 @@ Shader "OpenZ/FlagCloth"
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "OpenZNightV2.hlsl"                                            // night_v2: day-sky reflection fix
+            #include "OzFlagLamp.hlsl"                                                                                                   
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
 
@@ -189,6 +197,7 @@ Shader "OpenZ/FlagCloth"
                 float4 positionCS : SV_POSITION; float4 uvSize : TEXCOORD0; float3 positionWS : TEXCOORD1;
                 float3 normalWS : TEXCOORD2; float4 color : TEXCOORD3; float2 foldFog : TEXCOORD4;
                 float slope : TEXCOORD5;                                // VX70: 1 - |n.z| of the waved cloth (creases)
+                float4 night : TEXCOORD6;                               // v1.2: TEXCOORD1 (cloth: .w night amount; pole: lamp rgb, seed)
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -204,6 +213,7 @@ Shader "OpenZ/FlagCloth"
                 o.uvSize = float4(i.uv, i.size.xy); o.color = i.color;
                 o.foldFog = float2(fold, ComputeFogFactor(vp.positionCS.z));
                 o.slope = 1.0 - abs(normalize(n).z);                   // the droop turns about z: n.z is the wave's own tilt
+                o.night = i.size;
                 return o;
             }
 
@@ -216,14 +226,15 @@ Shader "OpenZ/FlagCloth"
                 half facing = dot(N, V) < 0 ? -1.0h : 1.0h;          // two-sided: light the side we look at
                 N *= facing;
 
-                half3 albedo = i.color.rgb;                           // linear owner colour (cloth) / paint (pole)
+                half3 albedo = i.color.rgb;                                                                        
                 half occlusion = 1, smooth = _Smoothness, metal = 0;
                 half layers = 0;                                          // VX70: double cloth layers (hem, tape, emblem)
+                half teamK = 0;                                           // 1 = a red / blue cloth (v1.2: its night glow)
                 half3 transAlb = albedo;
                 if (isCloth)
                 {
                     float2 uv = saturate(i.uvSize.xy), size = max(i.uvSize.zw, 0.05);
-                    half3 team = albedo;                                                          // owner colour (linear)
+                    half3 team = albedo;                                                                                  
                     albedo *= SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(uv, _BaseMap)).rgb;
                     float xm = uv.x * size.x;                                                      // metres from the pole
                     float ym = uv.y * size.y;                                                      // metres from the bottom
@@ -244,10 +255,10 @@ Shader "OpenZ/FlagCloth"
                               + (FabNoise(float2(xm, ym) * 1.7 + 11.0) - 0.5) * 0.6;
                     albedo *= 1.0 + _WeaveAmt * weave + _SlubAmt * slub;
 
-                    // team (from the owner colour FlagView writes): red / blue get the emblem, neutral grey stays plain
+                                                                                                                        
                     half isRed = step(0.12, team.r) * step(team.b * 2.5, team.r);
                     half isBlue = step(0.12, team.b) * step(team.r * 2.5, team.b);
-                    half teamK = saturate(isRed + isBlue);
+                    teamK = saturate(isRed + isBlue);
                     int mode = (int)round(_EmblemMode);
                     // (both shapes evaluated outside flow control: fwidth needs uniform control flow)
                     float fieldW = size.x - _HeaderWidth;
@@ -307,6 +318,14 @@ Shader "OpenZ/FlagCloth"
                 s.occlusion = occlusion; s.normalTS = half3(0, 0, 1);
                 half glowK = smoothstep(0.3h, 1.0h, i.color.a);                                   // energy <= 0.3 = flutter only
                 s.emission = isCloth ? albedo * glowK * _CaptureGlow : half3(0, 0, 0);            // capture flash, blooms
+                half flagNight = saturate((half)_OZFlagLook.x);
+                if (flagNight > 0.001h)
+                {                                                                                                                                 
+                    if (isCloth)
+                        s.emission += albedo * (half)(i.night.w * flagNight * (teamK > 0.5h ? _OZFlagLook.z : _OZFlagLook.w));
+                    else if (i.uvSize.y > 1.5)                                                      // the finial ball = the lamp
+                        s.emission += (half3)i.night.xyz * (half)(_OZFlagLook.y * flagNight * OZFlagBlink(_Time.y, i.night.w));
+                }
 
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS; d.positionCS = i.positionCS;

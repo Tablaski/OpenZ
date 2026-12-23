@@ -3,27 +3,27 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV108 hero squads, two more rules of their own (Sim/ZHeroSquad.cs):
-    /// <list type="bullet">
-    /// <item><b>Boarding only on the player's order.</b> A hero (and a squad with a hero in it) never gets into a vehicle, a gun or a
-    /// troop carrier by itself: the idle grab of an empty vehicle or gun (CheckPassiveEngage, DV38 / DV55), the grab on the way of a
-    /// plain move (DV84 GrabOnTheWay), the closer-grabber test (a hero never counts as the closer unit, so a grunt nearby still goes)
-    /// and the CPU's car park sends (DV37) all skip them, through the same <see cref="ZObject.NoAutoEnter"/> test the Electrobot uses
-    /// (D7). An order to enter (the player's right-click on the vehicle, gun or carrier) boards them exactly as before. Flags and
-    /// grenade crates: as before. Switch <see cref="ZWorld.HeroOrderedBoardingDeviation"/>.</item>
-    /// <item><b>Alan's grenades.</b> Alan starts with <see cref="ZHeroGrenades.Start"/> grenades of his own (Brad none). He throws them by
-    /// the sniper's grenade rule (DV40: every robot type except the grunt uses its gun against robots and throws grenades only at
-    /// vehicles, guns and buildings; with that rule off, as in 'Zod exact', at anything, as a sniper does then): the throw itself is
-    /// the game's own (ProcessAttackDamage: damage, radius, scatter, the grenade cooldown). His own grenades are spent first, then the
-    /// squad's pool (a crate Brad picked up). They are his: a hero's own grenades ride with him through a crew list
-    /// (<see cref="ZHeroSeat.Grenades"/>) and come out with him, like his hit points. The unit panel shows the squad's count
-    /// (<see cref="ZObject.SquadGrenades"/>: the leader's pool + the hero members' own). When the leader dies or leaves the squad
-    /// (ZWorld.RemoveObjectFromGroup) his pool passes to the new leader ON TOP of a hero's own (<see cref="ZHeroGrenades.Merge"/>):
-    /// Brad dies after picking up a crate, Alan keeps his own and gets the pool.</item>
-    /// </list>
-    /// No random draw of its own, no clock.
-    /// </summary>
+                 
+                                                                           
+                            
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                   
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                    
+                                                                                                                             
+                                                                                                                                  
+                                                                                                                                    
+                                                                                        
+               
+                                            
+                  
     public static class ZHeroGrenades
     {
         /// <summary>Grenades each member of a kind starts with (kind id -> per member, leader first).</summary>
@@ -85,8 +85,8 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        /// <summary>KH switch: heroes board vehicles, guns and troop carriers only on the player's order. On by default (it acts only on
-        /// hero squads, which exist only while <see cref="HeroSquadDeviation"/> is on).</summary>
+                                                                                                                                         
+                                                                                                  
         public static bool HeroOrderedBoardingDeviation = true;
         /// <summary>KH statistics (checks): grenades handed out at a hero squad's start, and given back to a hero getting out.</summary>
         public int HeroStartGrenades { get; private set; }

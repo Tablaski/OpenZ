@@ -7,21 +7,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The Play proof of the shuttle's death at its drawn altitude (rule DV118, view only; menu OpenZ/V1.1/Shuttle: K256h Death Altitude
-    /// Proof, Editor/OzShuttleDeathAltitudeMenu.cs), on level 16 in Play. Every kill after a fresh start of the level, a grunt squad of
-    /// three aboard, the normal RTS camera at 70 m fixed over the ship at the kill:
-    /// C1 at cruise height, rifle fire (the killing hit a grunt's round); C2 at cruise height destroyed outright (no hit drawn); H1
-    /// hovering, a real grunt squad shoots it down; H2 hovering, a rocket; H3 hovering, a howitzer shell; L1 low, just after take-off
-    /// (pads 3-5 m up), rifle fire; G1 landed, destroyed on the ground. The staged killing hits are OzShuttleAim's own last-hit record
-    /// (what a drawn round on the hull writes), then the rules' own death (DamageHealth + UpdateObjectHealth).
-    /// Logged: the drawn ship (root, pads over the ground) every frame from the kill to the break, whether it is drawn; the break (how,
-    /// in the air or not, the frame); every explosion with its height; every piece's start (its place on the drawn hull, its height);
-    /// the bodies' start (their seats on the drawn hull); all of them again 0.5 / 1 / 2 s after the break; the landing contacts' heights
-    /// (pieces and bodies), the contacts up in the air; the sounds of the landings; the rest on the ground. A 10-picture strip at 70 m,
-    /// one every 0.2 s from the kill, and one picture when everything lies. Counted PASS / FAIL lines. Output folder: <see cref="Folder"/>.
-    /// Test only.
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                                        
+                                                                                    
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                               
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                            
+                  
+                  
     public sealed partial class OzShuttleDeathAltitudeProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -36,7 +36,7 @@ namespace OpenZ
                     return System.IO.Path.Combine(d.FullName, "work", "records", "milestones", sub);
             return System.IO.Path.Combine(Application.persistentDataPath, sub);
         }
-        /// <summary>mode: "all" or the kills' tags, e.g. "C1,H1".</summary>
+                                                                            
         public static void Run(string mode)
         {
             Report = "running " + mode;
@@ -109,7 +109,7 @@ namespace OpenZ
                 if (!b || !b.Landed || landSeen.Contains(b)) continue;
                 landSeen.Add(b);
                 float h = Over(b.BodyPos);
-                if (h > K419LandHighM) HighLanding(b, h);                                                             // K256h2: held up by a piece, a rock, a trunk or a landed body = lying (every bone asked)
+                if (h > K419LandHighM) HighLanding(b, h);                                                                                                                                                       
             }
         }
 
@@ -383,7 +383,7 @@ namespace OpenZ
             int lowLand = 0, highLoose = 0;
             foreach (var l in OzShuttleBreakup.LastLandings) { if (l.EndsWith(" ground") || l.EndsWith(" water")) lowLand++; else if (!l.Contains("on top of")) highLoose++; }
             Check($"{tag} no landing effect up in the air: every landing contact is on the ground / water ({lowLand}, within {OzShuttleDeathPlan.PieceNearM:F1} m of it included) or on top of something lying ({onTop}); others {highLoose}", highLoose == 0 && lowLand > 0);
-            int highRest = BodiesHighAtRest(out float highRestWorst, out string heldAtRest);                                // K256h2: held up = lying (every bone asked)
+            int highRest = BodiesHighAtRest(out float highRestWorst, out string heldAtRest);                                                                             
             Log($"{tag} bodies flagged landed high up and held there: {(landedOnTop.Count > 0 ? string.Join("; ", landedOnTop) : "-")}; at rest high and held: {heldAtRest}");
             Check($"{tag} the bodies land on the ground or on something lying: all landed, none flagged landed with the hips more than {K419LandHighM:F1} m up ({K419LandWhy}) and nothing under it ({landedHigh}, worst {landedHighWorst:F2} m), the thud asked ({OzBodySounds.ThudAsked - thudAsked0})", OzShuttleCrewFall.LandedNow() >= OzShuttleCrewFall.Last.Count && landedHigh == 0 && OzBodySounds.ThudAsked > thudAsked0);
             Check($"{tag} the bodies rest on the ground or on something under them (hips over 1 m with nothing under them {highRest}, worst {highRestWorst:F2} m)", highRest == 0);

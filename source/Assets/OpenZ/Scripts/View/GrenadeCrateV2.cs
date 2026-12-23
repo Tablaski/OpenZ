@@ -4,20 +4,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// (the collector's grab, the crate pops on the grab frame). The view of a grenade crate map item, on Z_grenades:
-    ///    riveted iron straps, handles, an open-slat lid showing six grenade.glb grenades in a rack), not code boxes;
-    ///    halo pulsing .88 + sin(T .9) .12): it hovers HoverBase above its glow ring, bobs and spins, an amber halo blooms at night;
-    ///  * collected: a pop-out (scale 1 -> 1.18 in 0.09 s, then to 0 in 0.24 s while it spins up and rises), an amber spark ring and a
-    ///    for the collector's grab frame (UnitView.Grab), never before the sim's pickup;
-    ///  * destroyed: the crate bursts into its 9 modelled break pieces (GrenadeCrate_Pieces.fbx, WreckPieces physics: thrown, tumble,
-    ///    missile (ZWorld.DeathDebris: o.Grenades missiles, +-130 px, 3-4 s) from the crate's grenade sockets on the high ballistic arc to
-    ///    that missile's x / y, landing exactly at its explodeTime, where the sim's own blast is drawn (grenade blast).
-    /// View only: reads the sim (missile lists, events), never writes it.
-    /// Crate/Use v2 | Revert to v1) sits on its block feet; collected, the crate stays put, the lid swings open to 105 deg in 0.30 s (ease
-    /// out, sfx_crate_lid_open_1/2), the grenades inside lift 3.5 cm, and at 0.35 s (or the collector's grab frame, max 0.5 s) the ammo
-    /// pickup sound + a scale punch 1 -> 1.12 -> 0 about the crate centre with a small dust / sparkle puff; never the burst on collect.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                                                  
+                                                                                                                      
+                                                                                                                                            
+                                                                                                                      
+                                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                                   
+                                                                                         
+                                                                                                                                      
+                                                                                                                                                     
+                                                                                                                                           
+                                                                                                                        
+                                                                          
+                                                                                                                                             
+                                                                                                                                              
+                                                                                                                                                
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                                        
+                                                                  
+                  
     [DisallowMultipleComponent]
     public class GrenadeCrateV2 : MonoBehaviour
     {
@@ -25,15 +36,16 @@ namespace OpenZ
         public static float HoverBase = 0.16f, BobAmp = 0.13f, BobRate = 1.5f, SpinRate = 0.9f;
         public static float HaloSize = 2.4f, HaloIntensity = 1.1f, HaloHeight = 0.75f;
         public static float PopUpT = 0.09f, PopDownT = 0.24f, PopPeak = 1.18f;
-        /// <summary></summary>
+        /// <summary>earlier-project ammo.mp3 is -20 LUFS: played a little over the old pickup bank (0.8).</summary>
         public static float PickupGain = 0.95f, BreakGain1 = 0.62f, BreakGain2 = 0.9f;
         /// <summary>Play check counters / log.</summary>
         public static int Pops, Bursts, GrenadesFlown, PiecesThrown, GrabbedPops;
         public static readonly List<string> Trace = new List<string>();
 
-        /// <summary>
-        /// On collect it settles (glides down onto its feet in V2SettleT while the spin eases out) as the lid
-        /// opens, then pops as before. false = v2 sits still on its feet.</summary>
+        // task_grenade_crate_v2: the hinged lid model
+                                                                                                                                           
+                                                                                                                                            
+                                                                                    
         public static bool V2Hover = true;
         public static float V2SettleT = 0.2f;
         Vector3 settlePos; Quaternion settleRot, popRot = Quaternion.identity; bool settling;
@@ -84,7 +96,7 @@ namespace OpenZ
         {
             if (!lid || lidStart >= 0f) return;
             lidStart = Time.time; LidOpens++;
-            if (V2Hover && model) { settling = true; settlePos = model.localPosition; settleRot = model.localRotation; popRot = settleRot; }
+            if (V2Hover && model) { settling = true; settlePos = model.localPosition; settleRot = model.localRotation; popRot = settleRot; }   // task_owner_defaults_1830
             var au = CombatAudio.I; var c = model.position + Vector3.up * 0.8f;
             string clip = (lidAlt++ & 1) == 0 ? "sfx_crate_lid_open_1" : "sfx_crate_lid_open_2";
             if (au) au.Play("crate_lid", c, LidGain, 0f, SimId(), clip);
@@ -109,7 +121,7 @@ namespace OpenZ
             float sc = Mathf.Max(0.001f, s), ws = (model.parent ? model.parent.lossyScale.y : 1f) * modelScale0.y;
             model.localScale = modelScale0 * sc;
             model.localPosition = modelPos0 + transform.InverseTransformVector(Vector3.up * (V2Centre * ws * (1f - sc)));
-            model.localRotation = popRot;
+            model.localRotation = popRot;                                                               // task_owner_defaults_1830: the settled spin angle
             if (glow) glow.fade = 1f - Mathf.Clamp01(popT / GlowFadeT);
             if (!puffDone && popT >= V2PopUpT) { puffDone = true; V2Puff(transform.position + Vector3.up * (V2Centre * ws)); }
             if (popT >= V2PopUpT + V2PopDownT) { gone = true; gameObject.SetActive(false); }
@@ -152,7 +164,7 @@ namespace OpenZ
             {   // v2 sits on its block feet; the halo pulses over it (the crate stays put while the lid opens)
                 if (lidStart < 0f) { model.localPosition = modelPos0; model.localRotation = modelRot0; }
                 else if (settling)
-                {
+                {   // task_owner_defaults_1830: the hovering crate glides down onto its feet and its spin eases out while the lid opens
                     float st = Mathf.Min(T - lidStart, V2SettleT), u = st / Mathf.Max(1e-3f, V2SettleT), e = 1f - (1f - u) * (1f - u) * (1f - u);
                     model.localPosition = Vector3.Lerp(settlePos, modelPos0, e);
                     float extra = SpinRate * Mathf.Rad2Deg * (st - st * st / (2f * Mathf.Max(1e-3f, V2SettleT)));
@@ -206,11 +218,12 @@ namespace OpenZ
             if (!Enabled || game == null || !game.StaticViews.TryGetValue(e.otherId, out var go) || !go || !go.activeInHierarchy) return false;
             var cv = go.GetComponent<GrenadeCrateV2>(); if (!cv || !cv.model || cv.gone || cv.popping) return false;
             cv.simId = e.otherId; cv.picked = true;
-            if (cv.IsV2) cv.OpenLid();
+            if (cv.IsV2) cv.OpenLid();                                                                  // task_grenade_crate_v2: the lid opens at the pickup
             float wait = 0f;
             UnitView uv = null;
             if (collector != null && game.Views.TryGetValue(collector.Id, out uv) && uv)
             {
+                // audit_C ZF12: the collector's grab; a grab already running (started on the approach) keeps its frame
                 float left = uv.GrabFrameIn(e.otherId);
                 if (left < 0f) left = uv.StartGrab(cv.HandleFacing(uv.transform.position), cv.LidPoint, e.otherId);
                 if (left > 0f) { wait = Mathf.Min(left, 0.45f); GrabbedPops++; }
@@ -259,10 +272,10 @@ namespace OpenZ
             Note($"pop #{SimId()} at {c}");
         }
 
-        // ------------------------------------------------------------------ burst
-        /// <summary>CombatView Death of a grenade crate: 0 = not this view (old path), 1 = collected (Zod deletes a picked-up box the same
-        /// tick: the pop-out owns it, no blast, no pieces), 2 = destroyed: pieces, one flying grenade per sim debris missile, the break
-        /// sound (the caller adds LegacyMatch.CrateDeath's small blast).</summary>
+                                                                                   
+                                                                                                                                           
+                                                                                                                                        
+                                                                                   
         public static int OnDeath(ZGame game, ZObject o, CombatAudio au)
         {
             if (!Enabled || game == null || o == null || !game.StaticViews.TryGetValue(o.Id, out var go) || !go) return 0;
@@ -302,7 +315,12 @@ namespace OpenZ
                 pieces.gameObject.SetActive(true);
                 var parts = new List<Transform>(); foreach (Transform t in pieces) parts.Add(t);
                 foreach (var t in parts)
+                {
+                    // The dark packing insert is a flat liner. Keep it with the
+                    // spent contents instead of throwing a seventh, black board.
+                    if (t.name == "PIECE_tray") continue;
                     if (WreckPieces.Single(t, centre - Vector3.up * 0.25f, 1f, o.Id * 37 + n)) n++;
+                }
                 PiecesThrown += n;
             }
             model.gameObject.SetActive(false);
@@ -312,6 +330,7 @@ namespace OpenZ
             gameObject.SetActive(false);
         }
 
+        // ------------------------------------------------------------------ approach (audit_C ZF12: the grab starts before the pickup)
         /// <summary>Every frame: a leader robot that can pick up grenades and walks toward this crate starts its scoop so that the
         /// grab frame lands about when the sim picks the crate up (its centre inside the crate's box). View only.</summary>
         public static float ApproachLead = 0.12f;

@@ -6,17 +6,18 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The old table put every key into Hud.Keycap, whose width came from TextMeshPro's preferredWidth measured inside a 14 u
-    /// box (it wraps there), so every cap stayed 14 u wide and long keys ("LEFT CLICK", "CTRL+R V C A") ran over the text.
-    /// Here every key is its own measured cap ([CTRL] + [R]), right-aligned in a key column, the action in its own column,
-    /// rows on a subtle band, sections in amber.
-    ///  - Full (main menu, 1120 x 720 u, two columns): every action; the caps of OzBindings actions are buttons: click, press
-    ///    the new key (Esc cancels, a click elsewhere cancels), saved at once; a key used twice in the same context turns both
-    ///    caps red and the footer names the pair; RESET TO DEFAULTS. Sounds: ui_hover on a cap, ui_click to start, ui_confirm
-    ///    bound, ui_error bound with a conflict, ui_disabled reserved key, ui_cancel cancelled, ui_confirm reset (OzSoundLog AD rows).
-    ///  - Compact (pause menu, 460 x 600 u): the same table read-only, 21 rows, every action, the live bindings, "change keys in the main menu".
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                              
+                                                                                                                           
+                                                                                                                           
+                                                 
+                                                                                                                              
+                                                                                                                               
+                                                                                                                              
+                                                                                                                                       
+                                                                                                                                                 
+                  
     public sealed class OzControlsTable
     {
         // ------------------------------------------------------------------ metrics (canvas units)
@@ -56,8 +57,8 @@ namespace OpenZ
             R("Attack-move / plain move", K("CTRL"), S("/"), K("ALT"), S("+"), K("RIGHT CLICK")),
             R("Attack an empty vehicle, gun or building", K("CTRL"), S("+"), K("RIGHT CLICK")),                         // a plain right-click never attacks them
             R("Only the unit nearest to the point", A(OzAction.NearestOnly), S("+"), K("RIGHT CLICK")),
-            R("Repair damaged vehicles · build menu open: set rally", A(OzAction.RepairVehicles)),
-            R("Patrol (then right-click) · stop · hold", A(OzAction.Patrol), S("·"), A(OzAction.StopUnits), S("·"), A(OzAction.HoldPosition)),
+            R("Repair damaged vehicles · build menu open: set rally", A(OzAction.RepairVehicles)),                 // bundle_exe2_repair_station; K327: the same key is the build menu's SET RALLY (View/OzRallyKey.cs)
+            R("Patrol (then right-click) · stop · hold", A(OzAction.Patrol), S("·"), A(OzAction.StopUnits), S("·"), A(OzAction.HoldPosition)),   // bundle_missed_2 CTL1 (DV68)
         };
 
         static Row[] FullRight() => new[]
@@ -70,17 +71,19 @@ namespace OpenZ
             R(OzBindings.DefOf(OzAction.ScrollDown).label, A(OzAction.ScrollDown)),
             R(OzBindings.DefOf(OzAction.ScrollLeft).label, A(OzAction.ScrollLeft)),
             R(OzBindings.DefOf(OzAction.ScrollRight).label, A(OzAction.ScrollRight)),
-            R("Hold SHIFT to scroll faster", K("SHIFT")),
+            R("Hold SHIFT to scroll faster", K("SHIFT")),                                                          // prebuilt_camera_scroll_boost
             R("Zoom · middle drag flies the view", K("WHEEL"), S("·"), K("MIDDLE DRAG")),
             H("INTERFACE"),
             R(OzBindings.DefOf(OzAction.FactoryList).label, A(OzAction.FactoryList)),
             R(OzBindings.DefOf(OzAction.PlaceCannon).label, A(OzAction.PlaceCannon)),
             R(OzBindings.DefOf(OzAction.ExitCrew).label, A(OzAction.ExitCrew)),
             R(OzBindings.DefOf(OzAction.LastMessage).label, A(OzAction.LastMessage)),
-            R("Game speed: slower / faster", K("-"), S("/"), K("+")),                                                // fixed keys, the numpad pair too (OzSpeedKeys)
+            R("Game speed: slower / faster", A(OzAction.TacticalPause), S("·"), K("-"), S("/"), K("+")),             // fixed keys, the numpad pair too (OzSpeedKeys); 1.5: the TACTICAL PAUSE key in front, shown while it is on (View/OzTacticalPause.cs)
             R(OzBindings.DefOf(OzAction.MinimalUi).label, A(OzAction.MinimalUi)),                                    // the MINIMAL UI key (OpenZHud.MinimalKey.cs)
             R("Hide the HUD · arrange its panels", A(OzAction.HideHud), S("·"), A(OzAction.ArrangeHud)),
-            R("Controls help · pause menu", A(OzAction.HelpOverlay), S("·"), K("ESC")),
+            OzBindings.RecordShortcut
+                ? R("Record video · help · pause menu", K("F1"), S("·"), A(OzAction.HelpOverlay), S("·"), K("ESC"))
+                : R("Controls help · pause menu", A(OzAction.HelpOverlay), S("·"), K("ESC")),
         };
 
         static Row[] Compact() => new[]
@@ -100,10 +103,10 @@ namespace OpenZ
             R("Next robot / vehicle / gun", A(OzAction.NextRobot), A(OzAction.NextVehicle), A(OzAction.NextGun)),
             R("All robots / vehicles / cannons / units", K("CTRL"), S("+"), A(OzAction.AllRobots), A(OzAction.AllVehicles), A(OzAction.AllCannons), A(OzAction.AllUnits)),
             R("Scroll (arrows too) · wheel zooms", A(OzAction.ScrollUp), A(OzAction.ScrollLeft), A(OzAction.ScrollDown), A(OzAction.ScrollRight)),
-            R("Hold SHIFT to scroll faster", K("SHIFT")),
+            R("Hold SHIFT to scroll faster", K("SHIFT")),                                                          // prebuilt_camera_scroll_boost
             R("Factory list · place a stored cannon", A(OzAction.FactoryList), S("·"), A(OzAction.PlaceCannon)),
             R("Exit crew · cycle the last 5 messages", A(OzAction.ExitCrew), S("·"), A(OzAction.LastMessage)),
-            R("Game speed: slower / faster", K("-"), S("/"), K("+")),
+            R("Game speed: slower / faster", A(OzAction.TacticalPause), S("·"), K("-"), S("/"), K("+")),   // 1.5 tactical_pause_megashake: the TACTICAL PAUSE key in front, shown while it is on
             R(OzBindings.DefOf(OzAction.MinimalUi).label, A(OzAction.MinimalUi)),
             R("Hide HUD / arrange it · help · menu", A(OzAction.HideHud), A(OzAction.ArrangeHud), S("·"), A(OzAction.HelpOverlay), S("·"), K("ESC")),
         };
@@ -145,9 +148,9 @@ namespace OpenZ
         {
             var t = new OzControlsTable(false, null);
             Hud.Label(p, "Title", "CONTROLS", 16, OzUi.Ink, 0.16f).At(OzLayout.OptX, 15);
-            Hud.Label(p, "Sub", "ZOD KEY MAP + OPENZ CAMERA", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(w - OzLayout.OptX, 18, OzH.R, false, 240);
+            Hud.Label(p, "Sub", OzBindings.RecordShortcut ? "F1 · START / STOP RECORDING" : "ZOD KEY MAP + OPENZ CAMERA", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(w - OzLayout.OptX, 18, OzH.R, false, 240);
             var rows = Compact();
-            float step = Mathf.Min(CRowStep, (h - 38f - CRowsY) / Mathf.Max(1, rows.Length));
+            float step = Mathf.Min(CRowStep, (h - 38f - CRowsY) / Mathf.Max(1, rows.Length));          // prebuilt_camera_scroll_boost: 16 rows keep 30 u, 17 -> 29.4 u, 18 -> 27.8 u (the last band always ends 14 u above the footer)
             for (int i = 0; i < rows.Length; i++)
             {
                 float y = CRowsY + i * step;
@@ -237,10 +240,10 @@ namespace OpenZ
             return w > t.Size * 0.4f ? w : est;
         }
 
-        /// <summary>
-        /// probes) measures multi-word text at about a tenth of its width ("LEFT CLICK" 6.6 u instead of 66 u), so the mouse caps
-        /// were drawn too narrow with the text spilling out. An always-active hidden measurer with the same font settings gives
-        /// the active value exactly.</summary>
+                                                                                                                                     
+                                                                                                                                  
+                                                                                                                                
+                                               
         static TMPro.TextMeshProUGUI measurer;
         static float MeasureInactive(TMPro.TextMeshProUGUI src, string s)
         {
@@ -299,7 +302,7 @@ namespace OpenZ
                     Key got = Key.None;
                     foreach (var kc in kb.allKeys) if (kc != null && kc.wasPressedThisFrame) { got = kc.keyCode; break; }
                     if (got == Key.Escape) Cancel(true);
-                    else if (got != Key.None) Bind(got);
+                    else if (got != Key.None && !(OzBindings.RecordShortcut && got == Key.F1)) Bind(got);
                 }
             }
             else if (capturingTable == this) capturingTable = null;
@@ -319,8 +322,8 @@ namespace OpenZ
             else { sfx?.Invoke("ui_confirm"); Say($"SAVED · {OzBindings.DefOf(a).label.ToUpperInvariant()} = {k}", OzUi.Go, 3f); }
         }
 
-        // ------------------------------------------------------------------ proof hooks (MenuExeProof)
-        /// <summary>Start the capture on an action's cap as a click would.</summary>
+                                                                                                        
+                                                                                     
         public bool ProofCapture(OzAction a) { foreach (var ap in actionParts) if (ap.action == a) { StartCapture(ap); return true; } return false; }
         /// <summary>The key a real key event would give (when the Game view gets no keyboard events).</summary>
         public void ProofPress(Key k) { if (capture == null) return; if (k == Key.Escape) Cancel(true); else Bind(k); }
@@ -357,7 +360,7 @@ namespace OpenZ
                 bool conflict = OzBindings.ConflictOf(ap.action) != null, cap = ap == capture;
                 if (cap) ap.label.Set("PRESS A KEY");
                 else if (ap.label.text == "PRESS A KEY") { ap.label.Set(OzBindings.Cap(ap.action)); }
-                Color edge = cap ? OzUi.A(OzUi.Amber, pulse) : conflict ? OzUi.A(OzUi.Alert, 0.95f) : ap.hover ? OzUi.A(OzUi.Amber, 0.85f) : OzUi.A(OzUi.Amber, full ? 0.28f : 0f);   // a faint amber keyline = "click to change"
+                Color edge = cap ? OzUi.A(OzUi.Amber, pulse) : conflict ? OzUi.A(OzUi.Alert, 0.95f) : ap.hover ? OzUi.A(OzUi.Amber, 0.85f) : OzUi.A(OzUi.Amber, full ? 0.28f : 0f);                                               
                 if (ap.edgeImg) { if (ap.edgeImg.color != edge) ap.edgeImg.color = edge; }
                 else if (ap.edgeLines != null) foreach (var e in ap.edgeLines) if (e && e.color != edge) e.color = edge;
                 ap.label.color = cap ? (Color)OzUi.Amber : conflict ? (Color)OzUi.AlertText : ap.hover ? (Color)OzUi.AmberHi : (Color)OzUi.Ink;
@@ -367,10 +370,12 @@ namespace OpenZ
             string conflicts = OzBindings.ConflictText();
             if (statusMsg != null && OzMotion.Now < statusUntil) { status.Set(statusMsg); status.color = statusColor; }
             else if (conflicts != "none") { status.Set("CONFLICT · " + conflicts + " · CLICK ONE OF THE RED KEYS TO CHANGE IT"); status.color = OzUi.AlertText; }
-            else { statusMsg = null; status.Set("ESC OR A CLICK OUTSIDE CLOSES · MOUSE, SHIFT / CTRL / ALT, 1 .. 0, + / -, ARROWS, ESC, F6-F9 / F11 / F12 ARE FIXED"); status.color = OzUi.Muted; }
+            else { statusMsg = null; status.Set(OzBindings.RecordShortcut
+                    ? "ESC OR CLICK OUTSIDE TO CLOSE · F1 RECORDS · 1 .. 0, + / -, ARROWS, F6-F9 / F11 / F12 ARE FIXED"
+                    : "ESC OR A CLICK OUTSIDE CLOSES · MOUSE, SHIFT / CTRL / ALT, 1 .. 0, + / -, ARROWS, ESC, F6-F9 / F11 / F12 ARE FIXED"); status.color = OzUi.Muted; }
         }
 
-        /// <summary>The capture prompt is wider than a key: the capturing cap grows to fit it (and back afterwards).</summary>
+                                                                                                                               
         void FitCaptureCap(Part c)
         {
             if (!full) return;

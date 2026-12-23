@@ -4,40 +4,42 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The crane's REAL arm works while it repairs. The articulated parts are the modelled apc_crane_rebuild_v1 nodes that
-    /// ApcCraneKit.ApplyLive already puts under the crane's Model (Crane_Turntable > Crane_Boom > Crane_Jib > Crane_Hook, the ram
-    /// pair Crane_RamCylinder (on the turntable) / Crane_RamPiston (on the boom), pins as static children). Nothing is cut or made in
-    /// code except the hoist cable (a thin dark line from the jib's hook pin to the lowered hook).
-    /// <para>RulesView.Handle(CraneAnim) calls <see cref="Job"/>: the arm swings the turntable round to the building (smoothstep,
-    /// the work spot (reach solved on the real boom geometry, luff -6..+40 deg = the ram's travel), lowers the hook on its cable to
-    /// the spot (facade of a damaged building at 0.7-2 m, the rubble of a ruin, the deck of a bridge), welds at the hook tip (sparks,
-    /// blue-white light, the weld crackle; tip-to-spark distance logged), makes small working nudges (slew / luff / hook bob), raises
-    /// the hook and moves to the next spot; when the sim ends the job it raises the hook, slews and luffs home and seats with a
-    /// clank. The ram cylinder and piston aim at each other every frame (the rod slides in the gland); the hook hangs plumb and sways
-    /// a little after each slew. Every motion has its sound: slew = servo whine (mech-servo), luff = sd_crane_arm_hydraulic, hook =
-    /// sd_hoist_chain_a/b, tool contact + boom seat = a clank (sd_tank_breech_clank), nudges = a servo tick (sd_robot_servo), weld =
-    /// bld_repair_weld (RulesView's own weld event); all through CombatAudio / AudioDirector, so OzSoundLog lists them.</para>
-    /// <para>While the arm owns a job, RulesView no longer draws its random building-side weld sparks (<see cref="Covers"/>): the
-    /// weld is at the tool tip only. No kit on the crane (ApcCraneKit off / parts missing) = the old RulesView sparks (fallback).
-    /// View only: the sim's repair timing (DV61 4 s at the entrance, Zod's drive-in) is untouched.</para>
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                     
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                   
+                                                                                                                                  
+                                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                          
+                  
     public static class CraneArm
     {
-        /// <summary>Options switch (Batch C menu): off = RulesView's building-side sparks as before, the arm stays at rest.</summary>
+                                                                                                                                      
         public static bool Enabled = true;
         public static int Jobs, Ends, Cycles, Welds, Arcs, Sounds, OutOfReach, NoKit, NoContact;
-        /// <summary>crane_front_reach: work spots picked on a wall / on a floor (deck, rubble, ruin floor) of the building's real surface.</summary>
+                                                                                                                                                     
         public static int WallSpots, FloorSpots;
         /// <summary>Largest tool-tip-to-spark distance seen (m); the row's acceptance is <= 0.2 m.</summary>
         public static float TipSparkMax;
-        /// <summary>
-        /// within CraneArmRig.ContactMax of its spot (else NoContact++ and the arm moves on): no sparks in the air above the cab.</summary>
+                                                                                                                                       
+                                                                                                                                            
         public static float TipWorkMax;
         public static string Last = "";
         static readonly Dictionary<int, CraneArmRig> byBuilding = new Dictionary<int, CraneArmRig>();
 
-        /// <summary>RulesView.Handle(ZEventType.CraneAnim): on = the crane starts mending `building`, off = the job ended.</summary>
+                                                                                                                                     
         public static void Job(ZGame game, ZObject crane, ZObject building, bool on)
         {
             if (game == null || building == null) return;
@@ -56,7 +58,7 @@ namespace OpenZ
             byBuilding[building.Id] = rig; Jobs++;
         }
 
-        /// <summary>RulesView.Update: true = this building's crane welds at its own tool tip, so RulesView skips its building-side sparks.</summary>
+                                                                                                                                                     
         public static bool Covers(int buildingId) =>
             Enabled && byBuilding.TryGetValue(buildingId, out var r) && r && r.isActiveAndEnabled && r.BuildingId == buildingId && r.Welding;   // crane_front_reach
 
@@ -78,7 +80,7 @@ namespace OpenZ
         }
     }
 
-    /// <summary>The arm of one crane (added by <see cref="CraneArm.Job"/>). See <see cref="CraneArm"/>.</summary>
+                                                                                                                  
     [DefaultExecutionOrder(62)]   // after UnitView (60): the hull has its pose for this frame
     public class CraneArmRig : MonoBehaviour
     {
@@ -87,8 +89,8 @@ namespace OpenZ
         public static float SwingTime = 1.05f, LowerTime = 0.55f, RaiseTime = 0.45f, ReturnTime = 1.3f;
         public static float WeldGapMin = 0.28f, WeldGapMax = 0.5f, NudgeGapMin = 1.0f, NudgeGapMax = 1.5f, NudgeTime = 0.35f;
         public static float ArcChance = 0.12f;
-        /// <summary>
-        /// (evidence\crane_report.txt) has front spots where the cab cap / luff floor leave the tip 0.54 m and 1.31 m off the spot.</summary>
+                                                                                                                                      
+                                                                                                                                              
         public static float ContactMax = 0.2f;                                                     // crane_front_reach: tip to the SURFACE (row: tip-to-spark <= 0.2 m)
         /// <summary>crane_front_reach: the boom pin stands this far off a wall so the jib head (0.29 m past the pin, 0.27 m half width)
         /// clears it; the hook then leans on its cable onto the wall until its lowest part is 1.5 cm off it (tip ~0.15 m, LeanAt).</summary>
@@ -101,8 +103,8 @@ namespace OpenZ
         Quaternion ttRest, boomRest, hookRest, cylRest, pisRest, hookRelTT;
         Vector3 hookRestPos, boomPivotTT, pinTT, luffAxisTT, zeroDirM, cylAxisRest, pisAxisRest, tipLocal;
         float cabX0, cabX1;                                                                         // the chassis' length in the Model frame (GLB units)
-        /// <summary>apc_crane_rebuild_v1 Crane_Chassis (GLB units): x -0.746..0.947, top y 0.074 (cab roof), z +-0.488. The hook never
-        /// drops into it, and the boom never luffs below rest while it points over the cab (+-40 deg of the rest slew).</summary>
+                                                                                                                                       
+                                                                                                                                  
         public static float CabTop = 0.074f, CabHalfWidth = 0.488f, OverCabSlew = 40f, HookR = 0.06f;
         bool bound, failed;
         LineRenderer cable; static Material cableMat;
@@ -243,6 +245,7 @@ namespace OpenZ
             }
             float dt = Time.deltaTime;
             if (job != null && (Time.time > jobUntil || game == null || game.World == null || game.World.GetAny(job.Id) == null)) End(job.Id);
+            if (OzRamStill.Holds(view.Obj)) { OzRamStill.CraneArmFrames++; return; }                   // 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: the arm stands as it is
             if (st == St.Rest && job == null) return;                                                // at rest: the modelled rest pose, untouched
             stT += dt;
             bool moving = view.Obj.IsMoving;
@@ -302,7 +305,7 @@ namespace OpenZ
                         Weld(moving);
                     }
                     if (job == null) Go(St.Raise);
-                    else if (noContact && !moving && stT > 0.4f) { noContact = false; Go(St.Raise); }
+                    else if (noContact && !moving && stT > 0.4f) { noContact = false; Go(St.Raise); }                                                                  
                     else if (!moving && stT > 2.4f && Random.value < dt * 0.35f) Go(St.Raise);          // next spot now and then (a 4 s DV61 job: 1-2 spots)
                     break;
                 }
@@ -405,10 +408,10 @@ namespace OpenZ
             return any;
         }
 
-        /// <summary>crane_front_reach: a work spot ON the building's real surface (<see cref="BuildingSurface"/>) that the tool can
-        /// touch from where the crane stands, at any slew where the hook clears the cab (the sides and the rear first, as the score
-        /// prefers the side that faces the building). Nothing in reach = the boom points at the building with the hook up
-        /// (<see cref="reachable"/> false: no tool weld; RulesView's sparks show the mend on the real face).</summary>
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                          
+                                                                                                                       
         Vector3 PickTarget(int n)
         {
             var axis = tt.position; var b = job;
@@ -419,7 +422,7 @@ namespace OpenZ
             return PointAt();
         }
 
-        /// <summary>Out of reach: a target that turns the boom toward the visible building at full reach, above the pin (solved drop 0).</summary>
+                                                                                                                                                   
         Vector3 PointAt()
         {
             var axis = tt.position; var b = job; if (b == null) return target;
@@ -428,11 +431,11 @@ namespace OpenZ
             return new Vector3(p.x, axis.y + 10f, p.z);
         }
 
-        /// <summary>Spot search on the building's real surface. Walls: horizontal rays from the turntable axis every 9 deg at 0.8-1.94 m
-        /// over the ground; the first face hit (|n.y| &lt; 0.7) gives the spot, the pin stands <see cref="WallOff"/> off it. Floors (a
-        /// bridge deck, a ruin): rays down at three radii; off the deck of a bridge = no spot; a ruin without rubble there = its
-        /// terrain floor. Each candidate must <see cref="Fits"/> (reach, luff floor, cab cap, cable / boom / jib clear). commit =
-        /// store the spot (surface point + normal); stay = keep the candidate nearest the current spot (a driving crane: no boom jumps).</summary>
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                                   
         bool TryPick(out Vector3 pick, bool commit, bool stay = false)
         {
             pick = default;
@@ -477,7 +480,7 @@ namespace OpenZ
             if (cands.Count == 0) return false;
             cands.Sort(byScore);                                                                       // the side that faces the building first
             int best = Mathf.Max(1, Mathf.CeilToInt(cands.Count / 3f)), i0 = Random.Range(0, best), pickI = i0;
-            if (stay) { float bd = float.MaxValue; for (int j = 0; j < cands.Count; j++) { float d2 = (cands[j].surf - surf).sqrMagnitude; if (d2 < bd) { bd = d2; pickI = j; } } }
+            if (stay) { float bd = float.MaxValue; for (int j = 0; j < cands.Count; j++) { float d2 = (cands[j].surf - surf).sqrMagnitude; if (d2 < bd) { bd = d2; pickI = j; } } }                                                     
             else for (int k = 0; k < best; k++) { int j = (i0 + k) % best; if ((cands[j].surf - surf).sqrMagnitude > 0.36f) { pickI = j; break; } }   // a new spot each cycle
             var cd = cands[pickI];
             pick = cd.pin;
@@ -526,10 +529,10 @@ namespace OpenZ
         float TipDepth() => -tipLocal.y * Mathf.Abs(hook.lossyScale.y);
         float WallOff() => Mathf.Max(hookHalf + 0.015f, JibClear);
         float LeanDist() => Mathf.Max(0f, WallOff() - (hookHalf + 0.015f));
-        /// <summary>
-        /// toward the wall. The hook hangs along its cable, so the tip (TipDepth below the origin, 0.61 m) moves (dr + TipDepth) / dr as
-        /// far as the origin; a LeanDist lean at the origin put the tip 0.06 m inside the wall at a 0.7 m drop and the hook's lower body
-        /// into the wall at every drop. Now the lowest part of the hook stands 1.5 cm off the wall and the tip ~0.15 m from it.</summary>
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                          
         float LeanAt(float dr) => dr <= 0f ? 0f : Mathf.Min(LeanDist(), dr * 0.36f) * dr / (dr + TipDepth());
 
         /// <summary>The hook's half thickness across its long side (world m) and that long axis, from its mesh bounds.</summary>
@@ -546,9 +549,9 @@ namespace OpenZ
             hookHalf = Mathf.Clamp(hookHalf, 0.03f, 0.35f);
         }
 
-        /// <summary>At a wall spot the hook turns its long side along the wall and leans on its cable onto it (<see cref="LeanAt"/>,
-        /// ramped in with the lowering and tied to the drop, so the tip is on the wall when the hook lands and the first weld touches);
-        /// anywhere else both ease back to plumb, and the hook never stands off its pin as it comes up.</summary>
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                  
         void HookAim(Quaternion plumb)
         {
             float f = 1f - Mathf.Exp(-6f * Time.deltaTime);
@@ -565,7 +568,7 @@ namespace OpenZ
                 wantLean = -surfN * LeanAt(drop) * (st == St.Lower ? S(stT / LowerTime) : 1f); atWall = true;
             }
             hookYaw = Mathf.LerpAngle(hookYaw, wantYaw, f);
-            lean = atWall ? wantLean : Vector3.Lerp(lean, wantLean, f);
+            lean = atWall ? wantLean : Vector3.Lerp(lean, wantLean, f);                                                                                                                                                        
             float lc = LeanAt(drop); if (lean.sqrMagnitude > lc * lc) lean = lc > 0f ? lean.normalized * lc : Vector3.zero;
         }
 
@@ -634,13 +637,14 @@ namespace OpenZ
         {
             var fx = FxManager.I; if (!fx || job == null || !reachable) return;
             var tip = Tip();
+                                                                                                                                  
             if (!Touch(tip, out var surfAt, out var nOut)) { if (!moving) { CraneArm.NoContact++; noContact = true; } return; }
             float gap = Vector3.Distance(surfAt, tip);
             CraneArm.TipWorkMax = Mathf.Max(CraneArm.TipWorkMax, gap);
             var sp = surfAt + nOut * 0.02f;                                                            // on the surface, under the tool tip; the spray comes off the work
             CraneArm.TipSparkMax = Mathf.Max(CraneArm.TipSparkMax, Vector3.Distance(sp, tip));
             fx.WeldSparks(sp, nOut, Random.Range(0.85f, 1.05f)); CraneArm.Welds++;
-            AudioDirector.I?.Play("bld_repair_weld", sp, job.Id);
+            if (!OzCraneLandEnd.QuietWeld()) AudioDirector.I?.Play("bld_repair_weld", sp, job.Id);                                                                                             
             if (Random.value < ArcChance && ElectricZaps.Arc(tip, sp, nOut, view.Obj.Id, ElectricZaps.Source.Crane)) CraneArm.Arcs++;   // the arc jumps from the tool to the work
         }
     }

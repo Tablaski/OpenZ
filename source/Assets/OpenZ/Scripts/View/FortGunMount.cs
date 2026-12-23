@@ -32,8 +32,8 @@ namespace OpenZ
         /// of the wreck model, anchors found (of 6), whether the break sound and the fire loop were accepted by the audio director.</summary>
         public static int Built, Removed, LastCut, LastTriangles, LastAnchors;
         public static bool LastCrackSound, LastFireLoop;
-        /// <summary>Cost of the last mount, real milliseconds: what Build took, and the longest frame of the CostWindow seconds after it
-        /// (the frame of the break itself is in it). Logged once per mount when the window ends.</summary>
+                                                                                                                                         
+                                                                                                           
         public static float LastBuildMs, LastLongestFrameMs;
         public const float CostWindow = 3f;
         /// <summary>Forts made ready ahead of time by Prewarm, and what the last of them took (real milliseconds).</summary>
@@ -67,7 +67,7 @@ namespace OpenZ
                             EmissionNightId = Shader.PropertyToID("_EmissionNight"), UseNormalId = Shader.PropertyToID("_UseNormalMap"),
                             UseMaskId = Shader.PropertyToID("_UseMaskMap"), TeamModeId = Shader.PropertyToID("_TeamMode");
 
-        /// <summary>Builds the wrecked mount of this fort's cannon. fortView = the fort's view object (FortBase is found under it).</summary>
+                                                                                                                                              
         public static FortGunMount Build(ZObject fort, Transform fortView)
         {
             if (fort == null || !fortView) return null;
@@ -206,7 +206,7 @@ namespace OpenZ
         /// <summary>A copy of the fort's mesh without the gun pedestal (the round pad, its bevel, wall and two lugs): every triangle
         /// whose centre lies in the pedestal's foot print round the pivot and which has a corner above the roof plate. The copy keeps
         /// the original bounds (TeamPaint's accent band reads them) and is shared by every fort with that mesh.</summary>
-        static Mesh CutPedestal(Mesh src, out int removed)
+        internal static Mesh CutPedestal(Mesh src, out int removed)
         {
             removed = 0;
             if (!src || !src.isReadable) return null;
@@ -231,9 +231,26 @@ namespace OpenZ
             return cut;
         }
 
+        // Hand over only the model and its material. The mount still retires
+        // the sound, fire and live roof cut on its normal update. Its flat soot
+        // decal cannot follow a single panel across a widening crack.
+        internal Material CarryWreck(MeshRenderer roof, Transform panel)
+        {
+            if (!panel || !mat || baseR != roof || !baseMf || baseMf.sharedMesh != cutMesh) return null;
+            var wreck = transform.Find("Wreck");
+            if (!wreck) return null;
+            foreach (var r in wreck.GetComponentsInChildren<MeshRenderer>(true))
+                if (r.name.StartsWith("Decal")) r.enabled = false;
+            // Both parents use FortBase space, including its import scale.
+            wreck.SetParent(panel, false);
+            var paint = mat;
+            mat = null;
+            return paint;
+        }
+
         void Update()
         {
-            if (fort == null || !baseMf || !baseR || !baseMf.gameObject.activeInHierarchy || (fort.Destroyed && !baseR.enabled)) { Removed++; Destroy(gameObject); return; }   // it goes with its fort's BODY: a destroyed fort stands until the bomb lands (the collapse switches its renderers off), the wreck stays on it till then
+            if (fort == null || !baseMf || !baseR || !baseMf.gameObject.activeInHierarchy || (FortFallAtGameOver.Fallen(fort) && !baseR.enabled)) { Removed++; Destroy(gameObject); return; }   // it goes with its fort's BODY: a destroyed fort stands until the bomb lands (the collapse switches its renderers off), the wreck stays on it till then
             if (!costLogged)
             {   // what the break cost: the longest frame of its first seconds, real time (the first value read here is the frame Build ran in)
                 worstFrameMs = Mathf.Max(worstFrameMs, Time.unscaledDeltaTime * 1000f);

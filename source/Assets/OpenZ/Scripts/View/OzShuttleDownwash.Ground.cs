@@ -4,24 +4,24 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The shuttle's downwash as dust raised off the ground it stands on (view only). The round-3 dust was drawn with the fog shader's own
-    /// light and a colour worked out from the ground's table colour; on bright sand that light came out at about half the lit sand's
-    /// (dark brown blotches), on grass a tan over the green, and its small puffs read as separate discs.
-    /// This system draws with OpenZ/GroundDust (Shaders/OzGroundDust.shader, kept in builds by Resources/OpenZ/FX/M_OzGroundDust): the
-    /// same smoke flipbook shape as the fort blast fog, but every puff takes its colour from the REAL lit ground round it on screen (the
-    /// camera's opaque copy, each tap depth-checked so the hull, a unit or a tree above the puff never counts), pulled toward its soil
-    /// when it is planted, a little toward a pale dry tint, lifted over the ground's brightness: light, translucent dust in the ground's own
-    /// colour, never darker than the ground under it, by day and at night, on every level, with no light model to keep in step.
-    /// What the opaque copy does not hold yet (the jets' ground pool is drawn after it) goes into each puff as a light multiplier, worked
-    /// out as the pool lights the ground (<see cref="PoolMul"/>). The puffs are fewer, larger, thinner and lower than round 3's and fade in
-    /// later (the middle blown clear, the rolling front thicker), so they overlap into one soft sheet.
-    /// Falls back to the fog shader (round 3's way, with these numbers) when the shader, the smoke flipbook or the camera's depth / opaque
-    /// copies are missing; <see cref="GroundMatched"/> picks the fog shader on purpose.
-    /// LOW graphics: half the puffs (the preset's share) and 7 ground taps a puff instead of 13.
-    /// The jets' ground splash (OzShuttleJets) is drawn as short bright blast streaks along the ground instead of sooty fireballs
-    /// (<see cref="SplashStreaks"/>): no more small dark-rimmed orange blobs in the dust.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                     
+                                                                                                         
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                             
+                                                                                                                                
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                       
+                                                                                                                                           
+                                                                                        
+                                                                                                 
+                                                                                                                                  
+                                                                                          
+                  
     public sealed partial class OzShuttleDownwash
     {
         /// <summary>On: the ground-matched dust (OpenZ/GroundDust). Off: the fog shader (OpenZ/BlastFog) with its own light.</summary>
@@ -35,9 +35,9 @@ namespace OpenZ
         public static float BurstSizeK = 1.25f;
         /// <summary>The particle colour carries the light multiplier / this scale (it stays under 1 in the colour's 8 bits).</summary>
         public const float MulScale = 8f;
-        /// <summary>Proof: the take-off's peak of puffs alive that counts as a full downwash (fewer, larger puffs than round 3's).</summary>
+                                                                                                                                             
         public const int ProofPeakMin = 80;
-        /// <summary>Proof: the system draws the ground-matched dust (else the fog shader: why in <see cref="GroundWhy"/>).</summary>
+                                                                                                                                     
         public static bool GroundOn;
         public static string GroundWhy = "-";
 

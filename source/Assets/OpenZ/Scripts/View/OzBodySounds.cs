@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Flying robot bodies are heard (every level). A ragdoll thrown hard (RobotRagdoll.Launch faster than WhooshFromMps: a blast,
-    /// not a robot that only falls back) gets a soft long whoosh (dst_ragdoll_whoosh) as it leaves; every ragdoll, thrown or only
-    /// dropped, gets one metal body thud (dst_ragdoll_thud) the first time it hits something that is not itself harder than
-    /// ThudFromMps, at least ThudAfter seconds after the launch (not on water: there the splash rule of OzWaterLanding plays).
-    /// Only on camera (the events are in-view-only, and a body off the picture is not even asked for), and capped: at most
-    /// WhooshPerSecond whooshes and ThudPerSecond thuds in any second over the whole map; the requests of one frame are served
-    /// nearest the camera first, the rest are dropped with a line in the sound log ("DROP cap"). The takes are picked by the sound
-    /// table (shuffled, never the same twice running) with its own pitch and volume spread.
-    /// The scripted flight of a robot body (UnitView's "airborne" death, used for blast kills when the ragdoll cap is reached) is heard
-    /// the same way: FlightThrown on its launch frame, FlightLanded on its landing frame, through the same caps.
-    /// View only. The existing clatter of the limbs (dst_ragdoll_impact) stays as it was.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                            
+                                                                                                                               
+                                                                                                                           
+                                                                                                                               
+                                                                                                                                   
+                                                                                            
+                                                                                                                                        
+                                                                                                                 
+                                                                                          
+                  
     public static class OzBodySounds
     {
         public static bool On = true;
         public const string WhooshEvent = "dst_ragdoll_whoosh", ThudEvent = "dst_ragdoll_thud";
         public static float WhooshFromMps = 4.5f, ThudFromMps = 2.5f, ThudAfter = 0.15f, ThudWindow = 8f;
         public static int WhooshPerSecond = 3, ThudPerSecond = 4;
-        /// <summary>Checks: asked (thrown hard / landed), played, dropped by the cap, not asked because off the picture, landings on water.</summary>
+                                                                                                                                                      
         public static int WhooshAsked, WhooshPlayed, WhooshCapped, WhooshOffScreen, ThudAsked, ThudPlayed, ThudCapped, ThudOffScreen, ThudOnWater;
 
         struct Ask { public string evt; public Vector3 at; public float vol; public int emitter; public OzBodyLanding body; }
@@ -131,8 +131,8 @@ namespace OpenZ
         }
     }
 
-    /// <summary>One ragdoll's landing state (on its root): launched when, landed or not, and what became of its thud ("" none asked,
-    /// "asked", "PLAY", "DROP cap", "on water", "off the picture", "not played by the sound table").</summary>
+                                                                                                                                     
+                                                                                                               
     public sealed class OzBodyLanding : MonoBehaviour
     {
         public float launchedAt; public bool landed; public string thud = "";

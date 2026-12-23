@@ -1,11 +1,12 @@
-// GroundGrime.cs lays terrain / deck conforming grid meshes (+3 cm) and this shader paints procedural wear on them.
-// It MULTIPLIES what is already drawn with a factor that can also lighten: Blend DstColor SrcColor = 2 x src x dst, the shader
-// outputs factor / 2 (0.5 = untouched). So the lit, shadowed ground / deck keeps its shading, day and night, and the wear
-// never glows. Offset pulls it toward the camera (no z-fight), no depth write, Cull Off, Queue Transparent-149 (after the
-// scorch decals, before smoke, water and the selection overlays).
-//   uv0 = local metres (x = along the exit / travel axis, y = across), uv1 = (mode, seed), uv2 = (deck half length, half width),
-//   colour a = mask (fan / grid edge fade), colour r = deckness (1 on the bridge plates, 0 on the ground).
-//   mode 0 = trodden sand at an L02 door, 1 = dusty concrete scuff at an L17 door, 2 = bridge deck + approach.
+                                                                                                                    
+                                                                                                                               
+                                                                                                                               
+                                                                                                                          
+                                                                                                                          
+                                                                  
+                                                                                                                                 
+                                                                                                           
+                                                                                                               
 Shader "OpenZ/Grime"
 {
     Properties
@@ -76,6 +77,7 @@ Shader "OpenZ/Grime"
                 float laneA = smoothstep(0.0, 0.5, p.x) * (1 - smoothstep(1.8, 4.2, p.x + (n - 0.5) * 1.2)) * smoothstep(0.1, 0.5, m);
                 float tread = 0.55 + 0.45 * sin(p.x * 6.2831 / 0.2);
                 float broken = smoothstep(0.25, 0.6, vn(float2(p.x * 1.6, c * 3 + seed)));
+                // L17 (fix 30 Sep: the city scuff did not read at night): darker dirt tracking carried out of the door
                 f *= lerp(half3(1, 1, 1), city ? _DarkTint.rgb * 0.7 : _DarkTint.rgb, saturate(lane * laneA * broken) * (city ? 0.85 : 0.55) * (0.65 + 0.35 * tread));
                 return f;
             }

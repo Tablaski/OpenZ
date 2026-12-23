@@ -106,7 +106,7 @@ namespace OpenZ
                 DetailProp.Play(crackleEvent, crackleClips, SparkAt(), crackleVol, Random.Range(1.2f, 1.5f));
             }
             float f = 1f;
-            if (OzMotion.Reduced) f = 0.96f;
+            if (OzMotion.Reduced) f = 0.96f;                                                  // bundle_exe2_fx CALM SCREEN: steady tubes
             else if (Time.time < stutterUntil) f = Mathf.PerlinNoise(Time.time * 38f, 0.37f) > 0.45f ? 1f : 0.05f;
             else f = 0.93f + 0.07f * Mathf.PerlinNoise(Time.time * 6f, 0.1f);                // the hum wavers a little
             for (int i = 0; i < tubes.Count; i++) prop.SetGlow(tubes[i], cols[i], k * f);

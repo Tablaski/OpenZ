@@ -7,28 +7,30 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// audio_v2: BS.1770 loudness meter on the AudioListener rig, AFTER LegacyMixCompressor (component order = filter order), so it reads
-    /// what the player hears: momentary (400 ms), short-term (3 s), integrated (gated, since Reset), max momentary, sample peak, plus the
-    /// - Ctrl+Shift+F9 toggles a small read-out (top left). Command line -audiometer logs a line every 10 s to the player log.
-    /// - Probe(): the Play-mode level check (menu OpenZ/Audio/audio_v2 Level Probe, or -audioprobe in a build): freezes the sim
-    ///   (timeScale 0), puts the camera at the default 70 m view, fires one sound per category at the screen centre and compares the
-    /// The audio thread only sums K-weighted energy into 100 ms blocks; everything else runs on the main thread.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                
+                                                                                                                                     
+                                                                                                                              
+                                                                                                                 
+                  
     public class OzLoudnessMeter : MonoBehaviour
     {
         public static OzLoudnessMeter I { get; private set; }
         public bool showOverlay;
         [Tooltip("Log a loudness line every N s to the player log (0 = off; -audiometer sets 10)")] public float logEvery;
 
-        // ---- audio thread
+                            
         int rate; double b0s, b1s, b2s, a1s, a2s, b0h, b1h, b2h, a1h, a2h;
         readonly double[] st = new double[16];                        // per channel (max 4): shelf x1 x2 y1 y2 (high-pass state: hx / hy)
         double acc; int accN, blockN; float peakAbs;
         readonly object gate = new object();
         readonly Queue<(double e, float pk)> blocks = new Queue<(double, float)>();
 
-        // ---- main thread
+                           
         readonly List<double> win = new List<double>();                // 100 ms block energies, last 30
         readonly List<double> gatedM = new List<double>();             // momentary energies since Reset (integrated)
         public float Momentary { get; private set; } = -120f;
@@ -50,14 +52,14 @@ namespace OpenZ
             Design(rate);
             foreach (var a in System.Environment.GetCommandLineArgs())
             {
-                if (!global::OpenZ.OzRelease.IsRelease && a == "-audiometer" && logEvery <= 0f) logEvery = 10f;
+                if (!global::OpenZ.OzRelease.IsRelease && a == "-audiometer" && logEvery <= 0f) logEvery = 10f;   // prebuilt_release_exe_kit: dev meters off in the release exe
                 if (!global::OpenZ.OzRelease.IsRelease && a == "-audioprobe") StartCoroutine(ProbeWhenReady());
             }
         }
         void OnDestroy() { if (I == this) I = null; }
 
         void Design(int sr)
-        {   // loudness.py: RBJ high shelf (G 3.9998 dB, Q .7072, fc 1681.97 Hz) + RBJ high pass (Q .5003, fc 38.135 Hz)
+        {                                                                                                               
             if (sr <= 0) sr = 48000;
             double A = System.Math.Pow(10, 3.999843853973347 / 40), w0 = 2 * System.Math.PI * 1681.974450955533 / sr, al = System.Math.Sin(w0) / (2 * 0.7071752369554196), c = System.Math.Cos(w0), sA = System.Math.Sqrt(A);
             double a0 = (A + 1) - (A - 1) * c + 2 * sA * al;
@@ -101,7 +103,7 @@ namespace OpenZ
         {
             if (!comp) comp = GetComponent<LegacyMixCompressor>();
             var kb = Keyboard.current;
-            if (kb != null && !global::OpenZ.OzRelease.IsRelease && kb.ctrlKey.isPressed && kb.shiftKey.isPressed && kb.f9Key.wasPressedThisFrame) showOverlay = !showOverlay;
+            if (kb != null && !global::OpenZ.OzRelease.IsRelease && kb.ctrlKey.isPressed && kb.shiftKey.isPressed && kb.f9Key.wasPressedThisFrame) showOverlay = !showOverlay;   // prebuilt_release_exe_kit
             while (true)
             {
                 (double e, float pk) b;
@@ -176,7 +178,7 @@ namespace OpenZ
             yield return Probe(null);
         }
 
-        /// <summary></summary>
+                                                                                                                                                      
         public IEnumerator Probe(string reportPath)
         {
             var game = ZGame.I; var ad = AudioDirector.I; var ca = CombatAudio.I; var rts = FindFirstObjectByType<RtsCamera>();
@@ -219,7 +221,7 @@ namespace OpenZ
                 yield return new WaitForSecondsRealtime(1.2f);
             }
             MarkWindow(); yield return new WaitForSecondsRealtime(3.2f);
-            string bedId = game.level == "L17" ? "amb_l17_day / amb_l17_night_fog" : "amb_l02_day / dusk / night";
+            string bedId = OzCity.Is(game.level) ? "amb_l17_day / amb_l17_night_fog" : "amb_l02_day / dusk / night";
             sb.AppendLine($"| ambience bed ({bedId}) + floor, short-term | -38..-40 | {-38f + makeup:0.0}..{-40f + makeup:0.0} | S {ShortTerm:0.0} | - | {WindowMaxGr:0.0} | {(ShortTerm >= -46f + makeup && ShortTerm <= -30f + makeup ? "PASS" : "WARN")} |");
             sb.AppendLine();
             sb.AppendLine($"Result: {pass} PASS, {warn} WARN, {fail} FAIL. Tolerance +-3 dB on the expected reading (+-5 = WARN); one-shots and UI must also stand 4 dB over the background.");
@@ -247,7 +249,7 @@ namespace OpenZ
                 case "rob_squad_march": case "bld_factory_hum": case "veh_tracks_loop":
                     loopKey = "probe:" + id; ad.StartLoop(loopKey, id, at); break;
                 case "water":
-                    loopKey = "probe:water"; ad.StartLoop(loopKey, game.level == "L17" ? "amb_l17_harbour" : "amb_l02_river", at); break;
+                    loopKey = "probe:water"; ad.StartLoop(loopKey, OzCity.Is(game.level) ? "amb_l17_harbour" : "amb_l02_river", at); break;
                 case "offscreen":
                     {
                         var cam = Camera.main; var right = cam ? Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized : Vector3.right;
@@ -259,7 +261,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary></summary>
+                                                                                                                                     
         static string QcDir()
         {
             var d = new DirectoryInfo(Application.dataPath);

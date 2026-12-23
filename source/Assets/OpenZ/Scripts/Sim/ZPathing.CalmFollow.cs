@@ -3,49 +3,49 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Version 1.1, DV109: calm follow behind a slower unit (the switch: ZWorld.CalmFollowDeviation; on in the game, off in 'Zod exact' and
-    /// wherever the switch is not set: the rules exactly as before, tick for tick).
-    /// <para>Why. The original engine has no unit collision: a fast unit drives through a slow one. OpenZ keeps units apart
-    /// (ZSeparation.cs): a unit that catches up with a slower one going its way drove at its full speed until the spacing, then had its
-    /// step cut to the free part at once (a hard brake), and every time the gap opened a little (the slower unit's speed changing on
-    /// another ground, a corner, the calm movement rule letting the same team come closer step by step, the spacing growing back near
-    /// the end of the way) it took full steps again and was cut again: catch up, brake, wait, start again, pressed against the slower
-    /// unit's back. On the screen a mech behind a slow tank stamped, stopped and started.</para>
-    /// <para>The rule. Before the gate looks at the step (GateCore, first), a unit on its way looks for a unit right ahead of it in its
-    /// own lane (its centre at most the two radii + 2 px to the side of the unit's heading, at most FollowLook px past the gap it keeps)
-    /// that goes its way (at least half of its motion along the unit's heading; once followed, any forward motion: round a corner) and
-    /// is slower BY ITS OWN SPEED on its ground (at least FollowSlower px/s; a unit of the same kind that only waits in a crowd is not
-    /// "slower"), and that does not itself wait or queue (a jam, a lane, a bridge: the gate's own rules there, so no easing chain forms
-    /// through a crowd; a unit that eases behind a slower one is followed, so a column of three kinds settles as one). It then eases its
-    /// speed to that unit's pace at a steady gap: the gate's spacing + FollowMargin px + FollowBody of its OWN body length of clear road
-    /// (2 x its radius). Over the last FollowLeadRamp body lengths of the slower unit's way that clear road closes to the spacing, so both stop
-    /// together. Where the calm movement rule has already let the pair come closer (a crowd or a tight place pressed it: ZCalm.cs), the gap
-    /// is that closer spacing without the body length (closeness only where there are too many). Its wanted speed is the slower unit's speed + FollowKp per second
-    /// of the gap error (a gap larger than wanted closes, a smaller one opens; while it is still too small but outside the spacing it
-    /// keeps at least FollowFloor of the slower unit's pace: it never stands while the slower unit drives on), never above the speed it
-    /// could still brake from at FollowBrake within the gap left, never above its own speed; its speed then moves towards that by at
-    /// most FollowAccel px/s per second up and FollowBrake down (no jumps). When the way is free again it takes up its own speed at
-    /// FollowAccel. Only the length of its step changes: never its heading, its path or its order (a human order's destination is
-    /// never lost); everything else in the gate (spacing, queue, side-step, lanes, bridges) works on the shorter step as before, so a
-    /// sudden stop ahead is still caught by the gate. The calm follow does NOT count as being pressed (the calm movement rule's closer
-    /// spacing is for crowds): the unit is marked as queued behind the slower unit only when that unit stands or the gap is below the
-    /// spacing, as the gate's own queue would mark it. A unit that the slower one stops before (it stands for FollowStill s) is let go:
-    /// the gate's rules for a standing unit act as before. A unit that has not been measured for FollowStale s (its order ended, it
-    /// stood) starts its next walk at its own speed.</para>
-    /// <para>Not for: its own squad (DV44 follows), pairs that may overlap (boarding, the fort door, the option FRIENDLY UNITS OVERLAP,
-    /// the run into the enemy fort DV102, vehicles first), a unit passing through (ghost), a unit inside a pathing zone (a bridge with
-    /// its ends, a fort gate, a narrow passage, a water crossing: the lanes and the crowd rules there act as before), a unit in a crowd
-    /// (the calm movement rule found it pressed by its own team, or FollowCrowdCount or more units of its team on an order, its own squad
-    /// not counted, stand or walk within AloneRadius px: too many in one place, where that rule's closer spacing and queue act as
-    /// before), a robot behind a robot (robot squads mix and pass each other under the crowd rules, as before), and, while the
-    /// option FAST UNITS PASS SLOW ONES is on, a unit of the same team that the passing rule may take (a plain move, not in a tight
-    /// place): there it goes round as that rule says.</para>
-    /// Sim only, fixed tick, object order, no clock. This file draws no random number.
-    /// </summary>
+                 
+                                                                                                                                            
+                                                                                    
+                                                                                                                            
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                 
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                                
+                                                                                                                                            
+                                                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                    
+                                                            
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                    
+                                                             
+                                                                                       
+                  
     public sealed partial class ZPathing
     {
-        // ---- numbers (px, px/s, s). Chosen with the counts of the kit (SPEC.md part 3).
+                                                                                          
         public static double FollowKp = 2.5;          // per second: a gap 4 px too large closes at 10 px/s over the slower unit's speed
         public static double FollowMargin = 1;        // px kept beyond the gate's spacing: the gate never has to cut the step
         public static double FollowBody = 1.0;        // its own body lengths (2 x its radius) of clear road kept behind a slower unit on open ground
@@ -174,7 +174,7 @@ namespace OpenZ.Sim
             if (lead == null && f.vg >= va - 1e-9) { f.active = false; return; }              // back at its own speed
             double share = f.vg / va;
             if (share < 1.0) { sx *= share; sy *= share; len *= share; nx = ox + sx; ny = oy + sy; FollowTicks++; }
-            if (lead != null && (leadVb < 0.5 || leadD < leadGs)) { a.PS.wait = ZPathWait.Queue; a.PS.heldBy = lead; }   // queued only behind a unit that stands, or inside the spacing, as the gate's own queue would mark it (the stuck guard's traffic patience); a calm follow is not "pressed"
+            if (lead != null && (leadVb < 0.5 || leadD < leadGs)) { a.PS.wait = ZPathWait.Queue; a.PS.heldBy = lead; }                                                                                                                                                                              
         }
     }
 

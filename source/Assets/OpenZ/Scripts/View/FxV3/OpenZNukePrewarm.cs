@@ -10,21 +10,22 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// OpenZNukeStrike.Update 68 ms, of which NukeFx.Sequence MoveNext 27 ms and Mono.JIT 21 ms on first call). At level load,
-    /// spread over frames (at most <see cref="FrameBudgetMs"/> per frame, after OpenZEnding's own prewarm has started):
-    /// <list type="number">
-    /// <item><b>JIT</b>: RuntimeHelpers.PrepareMethod on every non-generic method (and the compiler-generated coroutine / lambda
-    /// classes) of the fort-fall path: OpenZNukeStrike, NukeFx, OpenZFortShockwave, OpenZHeavyShells, OpenZBloomDirector,
-    /// OpenZEnding, OpenZVictory, BuildingBreaker, RulesView, FxManager, OpenZFxPlayer, OpenZFxShake, CombatAudio, AudioDirector,
-    /// ScorchDecals, PropBreakables. Mono compiles them now instead of in the impact frame (IL2CPP: already AOT, a no-op).</item>
-    /// <item><b>Objects</b>: NukeFx's flash overlay canvas (alpha 0), the shockwave's DEC_ prop cache and shimmer quad, the heavy
-    /// shells (shell mesh bake, materials, whistle clips), the whistle / boom audio data.</item>
-    /// <item><b>GPU</b>: OpenZ/HeatDistort (both modes) and the heavy-shell materials drawn once at sub-pixel size in front of the
-    /// camera (pipeline-state warm-up; OpenZEnding already warms OpenZ/Nuke and OpenZ/FxAdditive).</item>
-    /// </list>
-    /// an editor script: <c>return OpenZ.OpenZNukePrewarm.Status();</c>
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                               
+                                                                                                                        
+                            
+                                                                                                                                 
+                                                                                                                          
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                 
+                                                                                                                                   
+                                                                                                          
+               
+                                                                             
+                  
     public sealed class OpenZNukePrewarm : MonoBehaviour
     {
         public static bool AutoCreate = true;
@@ -37,8 +38,8 @@ namespace OpenZ
             typeof(OpenZNukeStrike), typeof(NukeFx), typeof(OpenZFortShockwave), typeof(OpenZHeavyShells), typeof(OpenZBloomDirector),
             typeof(OpenZEnding), typeof(OpenZVictory), typeof(BuildingBreaker), typeof(RulesView), typeof(FxManager), typeof(OpenZFxPlayer),
             typeof(OpenZFxShake), typeof(CombatAudio), typeof(AudioDirector), typeof(ScorchDecals), typeof(PropBreakables),
-            typeof(OpenZCelebrate), typeof(OpenZVoiceV3), typeof(ZodBriefing), typeof(OpenZDamageStates), typeof(OpenZPyroFire), typeof(OpenZEndScreen),
-            typeof(SquashedRemains), typeof(RunOverView), typeof(OzDeathTrace),
+            typeof(OpenZCelebrate), typeof(OpenZVoiceV3), typeof(ZodBriefing), typeof(OpenZDamageStates), typeof(OpenZPyroFire), typeof(OpenZEndScreen),                                                                                      
+            typeof(SquashedRemains), typeof(RunOverView), typeof(OzDeathTrace),                                                                                                                                                               
         };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -53,7 +54,9 @@ namespace OpenZ
             new GameObject("OpenZNukePrewarm").AddComponent<OpenZNukePrewarm>();
         }
 
-        IEnumerator Start()
+        void Start() { OzStartAhead.Run(this, Warm(), "the nuke's prewarm"); }                                                                                                                                                       
+
+        IEnumerator Warm()
         {
             for (int i = 0; i < 6; i++) yield return null;                                           // let the level's own Start work pass
             var sw = new Stopwatch();
@@ -63,7 +66,7 @@ namespace OpenZ
             sw.Start();
             foreach (var m in methods)
             {
-                try { RuntimeHelpers.PrepareMethod(m.MethodHandle); m.MethodHandle.GetFunctionPointer(); jitted++; }
+                try { RuntimeHelpers.PrepareMethod(m.MethodHandle); m.MethodHandle.GetFunctionPointer(); jitted++; }                                                                                                                                
                 catch (Exception e) { failed++; lastError = m.DeclaringType?.Name + "." + m.Name + ": " + e.GetType().Name; }
                 if (sw.Elapsed.TotalMilliseconds >= FrameBudgetMs) { jitMs += (float)sw.Elapsed.TotalMilliseconds; yield return null; sw.Restart(); }
             }
@@ -73,7 +76,7 @@ namespace OpenZ
             sw.Start(); NukeFx.Prewarm(); objMs += Lap(sw); yield return null;
             sw.Start(); OpenZFortShockwave.CacheProps(); OpenZFortShockwave.Quad(); objMs += Lap(sw); yield return null;
             sw.Start(); OpenZHeavyShells.Ensure(); objMs += Lap(sw); yield return null;
-            sw.Start(); try { squashStatus = SquashedRemains.Prewarm(); } catch (Exception e) { squashStatus = "squash prewarm: failed, " + e.GetType().Name + ": " + e.Message; } objMs += Lap(sw); yield return null;
+            sw.Start(); try { squashStatus = SquashedRemains.Prewarm(); } catch (Exception e) { squashStatus = "squash prewarm: failed, " + e.GetType().Name + ": " + e.Message; } objMs += Lap(sw); yield return null;   // prebuilt_leftovers_older: run-over mesh pool + warm BakeMesh (a throw never stops the nuke prewarm)
             sw.Start();
             foreach (var n in new[] { "OpenZ/Audio/Sfx/sd_shell_whistle_a", "OpenZ/Audio/Sfx/sd_shell_whistle_b", "OpenZ/Audio/Sfx/sd_nuke_shockwave" })
             {
@@ -93,11 +96,15 @@ namespace OpenZ
 
         static void Collect(Type t, List<MethodInfo> into, int depth)
         {
+#if ENABLE_IL2CPP
+            return;                                                                                      // 1.3 final: an IL2CPP player is compiled ahead (nothing to JIT) and has no GetMethodBody (it threw and stopped the whole prewarm: objects and GPU warm-up too)
+#else
             if (t == null || t.ContainsGenericParameters || depth > 2) return;
             const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             foreach (var m in t.GetMethods(F))
                 if (!m.IsAbstract && !m.ContainsGenericParameters && m.GetMethodBody() != null) into.Add(m);
             foreach (var nt in t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)) Collect(nt, into, depth + 1);   // coroutines, lambdas
+#endif
         }
 
         IEnumerator WarmRender()
@@ -125,6 +132,7 @@ namespace OpenZ
                     g.AddComponent<MeshFilter>().sharedMesh = sphere;
                     var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 }
+                                                                                                                                         
                 // 64 ms on later visits = cold meshes / textures / shader variants): one stripped copy of its view model rides the same
                 // sub-pixel warm-up (no scripts, no sounds, never visible), so the real spawn finds everything uploaded
                 var eb = ZGame.I ? ZGame.I.Prefab("Z_bs01_electrobot") : null;

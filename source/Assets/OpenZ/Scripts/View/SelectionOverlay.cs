@@ -4,11 +4,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Map overlays for the controls: a ring under every selected unit (squad minions get a thin one), the waypoint path of
-    /// each selected unit for 3 s after selecting / ordering (zobject.cpp:1068-1111), and the order marker at the clicked
-    /// point for 3 s (the "-ED" cursor echo, zplayer.cpp:2970-2977). Drawn with OpenZ/Overlay (no depth write, offset).
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                          
+                                                                                                                        
+                  
     [DefaultExecutionOrder(205)]                                                                         // K387: after the ships (OzPlayableShuttle 200): a flying shuttle's route starts at the ship of this frame (SelectionOverlay.ShuttleRoute.cs)
     public partial class SelectionOverlay : MonoBehaviour
     {
@@ -16,14 +16,21 @@ namespace OpenZ
         public Material overlayMaterial;
         Mesh ring, dot;
         Material selMat, minionMat, markerMat, pathMat;
-        // Enemy target markers stay red
+                                                                                                                                             
+                                                                                            
         static readonly Color SelColor = new Color(0.30f, 1f, 0.42f, 0.95f);
         Mesh selRing;
+        // 1.3 item 26: the Unit editor's light floors (OzUeHooks.DarkMarks; never in a level): the same rings and dots in a dark ink (not HDR,
+        // no bloom), at least 3:1 against both light floors (Editor/OzV13LightFloorsCheck.cs)
+        static readonly Color SelInk = new Color(0.05f, 0.36f, 0.13f, 0.95f), MinionInk = new Color(0.05f, 0.36f, 0.13f, 0.92f),
+                              MarkerInk = new Color(0.40f, 0.26f, 0.04f, 1f), PathInk = new Color(0.30f, 0.20f, 0.05f, 0.90f);
+        bool darkInk;
 
         void Awake()
         {
             if (!input) input = GetComponent<PlayerInput>();
             var baseMat = overlayMaterial ? overlayMaterial : new Material(Shader.Find("OpenZ/Overlay"));
+                                                                                                                           
             selMat = Tinted(baseMat, Hdr(SelColor, 1.9f), 4);
             minionMat = Tinted(baseMat, Hdr(new Color(0.30f, 1f, 0.42f, 0.55f), 1.5f), 4);
             selRing = GlowRing(40);
@@ -49,8 +56,18 @@ namespace OpenZ
             float k = Mathf.Lerp(1f, NightDim, Mathf.Clamp01(NightGrade.NightK));
             if (Mathf.Abs(k - dimNow) < 0.002f) return;
             dimNow = k; DotBrightness = k;
-            markerMat.SetColor("_Color", new Color(MarkerBase.r * k, MarkerBase.g * k, MarkerBase.b * k, MarkerBase.a));
-            pathMat.SetColor("_Color", new Color(PathBase.r * k, PathBase.g * k, PathBase.b * k, PathBase.a));
+            Color mb = darkInk ? MarkerInk : MarkerBase, pb = darkInk ? PathInk : PathBase;                 // 1.3 item 26 (darkInk: only the Unit editor's light floors)
+            markerMat.SetColor("_Color", new Color(mb.r * k, mb.g * k, mb.b * k, mb.a));
+            pathMat.SetColor("_Color", new Color(pb.r * k, pb.g * k, pb.b * k, pb.a));
+        }
+
+        /// <summary>1.3 item 26: the rings and dots in their dark ink (true) or as in the levels (false); the dots take it in ApplyNight.</summary>
+        void FloorInk(bool dark)
+        {
+            darkInk = dark;
+            selMat.SetColor("_Color", dark ? SelInk : Hdr(SelColor, 1.9f));
+            minionMat.SetColor("_Color", dark ? MinionInk : Hdr(new Color(0.30f, 1f, 0.42f, 0.55f), 1.5f));
+            dimNow = -1f;
         }
 
         // ---- every dot on the surface drawn under it
@@ -73,6 +90,7 @@ namespace OpenZ
                 float wy = fx ? fx.WaterYAt(p) : float.NegativeInfinity;
                 if (!float.IsNegativeInfinity(wy) && wy > y) y = wy;
             }
+            if (OzLava.SurfaceAt(p, out float lavaY) && lavaY > y) y = lavaY;                              // 1.3 level 7
             p.y = y + lift;
             return p;
         }
@@ -128,26 +146,160 @@ namespace OpenZ
             return m;
         }
 
+        // A hovercraft spans more than two tiles. A single centre height clips
+        // through a bank, and even on L02's dry pad the walk proxy sits 21 cm
+        // below the visible triangles. Keep the standard ring in plan, but seat
+        // its glow on the local surface as the shuttle does. No extra pass.
+        sealed class HoverBand
+        {
+            const int Segments = 64;
+            const float Lift = .095f;
+            readonly Mesh mesh;
+            readonly Vector3[] points;
+            Vector3 last;
+            float lastRadius, next;
+            int owner = -1, frame = -2;
+            bool dynamicDeck;
+
+            public HoverBand()
+            {
+                mesh = GlowRing(Segments);
+                mesh.name = "OZ_HoverSelection";
+                mesh.MarkDynamic();
+                points = mesh.vertices; // immutable xz, y only changes on a resample
+            }
+
+            // The common case is a dry pad. No walk-layer ray or lane test per
+            // vertex there. Allow a full tile of approach beyond each live deck.
+            static bool NearDeck(ZGame game, Vector3 p, float r)
+            {
+                if (OzUeDust.Here || game.level == "L10" || OzRepairBayFit.Decks > 0) return true;
+                var lanes = game.World.Pathing?.BridgeLanes;
+                if (lanes == null) return false;
+                float pad = (r * 1.05f + 2f) * 8f, x = p.x * 8f, z = -p.z * 8f;
+                for (int i = 0; i < lanes.Count; i++)
+                {
+                    var all = lanes[i].BridgeObjects;
+                    for (int j = 0; j < all.Count; j++)
+                    {
+                        var b = all[j];
+                        if (!b.Destroyed && x >= b.LocX - pad && x <= b.LocX + b.WidthPix + pad &&
+                            z >= b.LocY - pad && z <= b.LocY + b.HeightPix + pad) return true;
+                    }
+                }
+                return false;
+            }
+
+            // Same rendered triangles and crater offsets as Seat. UnitGroundY
+            // also sees walkable decks, including the moving planks. The drawn
+            // river can extend past its water tiles, so use the hull's liquid
+            // query with the local floor (a deck above the water stays dry).
+            float Height(ZGame game, TrackSurface surface, FortEntryDeck gate, int index, float radius)
+            {
+                Vector3 p = points[index];
+                p.x = last.x + p.x * radius;
+                p.z = last.z + p.z * radius;
+                float floor;
+                if (surface != null && surface.RenderY(p.x, p.z, out floor))
+                {
+                    floor += CraterField.DentRender(p.x, p.z);
+                    if (dynamicDeck) floor = Mathf.Max(floor, game.UnitGroundY(p.x, p.z));
+                }
+                else floor = game.UnitGroundY(p.x, p.z);
+                p.y = gate.At(p.x, p.z, floor);
+                if (OzWaterLanding.OpenWaterAt(p, p.y, out float water)) p.y = water;
+                return p.y + Lift;
+            }
+
+            public void Draw(ZGame game, ZObject unit, UnitView view, Vector3 p, float radius, Material mat)
+            {
+                var gate = view ? view.EntryDeck : default;
+                bool deck = gate.Active || NearDeck(game, p, radius);
+                float dx = last.x - p.x, dz = last.z - p.z, now = Time.unscaledTime;
+                bool fresh = owner != unit.Id || frame != Time.frameCount - 1;
+                frame = Time.frameCount;
+                if (fresh || dynamicDeck != deck || now >= next ||
+                    dx * dx + dz * dz > .0016f || Mathf.Abs(radius - lastRadius) > .035f)
+                {
+                    var drawn = game.UnitContactSurface();
+                    owner = unit.Id; dynamicDeck = deck;
+                    last = p; lastRadius = radius; next = now + (deck ? .07f : .20f);
+                    for (int i = 0; i < Segments * 4; i += 4)
+                    {
+                        float a = Height(game, drawn, gate, i, radius), b = Height(game, drawn, gate, i + 3, radius);
+                        points[i].y = a; points[i + 3].y = b;
+                        // The band is just under half a metre wide. Interpolate
+                        // on shallow ground only. Across a ledge sample both
+                        // sides of the actual bright stripe independently.
+                        bool steep = Mathf.Abs(a - b) > .105f;
+                        points[i + 1].y = steep ? Height(game, drawn, gate, i + 1, radius) : Mathf.Lerp(a, b, .11f / .21f);
+                        points[i + 2].y = steep ? Height(game, drawn, gate, i + 2, radius) : Mathf.Lerp(a, b, .145f / .21f);
+                    }
+                    for (int i = 0; i < 4; i++) points[Segments * 4 + i] = points[i];
+                    mesh.vertices = points;
+                    mesh.RecalculateBounds();
+                }
+                // Follow every sub-frame of position and pulse, including on
+                // frames where the height profile can be reused.
+                p.y = 0f;
+                Graphics.DrawMesh(mesh, Matrix4x4.TRS(p, Quaternion.identity, new Vector3(radius, 1f, radius)), mat, 0);
+            }
+
+            public void Release() { if (mesh) Object.Destroy(mesh); }
+        }
+
+        // One reusable mesh per simultaneous selection. Never mutate a mesh
+        // already submitted by a different hovercraft in the same frame.
+        List<HoverBand> hoverBands;
+        void OnDestroy()
+        {
+            if (hoverBands == null) return;
+            foreach (var band in hoverBands) band.Release();
+        }
+
         void LateUpdate()
         {
             if (!input || !input.game || input.game.World == null) return;
             var g = input.game;
+            if (darkInk != OzUeHooks.DarkMarks) FloorInk(!darkInk);                                          // 1.3 item 26: false in every level
             ApplyNight(); DotsSeated = 0; DotsOnDeckLegs = 0;
             float now = Time.unscaledTime;
             var kbd = UnityEngine.InputSystem.Keyboard.current;
             bool queuing = (kbd != null && kbd.shiftKey.isPressed) || input.Pending.Count > 0;
             bool showPath = queuing || now - Mathf.Max(input.SelectTime, input.MarkerTime) < 3f;
+            int hoverCount = 0;
             foreach (var o in input.Selection)
             {
                 if (o.Destroyed || o.KillAt >= 0) continue;                                                   // KC4b: got into a vehicle / gun / troop carrier / fort (or leaving the game): no ring left on the map
-                float r = (o.Kind == ZKind.Robot ? 0.95f * OzHeroSquadView.Tall(o) : 1.9f) * OzRingClock.Pulse;   // subtle pulse (K403: on the rings' own frame clock, View/OzRingClock.cs: smooth in a fixed-step recording too); KC4b: a hero's ring grows with him
+                float r = (o.Kind == ZKind.Robot ? 0.95f * OzHeroSquadView.Tall(o) : o.IsHovercraft ? 1.84f * OzHovercraftView.HullScale : 1.9f) * OzRingClock.Pulse;   // subtle pulse (K403: on the rings' own frame clock, View/OzRingClock.cs: smooth in a fixed-step recording too); KC4b: a hero's ring grows with him
                 var cp = g.Views.TryGetValue(o.Id, out var ov) && ov ? ov.transform.position : g.CenterWorld(o);
-                cp.y = ov && ov.OnTower ? ov.transform.position.y : g.GroundY(cp.x, cp.z);            // crews_v1: a tower gun's ring on its pad
-                if (!o.IsShuttle) { if (BoardingView.FigureAt(o, ref cp)) Draw(selRing, cp + Vector3.up * 0.25f, r, selMat); }   /* K431: none while it is still inside its carrier, at its figure while it gets out (View/BoardingView.ExitRings.cs) */                   // clears the render terrain (it can sit above the collider), still under the feet
-                else OzShuttleShadowRing.Draw(g, o, r / 1.9f, selMat);                                  // K256e: the shuttle's own ring (View/OzShuttleShadowRing.cs): inside its frame, the tank's band, on the drawn ground; none in the air, on a deck or in a crash landing
-                foreach (var m in o.Minions) { if (m.KillAt >= 0) continue; var mp = g.Views.TryGetValue(m.Id, out var mv) ? mv.transform.position : g.CenterWorld(m); if (BoardingView.FigureAt(m, ref mp)) Draw(selRing, mp + Vector3.up * 0.25f, 0.7f * OzHeroSquadView.Tall(m), minionMat); }   /* K431: a member still inside its carrier gets no ring, one getting out its ring at its figure */   // KC4b: a hero's size; none for a member that left the map
-                if (o.Patrolling)
+                // Keep the entire halo between the tire contact patches, including its pulse.
+                if (o.IsGeneralBike)
                 {
+                    float axle = 1.18f;
+                    if (ov && ov.TryGetComponent<OzGeneralBikeView>(out var bike) && bike.WheelFront && bike.WheelRear)
+                    {
+                        Vector3 f = bike.WheelFront.position, b = bike.WheelRear.position;
+                        cp = (f + b) * .5f;
+                        axle = .5f * Vector3.Distance(f, b);
+                    }
+                    r = axle * .66f * Mathf.Min(1.05f, OzRingClock.Pulse);
+                }
+                cp.y = ov && ov.OnTower ? ov.transform.position.y : g.GroundY(cp.x, cp.z); OzLavaWade.Lift(ref cp, 0.2f);            // crews_v1: a tower gun's ring on its pad
+                if (o.IsHovercraft)
+                {
+                    if (BoardingView.FigureAt(o, ref cp))
+                    {
+                        if (hoverBands == null) hoverBands = new List<HoverBand>();
+                        if (hoverCount == hoverBands.Count) hoverBands.Add(new HoverBand());
+                        hoverBands[hoverCount++].Draw(g, o, ov, cp, r, selMat);
+                    }
+                }
+                else if (!o.IsShuttle) { if (!OzBigTanks.Is(o.Type)                                                                                                     && BoardingView.FigureAt(o, ref cp)) Draw(selRing, cp + Vector3.up * (o.IsGeneralBike ? .095f : .25f), r, selMat); }   /* K431: none while it is still inside its carrier, at its figure while it gets out (View/BoardingView.ExitRings.cs) */                   // clears the render terrain (it can sit above the collider), still under the feet
+                else OzShuttleShadowRing.Draw(g, o, r / 1.9f, selMat);                                  // K256e: the shuttle's own ring (View/OzShuttleShadowRing.cs): inside its frame, the tank's band, on the drawn ground; none in the air, on a deck or in a crash landing
+                foreach (var m in o.Minions) { if (m.KillAt >= 0) continue; var mp = g.Views.TryGetValue(m.Id, out var mv) ? mv.transform.position : g.CenterWorld(m); if (BoardingView.FigureAt(m, ref mp)) { OzLavaWade.Lift(ref mp, 0.2f); Draw(selRing, mp + Vector3.up * 0.25f, 0.7f * OzHeroSquadView.Tall(m), minionMat); } }   /* K431: a member still inside its carrier gets no ring, one getting out its ring at its figure */   // KC4b: a hero's size; none for a member that left the map
+                if (o.Patrolling)
+                {   // bundle_missed_2 CTL1 (DV68): a selected patrol shows its beat: amber dots A <-> B and a ring at each end
                     var pa = Px(g, o.PatrolAx, o.PatrolAy, out bool paDeck); var pb = Px(g, o.PatrolBx, o.PatrolBy, out bool pbDeck);
                     Leg(g, pa, paDeck, pb, pbDeck, 0.7f, 1.6f, 0.1f, 0.14f, markerMat);
                     Draw(ring, pa + Vector3.up * 0.1f, 0.8f, markerMat); Draw(ring, pb + Vector3.up * 0.1f, 0.8f, markerMat);
@@ -165,6 +317,7 @@ namespace OpenZ
                     Leg(g, prev, prevDeck, pts[i], legDeck[i], 0.8f, 1.2f, 0.1f, 0.12f, pathMat);
                     prev = pts[i]; prevDeck = legDeck[i];
                 }
+                                                                                                                                            
                 // while Shift-queuing
                 float mAge = now - input.MarkerTime, markLife = OpenZUnitOverlay.OrderMarkLife;
                 if (queuing || (mAge >= 0f && mAge < markLife))
@@ -172,16 +325,26 @@ namespace OpenZ
                     float ms = queuing ? 0.45f : 0.45f * (mAge < 0.12f ? Mathf.Lerp(0.6f, 1.3f, mAge / 0.12f) : Mathf.Lerp(1.3f, 1.05f, (mAge - 0.12f) / (markLife - 0.12f)));
                     for (int i = 0; i < o.Waypoints.Count; i++) Draw(ring, Px(g, o.Waypoints[i].x, o.Waypoints[i].y, out d) + Vector3.up * 0.08f, ms, pathMat);
                 }
-                // Shift-queued orders (not sent yet): brighter dots + a marker ring at every waypoint
+                // Shift-queued orders (not sent yet): brighter dots + a marker ring at every waypoint. 1.2 item 9 (DV135): their line goes on
+                // from where the list that will be sent goes on: the end of the order the queue is added to, or the unit itself when nothing
+                // of its order stays (View/OzShiftAppend.cs PreviewFrom); a shuttle's line as before
                 if (input.Pending.TryGetValue(o, out var q))
+                {
+                    if (!o.IsShuttle)
+                    {
+                        if (OzShiftAppend.PreviewFrom(o, out int qx, out int qy)) prev = Px(g, qx, qy, out prevDeck);
+                        else { prev = g.CenterWorld(o); prevDeck = OnDeck(prev); }
+                    }
                     foreach (var w in q)
                     {
                         var p = Px(g, w.x, w.y, out d);
                         Leg(g, prev, prevDeck, p, d, 0.6f, 0.9f, 0.12f, 0.16f, markerMat);
                         Draw(ring, p + Vector3.up * 0.1f, 0.7f, markerMat); prev = p; prevDeck = d;
                     }
+                }
             }
-            // (the old pulsing yellow order ring at input.MarkerPos is gone: the restyled HUD draws the "-ED" order marker,
+                                                                                                                            
+                                                               
         }
 
         /// <summary>A map point on the surface drawn there (rendered ground, bridge deck or water surface); deck = it is a bridge deck.</summary>

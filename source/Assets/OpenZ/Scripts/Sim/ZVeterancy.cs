@@ -3,39 +3,40 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Zod parity first: the Zod Engine has NO veterancy, experience or rank. zobject.h / zobject.cpp keep no kill count, the
-    /// server's death relay (zserver.cpp:1731-1907) only credits the attacker for the bot's wave logic, ZUnitRating (zbot.cpp)
-    /// is a static per-type table the CPU uses to pick targets, and the only "level" is a building's production level
-    /// (zbuilding.cpp). The 1996 Z (Bitmap Brothers) had none either as far as known. So everything here is a listed deviation,
-    /// OFF in 'Zod exact' (PlayerPrefs oz_zod_exact = 1), by its own pref (oz_veterans = 0) and in every parity row.
-    ///
-    /// Rule (deterministic, sim-side, no random draw of its own, no frame time; the view only reads Veteran / Kills and the
-    /// Promoted event, so a lockstep peer computes the same promotions from the same ticks):
-    ///  * A kill = an enemy robot, vehicle or cannon (owned, not neutral) destroyed by a live, owned unit of the other team
-    ///    (the attacker id Zod already relays with every death: hitscan attacker, missile / grenade owner), or a vehicle /
-    ///    cannon driver sniped (the Sniped relay's sniper). Buildings, map items, debris missiles, bridge collapses, team
-    ///    elimination and kills by a unit that is itself already dead or gone do not count.
-    ///  * Credit goes to the CREW: a squad counts as one crew (the kill of any member is the squad's kill; every member carries
-    ///    the squad count, so a new leader inherits it when the old one dies or climbs into a vehicle, exactly like Zod passes
-    ///    the grenade pool on, zserver.cpp:2065-2190); a vehicle or cannon counts for the robots driving it. Why per squad: in
-    ///    Zod the squad is the unit (one selection, one order list cloned to the minions, one target), per-robot counters would
-    ///    split the same fights over 2-4 robots and almost never promote anyone, and the star would flicker per robot.
-    /// <see cref="VeteranKills"/>
-    ///  * The crew's veterancy travels with it: a robot entering a vehicle / cannon hands the squad's kills and rank to it
-    ///    (zserver.cpp:1375-1421 RobotEnterObject), an ejected crew (APC / cannon EXIT) takes them back to the new squad, a
-    ///    vehicle through the repair station keeps its crew's rank (brepair.cpp SetRepairUnit -> the fresh vehicle), a sniped
-    ///    driver takes his rank to the grave (the empty vehicle is a fresh capture).
-    ///  * Perks (veteran crews only, all small and deterministic):
-    ///      - buttoned up: a vehicle / cannon with a veteran crew is sniped with <see cref="VeteranSnipeFactor"/> of the sniper's
-    ///        snipe chance (zobject.cpp:2187-2199 roll kept, same number of draws; the tank lid still opens and closes on Zod's
-    ///        rolls, the view simply never shows a veteran commander in the hatch: BoardingView guard);
-    ///      - a little more accurate: Zod's hitscan hit roll (zobject.cpp:2187 "rand()%10000/10000 > damage_chance" = miss)
-    ///        uses damage_chance x <see cref="VeteranHitFactor"/> (capped at 1), and a missile's scatter (zobject.cpp:2155,
-    ///        +-16 px) is 3/4 as wide (same draw, scaled); grenades keep Zod's throw scatter;
-    ///      - quicker aim: view only (UnitAim slews turrets / torsos faster for veterans; the sim has no aim time in Zod, and
-    ///        the drawn shot is only held for the view, so sim timing never changes).
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                              
+                                                                                                                               
+                                                                                                                      
+                                                                                                                                
+                                                                                                                     
+       
+                                                                                                                            
+                                                                                             
+                                                                                                                            
+                                                                                                                           
+                                                                                                                          
+                                                                                            
+                                                                                                                                
+                                                                                                                               
+                                                                                                                               
+                                                                                                                                
+                                                                                                                       
+                                                                                                                            
+                                                                                                                           
+                                                                                                                            
+                                                                                                                              
+                                                                                     
+                                                                   
+                                                                                                                                  
+                                                                                                                                
+                                                                                                        
+                                                                                                                            
+                                                                                                                            
+                                                                                              
+                                                                                                                              
+                                                                                      
+                  
     public partial class ZObject
     {
         /// <summary>DV12: kills credited to this unit's crew (squad members all carry the squad's count).</summary>
@@ -54,7 +55,7 @@ namespace OpenZ.Sim
         internal double HitChance() => VeteranActive ? Math.Min(1.0, DamageChance * ZWorld.VeteranHitFactor) : DamageChance;
         /// <summary>This attacker's snipe threshold against target: DC2 open seats (ZWorld.SnipeChanceOn), then DV12 veteran crews
         /// stay buttoned up (x VeteranSnipeFactor).</summary>
-        internal double SnipeChanceAgainst(ZObject target) { double sc = ZWorld.SnipeChanceOn(this, target); return target != null && target.VeteranActive ? sc * ZWorld.VeteranSnipeFactor : sc; }
+        internal double SnipeChanceAgainst(ZObject target) { double sc = ZWorld.SnipeChanceOn(this, target); return target != null && target.VeteranActive && !target.VeteranLidRuled ? sc * ZWorld.VeteranSnipeFactor : sc; }                                                                                                                                                                                            
         /// <summary>A missile's scatter offset (one Zod draw, rand()%32 - 16): DV12 veterans ScatterNum / ScatterDen of it.</summary>
         internal int Scatter(int offset) => VeteranActive ? offset * ZWorld.VeteranScatterNum / ZWorld.VeteranScatterDen : offset;
 

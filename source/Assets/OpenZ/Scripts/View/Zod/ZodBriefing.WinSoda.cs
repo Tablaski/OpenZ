@@ -1,16 +1,16 @@
-// OpenZ (GPL-3.0) - K439: the win line's rocket fuel can and the boys' giggles. The line zod_win_02 ("Now, boys, this is no time to
-// celebrate! (Alan: But sir... what about the celebration rocket fuel?) Okay, one can of rocket fuel can't hurt... and then back to
-// action!") gets two things in the background of the transmission:
-//  - a can of rocket fuel opens (a short "pss") in his pause right after "can't hurt...", before "and then back to action!";
-//  - after his last word Alan and Brad giggle at his joke, short and shy: Alan, then Brad, then Alan once more, a little overlapping.
-// The moments come from the line's own sheet (zod_lines.json): the can on the end of the word that starts with WinSodaCanWord, the
-// giggles after the line's last cue, so a re-timed sheet moves them along. Each sound has its own 2D source at Zod's voice gain (the
-// VOICE slider) plus its own level: the can about 10 dB and the giggles 10-12 dB under his words, never over a word. The window stays
-// open until the last giggle has ended (+ WinSodaHoldAfter), the other voices (radio, Rachel, Alan) keep waiting until then
-// (ZodSpeaking reads SpeakingUntil) and his duck on the music / ambience / combat mix holds while they giggle. A sound whose moment
-// passed more than WinSodaLateLimit ago (a hitch while his voice plays) is skipped, never played late (the can would land on his next
-// words). Every sound goes into the sound log (source ZodCameo). Off: WinSodaLaughsOn = false (the line exactly as before).
-// No subtitle: the transmission shows his words only. View only: nothing here touches the rules.
+                                                                                                                                    
+                                                                                                                                    
+                                                                   
+                                                                                                                             
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                            
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                            
+                                                                                                 
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -167,9 +167,9 @@ namespace OpenZ
             }
         }
 
-        // ------------------------------------------------------------------------------------------------ Play checks
-        /// <summary>Play check: the win line's sounds: each one's moment, when it started on the line's clock, whether it plays, its volume
-        /// against the voice gain; and the window's end. Empty plan: "no can and giggles on this line".</summary>
+                                                                                                                       
+                                                                                                                                            
+                                                                                                                  
         public static string WinSodaStatus()
         {
             if (!I) return "no ZodBriefing";

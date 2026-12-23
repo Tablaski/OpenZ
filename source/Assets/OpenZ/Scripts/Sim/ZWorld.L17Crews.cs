@@ -2,25 +2,29 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Zod starts every owned map vehicle with ONE grunt driver inside (zvehicle.cpp:155-168 SetInitialDrivers); DV32 parks L17's start
-    /// vehicles empty and neutral, which removes those drivers. With DV63 the player's fort sends out one grunt per parked start vehicle (still empty)
-    /// of its side, one every <see cref="ZL17Balance.CrewGapSeconds"/> s through its own door, as if it had just built it (Created +
-    /// UnitBuilt like BuildingCreateUnit, so the view opens and closes the door, plays the roll-out sound, Rachel's "Robot manufactured"
-    /// and the HUD toast), and each walks straight into its own vehicle (an Enter order: boarding animation, capture sound, the vehicle
-    /// turns red). Deterministic (fixed times, vehicles nearest the fort first, ties by id, no random draw). Needs ParkedStart (DV32);
-    /// the fort's own production timer is untouched; a fort whose production was stopped sends none.
-    /// Switch: ZGame sets it at every start: on only on EASY in human vs CPU games, for the player's side (PlayerPrefs oz_l17_crews,
-    /// default on, off in 'Zod exact'); Medium, Hard, bot matches and the headless tests keep the live behaviour (static default off).
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                       
+                                                                            
+                                                                                                                                        
+                                                                                                                                                       
+                                                                                                                                     
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                     
+                                                                                                                                     
+                                                                                                                                       
+                  
     public static class ZL17Balance
     {
         /// <summary>Robot type of the start crew (Zod's start driver type).</summary>
         public static string CrewType = "grunt";
-        /// <summary>0 = <see cref="CrewSquads"/> full squads; 1 = one crew per parked start vehicle of the side (the drivers DV32
-        /// removed), each <see cref="CrewSquadSize"/> robots (0 = the type's Zod group size).</summary>
+                                                                                                                                  
+                                                                                                        
         public static int CrewMode = 1;
-        /// <summary>Mode 0: full squads of <see cref="CrewType"/>.</summary>
+                                                                             
         public static int CrewSquads = 1;
         /// <summary>Mode 1: robots per crew (1 = a lone driver per vehicle, as Zod's start drivers).</summary>
         public static int CrewSquadSize = 1;
@@ -86,6 +90,7 @@ namespace OpenZ.Sim
                 while (ZL17Balance.CrewBoards && vehicles.Count > 0 && v == null)
                 {
                     var c = vehicles[0]; vehicles.RemoveAt(0);
+                    if (c.DriverOutLocked) continue;                                                       // 1.4 DV171: its driver was let out less than 30 s ago: no start crew walks in (Sim/ZObject.VehicleExit.cs)
                     if (!c.Destroyed && c.Owner == Team.Neutral && c.Drivers.Count == 0) v = c;         // already taken / lost: the next one
                 }
                 if (ZL17Balance.CrewBoards && v == null) { squads.Clear(); continue; }                   // every start vehicle already has a crew: no more
@@ -97,13 +102,14 @@ namespace OpenZ.Sim
                         SendWaypoints(f.Owner, crew, new[] { new ZWaypoint { mode = WpMode.ForceMove, refId = -1, x = ex, y = ey },
                                                              new ZWaypoint { mode = WpMode.Enter, refId = v.Id, x = v.CenterX, y = v.CenterY } }))
                         L17CrewsBoardOrders[(int)f.Owner]++;
+                    if (v != null) L17CrewSent(crew);                                                      // 1.4 DV171 fix round 5: the crew's robots noted: an EXIT on its vehicle turns this ENTER into a walk (Sim/ZObject.VehicleExit.cs)
                 }
                 more |= squads.Count > 0;
             }
             l17CrewNext = more ? l17CrewNext + ZL17Balance.CrewGapSeconds : -1;
         }
 
-        /// <summary>BuildingCreateUnit's robot branch (ZWorld.Rules.cs) with a squad size: out of the door, to the exit point, events.</summary>
+                                                                                                                                                 
         ZObject CrewOut(ZObject b, string type, int amount)
         {
             if (!b.GetCreationPoint(out int cx, out int cy)) return null;

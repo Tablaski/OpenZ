@@ -1,28 +1,29 @@
-// OpenZ (GPL-3.0) - Commander Zod cameo: the little studio Zod talks from. A 3D set far above and away from the map
-// (Origin, 1.8 km up: the atmosphere's height fog is zero there and no game camera ever looks at it) rendered by its own
-// camera into a RenderTexture that ZodComms shows in the kit comms window.
-//  - Zod: Resources/OpenZ/Zod/ZodCameo.prefab (built by OpenZ > Zod Cameo > Setup: FBX + Animator controller + ZodTalkRig), or
-//    the bare FBX with a Playables mixer when the setup was not run yet.
-//  - Isolation: everything sits on the "ZodCameo" layer (the stage camera renders only that layer, every other camera drops it)
-//    and on rendering layer 7 (URP rendering layers are on in PC_RPAsset): the level's sun, lamps and explosion lights use
-//    rendering layer 0 only, so they never light Zod, and the stage lights (rendering layer 7) never light the level.
-//  - Look: warm key spot with soft shadows (hat brim shadow over the shades), cool fill, warm rim, a wall wash, a practical
-//    lamp, a glowing tactical board with the level's map, a red-force banner, an amber console strip; its own global Volume
-//    on the ZodCameo layer (ACES, bloom for the cigar ember, vignette, gentle depth of field on the back wall).
-//  - Cigar smoke rises from the CigarTip socket (world space, unscaled time); cigar_puff glows the ember and exhales a cloud.
-//  - Transmission camera: a hand-held field camera. Continuous organic shake and sway (layered noise on position and
-//    rotation, a footstep bob, the operator re-framing every few seconds), quick zoom PUNCHES on stressed words (an under-damped
-//    field-of-view spring: snap in, a small overshoot, hold, ease back; the aim slides up to his face), a PULL-OUT on the final
-//    order, and KICKS (a short high-frequency jolt) on punches, the fist and static bursts. Reduced motion keeps 15 % of it.
-//    It runs on the stage clock, so it freezes with the game's pause like the rest of the performance.
-//  - The final order: Thrust() drives the right arm on top of the animation (LateUpdate, transforms only, so it works with the
-//    Humanoid or the Generic rig): the fist jabs straight at the lens, elbow out and down, wrist straight, chest leaning in.
-//    A two-bone IK that bends the elbow only around its own hinge (cached from the animated arm), then aims and swivels the
-//    whole arm; tools/thrust_check.py runs the same maths on the FBX in Blender (qc/thrust/*.png).
-//  - Humanoid guard: salute, laugh and cigar_puff were keyed in Blender with elbow / wrist rotations a Humanoid avatar cannot
-//    express (qc/humanoid_clip_check.json: the salute holds the forearm 35 deg off the elbow hinge with a 92 deg wrist bend;
-//    Unity throws that away = the "broken arm" of the v1 salute). With a Humanoid avatar SafeClip() swaps them for imported clips;
-//    the Generic rig (OpenZ > Zod Cameo > Setup (Generic rig)) plays them as keyed.
+                                                                                                                    
+                                                                                                                         
+                                                                           
+                                                                                                                               
+                                                                         
+                                                                                                                                
+                                                                                                                           
+                                                                                                                      
+                                                                                                                            
+                                                                                                                            
+                                                                                                                
+                                                                                                                              
+                                                                                                                          
+                                                                                                                     
+                                                                                                                                 
+                                                                                                                                
+                                                                                                                             
+                                                                                                       
+                                                                                                                               
+                                                                                                                             
+                                                                                                                            
+                                                                                                   
+                                                                                                                              
+                                                                                                                             
+                                                                                                                                   
+                                                                                    
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -37,18 +38,19 @@ namespace OpenZ
     public sealed partial class ZodStage : MonoBehaviour
     {
         public const string CurvesPath = "OpenZ/Zod/zod_mouth_curves";
-        /// <summary>
+        /// <summary>task_zod_v2_import: Zod models side by side. PlayerPrefs oz_zod_model 2 = v2 (selectable, Resources/OpenZ/Zod/ZodCameo_v2 +
+        /// v2/Zod_v2, the IP-safe olive design), 1 = v1 (ZodCameo + Zod_Cameo, untouched), 3 or unset = v3 (task_zod_v3_import, the default:
         /// ZodCameo_v3 + v3/Zod_v3). Menu OpenZ/Zod/Use v1 / Use v2 / Use v3; a missing v2 / v3 prefab falls back to v1 with one warning.</summary>
         public const string PrefModel = "oz_zod_model";
         public const string PrefabPathV1 = "OpenZ/Zod/ZodCameo", ModelPathV1 = "OpenZ/Zod/Zod_Cameo", PrefabPathV2 = "OpenZ/Zod/ZodCameo_v2", ModelPathV2 = "OpenZ/Zod/v2/Zod_v2";
-        /// <summary>
-        /// gear (sheriff star, v1's chevron, the shell bandolier). Every v1 table (fist hull, palm axis, head clamps, bronze prop fist,
-        /// face rig) applies to it: only ModelVersion == 2 takes v2's.</summary>
+                                                                                                                                              
+                                                                                                                                        
+                                                                                 
         public const string PrefabPathV3 = "OpenZ/Zod/ZodCameo_v3", ModelPathV3 = "OpenZ/Zod/v3/Zod_v3";
         /// <summary>One-time migration flag: a stored oz_zod_model (1 or 2, from the v2 import, a take or Use v1) is cleared once so v3 becomes
         /// the default in the editor and in every build (they read the same key); Use v1 / v2 / v3 after that sticks.</summary>
         public const string PrefModelMigrated = "oz_zod_model_v3default";
-        /// <summary>Proof / capture only, session-only (never saved): 1 / 2 / 3 builds that model whatever the setting is; 0 = the setting.</summary>
+                                                                                                                                                      
         public static int ForceModel;
         static bool modelPrefMigrated;
         public static int ModelWanted
@@ -66,14 +68,14 @@ namespace OpenZ
             if (modelPrefMigrated) return;
             modelPrefMigrated = true;
             if (PlayerPrefs.GetInt(PrefModelMigrated, 0) == 1) return;
-            bool had = PlayerPrefs.HasKey(PrefModel); int old = had ? PlayerPrefs.GetInt(PrefModel, 0) : 0;
+            bool had = PlayerPrefs.HasKey(PrefModel); int old = had ? PlayerPrefs.GetInt(PrefModel, 3) : 0;   // settings_tidy (1.5): read only when the key is there, so the default is never used; 3 = the key's one default (v3, ModelWanted)
             if (had) PlayerPrefs.DeleteKey(PrefModel);
             PlayerPrefs.SetInt(PrefModelMigrated, 1); PlayerPrefs.Save();
             Debug.Log("[ZodCameo] model setting migrated once (Zod v3): " + PrefModel + " was " + (had ? old.ToString() : "unset") + " -> cleared, default v3");
         }
         /// <summary>The setting as read (for the stage-built log).</summary>
         public static string ModelPrefState => (ForceModel >= 1 && ForceModel <= 3 ? "proof force v" + ForceModel + ", " : "")
-                                                + (PlayerPrefs.HasKey(PrefModel) ? PrefModel + " = " + PlayerPrefs.GetInt(PrefModel, 0) : PrefModel + " unset (default v3)");
+                                                + (PlayerPrefs.HasKey(PrefModel) ? PrefModel + " = " + PlayerPrefs.GetInt(PrefModel, 3) : PrefModel + " unset (default v3)");   // settings_tidy (1.5): the same (read only when the key is there)
         public static string PrefabPath => PrefabPathFor(ModelWanted);
         public static string ModelPath => ModelPathFor(ModelWanted);
         static string PrefabPathFor(int v) => v == 2 ? PrefabPathV2 : v == 3 ? PrefabPathV3 : PrefabPathV1;
@@ -84,18 +86,18 @@ namespace OpenZ
         static bool v2MissingWarned, v3MissingWarned;
         public const string MatPath = "OpenZ/Zod/Materials/", SmokeTexPath = "OpenZ/Zod/textures/zod_smoke";
         public const string LayerName = "ZodCameo";
-        /// <summary>URP rendering layer of the stage ("Light Layer 7"): lights and renderers of the set only.</summary>
+                                                                                                                        
         public const int LightLayerBit = 7;
-        /// <summary>
-        /// render on this bit ONLY; every stage light reaches it (StageLightMask) except the red ones (alarm wash, beacon spots, the
-        /// button lamp: NoBezel), so the rings stay black rubber under the red wash.</summary>
+                                                                                                                                             
+                                                                                                                                     
+                                                                                               
         public const int BezelLightBit = 4;
         public const uint StageLightMask = (1u << LightLayerBit) | (1u << BezelLightBit);
-        /// <summary>
-        /// The cigar ember point light reaches this rendering layer ONLY. Zod's body, face, cigar and mouth renderers carry it next
-        /// to the stage bit; v3's gear renderer (GearSkinName: shells, belt, buckle, sheriff star, split off in ZodCameoSetup.RunV3) does
-        /// not, so the ember can never light the bandolier, whatever the pose. Light Layer 5: defined, otherwise unused (0 Default,
-        /// 1 Character, 2 Boss, 4 bezel, 6 console button, 7 stage).</summary>
+                                                                                                                                               
+                                                                                                                                           
+                                                                                                                                          
+                                                                                                                                    
+                                                                               
         public const int EmberLightBit = 5;
         /// <summary>v3's gear SkinnedMeshRenderer (ZodCameoSetup.SplitGearV3): stage lights yes, the ember light no.</summary>
         public const string GearSkinName = "Zod3_GearSkin";
@@ -179,7 +181,7 @@ namespace OpenZ
             ["angry_stomp"] = (8.0f, false), ["finger_wag"] = (5.0f, true), ["scheming"] = (3.3f, true), ["crouch_gun_gesture"] = (6.2f, true),
             ["jaw_chatter"] = (2.0f, true), ["walk"] = (1.1f, true), ["run"] = (0.7f, true),
         };
-        /// <summary>Framing a clip asks for (arms up / leaning back need room); the director may override with fx "framing:x".</summary>
+                                                                                                                                         
         static readonly Dictionary<string, string> ClipFraming = new Dictionary<string, string>
         {
             ["fist_pump"] = "wide", ["victory_cheer"] = "wide", ["laugh"] = "wide", ["angry_stomp"] = "wide", ["chest_pound"] = "wide",
@@ -233,7 +235,7 @@ namespace OpenZ
             ModelVersion = ModelWanted; string prefabPath = PrefabPathFor(ModelVersion), modelPath = ModelPathFor(ModelVersion);
             var src = Resources.Load<GameObject>(prefabPath);
             if (!src && ModelVersion != 1)
-            {
+            {                                                                                                           
                 bool v3 = ModelVersion == 3;
                 if (v3 ? !v3MissingWarned : !v2MissingWarned)
                 {
@@ -250,12 +252,12 @@ namespace OpenZ
                 src = Resources.Load<GameObject>(modelPath);
                 if (src) Debug.LogWarning("[ZodCameo] Resources/" + prefabPath + ".prefab missing: using the bare FBX (run OpenZ > Zod Cameo > Setup)");
             }
-            hullNow = ModelVersion == 2 ? FistHullV2 : FistHull; handBindRead = false;
+            hullNow = ModelVersion == 2 ? FistHullV2 : FistHull; handBindRead = false;                 // task_zod_v2_import: the press table of this model
             if (!src) { Debug.LogWarning("[ZodCameo] no Zod model in Resources/OpenZ/Zod (README_IMPORT step 1): comms window shows NO SIGNAL"); return; }
-            ApplyFaceRig(src.name);
+            ApplyFaceRig(src.name);                                                                       // task_zod_hq_face_fix: mouth parts per model, before the rig's Awake
             var go = Instantiate(src, transform);
             go.name = "Zod";
-            modelKey = src.name;
+            modelKey = src.name;                                                                          // task_endings_rest (12): react cams per model
             model = go.transform; model.localPosition = Vector3.zero; model.localRotation = Quaternion.identity; model.localScale = Vector3.one;
             anim = go.GetComponentInChildren<Animator>();
             if (!anim) anim = go.AddComponent<Animator>();
@@ -270,8 +272,10 @@ namespace OpenZ
             rig = anim.GetComponent<ZodTalkRig>();
             if (!rig) rig = anim.gameObject.AddComponent<ZodTalkRig>();
             if (!rig.mouthCurves) rig.SetCurves(Resources.Load<TextAsset>(CurvesPath));
+            // task_zod_v2_import: v2's wide hat brim hid his whole face at v1's head clamps (chin-down 16 deg, roll 14 deg) in finger_wag /
+                                                                                                                                             
             ZodTalkRig.MaxChinDownDeg = ModelVersion == 2 ? 4f : 16f; ZodTalkRig.MaxRollDeg = ModelVersion == 2 ? 8f : 14f;
-            baseChinDown = ZodTalkRig.MaxChinDownDeg; ZodTalkRig.ChinSoftKeep = ZodTalkRig.SoftKeep; clipHeadW = 0f; clipHeadNow = null;
+            baseChinDown = ZodTalkRig.MaxChinDownDeg; ZodTalkRig.ChinSoftKeep = ZodTalkRig.SoftKeep; clipHeadW = 0f; clipHeadNow = null;   // task_zod_v3_import fix round 1
             cigarTip = Find(model, "CigarTip");
             uArm = Find(model, "mixamorigRightArm"); fArm = Find(model, "mixamorigRightForeArm"); hand = Find(model, "mixamorigRightHand");
             chest = Find(model, "mixamorigSpine2");
@@ -280,6 +284,7 @@ namespace OpenZ
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
+                // task_zod_v3_import fix round 1: every model renderer takes the ember light (EmberLightBit) except v3's gear renderer
                 r.renderingLayerMask = r.name == GearSkinName ? 1u << LightLayerBit : (1u << LightLayerBit) | (1u << EmberLightBit);
                 r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true;
                 r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbesAndSkybox;
@@ -291,6 +296,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ materials
+                                                                                                                                         
         // template copies are DontSave (= DontUnloadUnusedAsset), so UnloadUnusedAssets never freed them after a briefing / ending; every
         // copy is listed here and destroyed when the last stage goes (OnDestroy). Same look, nothing shared outside the stage.
         static readonly List<Material> madeMats = new List<Material>();
@@ -372,7 +378,7 @@ namespace OpenZ
             Box("BoardLampBar", new Vector3(-1.95f, 2.8f, -2.52f), new Vector3(1.0f, 0.04f, 0.1f), Glow(new Color32(40, 30, 10, 255), new Color(1f, 0.7f, 0.35f), 1.6f));
             // red-force banner (screen left)
             Box("BannerRod", new Vector3(1.55f, 2.98f, -2.62f), new Vector3(1.05f, 0.035f, 0.035f), rib);
-            Quad("Banner", new Vector3(1.55f, 2.18f, -2.64f), new Vector2(0.86f, 1.6f), Lit(TeamColors.Swap ? new Color32(30, 52, 150, 255) : new Color32(150, 34, 26, 255), 0.18f, 0f));
+            Quad("Banner", new Vector3(1.55f, 2.18f, -2.64f), new Vector2(0.86f, 1.6f), Lit(TeamColors.Swap ? new Color32(30, 52, 150, 255) : new Color32(150, 34, 26, 255), 0.18f, 0f));   // task_team_color_setting: the player's banner
             var emblemTex = OzKit.GetTexture("Bits/emblem_" + TeamColors.Key(Team.Red) + "_lg");
             if (emblemTex)
             {
@@ -398,7 +404,7 @@ namespace OpenZ
             var g = ZGame.I;
             if (g && g.World != null && g.level == level) tex = BakeLive(g.World, level);                 // in a level: the live map (no second ZWorld)
             if (!tex && (!boardTex.TryGetValue(level, out tex) || !tex))
-            {   // front end: OzLevelInfo builds the map once (cached for the session)
+            {                                                                         
                 try { tex = OzLevelInfo.Load(level)?.Mini; } catch (Exception e) { Debug.LogWarning("[ZodCameo] board map " + level + ": " + e.Message); tex = null; }
                 boardTex[level] = tex;
             }
@@ -441,12 +447,13 @@ namespace OpenZ
 
         void BuildLights()
         {
+            // task_zod_hq_face_fix: key / fill / rim / bounce from zod_face_rigs.json (ZodStage.Face.cs); the old warm key 2.7 m from his
             // face (-1.3, 2.35, 2.3), 12, (1, 0.80, 0.60) blew the face out to flat yellow
             BuildFaceLights();
             wall = AddLight("WallWash", LightType.Point, new Vector3(-0.6f, 1.2f, -1.9f), new Vector3(-0.6f, 1.2f, -1.9f), wallColor, wallIntensity, 3.4f);
             lamp = AddLight("Lamp", LightType.Point, new Vector3(0.95f, 2.5f, -1.2f), new Vector3(0.95f, 2.5f, -1.2f), new Color(1f, 0.76f, 0.48f), lampIntensity, 2.8f);
-            ember = AddLight("Ember", LightType.Point, new Vector3(0f, 2f, 0.3f), new Vector3(0f, 2f, 0.3f), new Color(1f, 0.42f, 0.1f), emberIntensity, FaceLights.emberRange);
-            ember.renderingLayerMask = 1 << EmberLightBit;
+            ember = AddLight("Ember", LightType.Point, new Vector3(0f, 2f, 0.3f), new Vector3(0f, 2f, 0.3f), new Color(1f, 0.42f, 0.1f), emberIntensity, FaceLights.emberRange);   // task_zod_hq_face_fix: was 0.5 / 0.45 m = the yellow face
+            ember.renderingLayerMask = 1 << EmberLightBit;                                                // task_zod_v3_import fix round 1: body / face / cigar only, never the gear
             var emd = ember.GetUniversalAdditionalLightData();
             if (emd) { emd.renderingLayers = 1u << EmberLightBit; emd.shadowRenderingLayers = 1u << EmberLightBit; }
         }
@@ -569,12 +576,20 @@ namespace OpenZ
         }
 
         /// <summary>RenderTexture of the comms well (4x MSAA, sRGB), recreated only when the size changes.</summary>
-        public RenderTexture EnsureFeed(int w, int h)
+        public RenderTexture EnsureFeed(int w, int h, bool oversample = false)
         {
             w = Mathf.Clamp(w, 160, 1280); h = Mathf.Clamp(h, 120, 960);
-            if (Feed && Feed.width == w && Feed.height == h) return Feed;
+            // SSAA on the short closeups avoids exposing the MSAA diagonal across transparent foreground quads.
+            if (oversample)
+            {
+                float factor = Mathf.Min(1.5f, Mathf.Min(1280f / w, 960f / h));
+                w = Mathf.RoundToInt(w * factor);
+                h = Mathf.RoundToInt(h * factor);
+            }
+            int samples = oversample ? 1 : 4;
+            if (Feed && Feed.width == w && Feed.height == h && Feed.antiAliasing == samples) return Feed;
             if (Feed) { if (cam) cam.targetTexture = null; Feed.Release(); Destroy(Feed); }
-            Feed = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "ZodFeed", antiAliasing = 4, useMipMap = false };
+            Feed = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "ZodFeed", antiAliasing = samples, useMipMap = false };
             Feed.Create();
             if (cam) { cam.targetTexture = Feed; cam.aspect = w / (float)h; }
             return Feed;
@@ -588,7 +603,7 @@ namespace OpenZ
             if (model && model.gameObject.activeSelf != on) model.gameObject.SetActive(on);             // no Animator / rig / smoke cost between lines
             if (smoke && !(model && smoke.transform.IsChildOf(model))) smoke.gameObject.SetActive(on);   // no CigarTip socket: smoke under the stage root
             cam.enabled = on;
-            if (!on) { ResetSlam(); ResetBoys(); }                                                                         // voice_lines_v3
+            if (!on) { EndRedWin(); EndRedOrders(); ResetSlam(); ResetBoys(); }                                                                         // voice_lines_v3
             if (vol) vol.enabled = on;                                                                  // the set's grade exists only while it renders
             if (on) { ExcludeFromOtherCameras(); nextCamScan = Time.unscaledTime + 2f; if (smoke && !smoke.isPlaying) smoke.Play(); }
         }
@@ -596,15 +611,15 @@ namespace OpenZ
         void ExcludeFromOtherCameras()
         {
             int bit = 1 << Layer;
-            foreach (var c in Camera.allCameras) if (c && c != cam && (c.cullingMask & bit) != 0) c.cullingMask &= ~bit;
+            foreach (var c in Camera.allCameras) if (c && c != cam && c != loungerCam && (c.cullingMask & bit) != 0) c.cullingMask &= ~bit;   // level 7's hot tub stands on this layer and its window camera draws it
         }
 
-        /// <summary>Line framing: "tight" / "medium" / "wide" (clip framings override it while they play).</summary>
+                                                                                                                     
         public void SetFraming(string f) { if (!string.IsNullOrEmpty(f) && Framings.ContainsKey(f)) lineFraming = f; UpdateWantFraming(); }
         public void SnapFraming()
         {
             UpdateWantFraming(); dist = wantDist; lookY = wantLook; distVel = lookVel = 0f; push = 0f;
-            // REVIEW: a new line starts clean (a skipped line could leave a punch / pull-out / fist hold running into the next one)
+                                                                                                                                    
             fovMul = 1f; fovVel = 0f; punchUntil = pullUntil = thrustUntil = -1f; lookBias = lookBiasVel = 0f; kick = 0f; thrustW = 0f; ResetSlam(); ResetBoys();
         }
         /// <summary>Slow dolly-in over a line (0..1).</summary>
@@ -641,15 +656,16 @@ namespace OpenZ
             oneShotUntil = clock + Mathf.Max(0.3f, (hold > 0f ? Mathf.Min(hold, len) : len) - 0.3f);
         }
 
-        /// <summary>
-        /// hips +0.30 m, both feet 0.21 m off the floor); fist_pump = a firm "yes" pump with the feet down (feet lift 0.01 m).</summary>
+                                                                                                                                                
+                                                                                                                                         
+                                                                                                                                         
         public static readonly Dictionary<string, string> CalmSwaps = new Dictionary<string, string>
         {
             ["victory_cheer"] = "fist_pump",
         };
 
         /// <summary>v2: the clip to play for `clip` on this avatar (Humanoid: the Blender-keyed salute / laugh / cigar_puff are swapped
-        /// </summary>
+        /// for imported clips; Generic: unchanged). task_zod_v3_import: CalmSwaps first, on every avatar.</summary>
         public string SafeClip(string clip)
         {
             if (clip != null && CalmSwaps.TryGetValue(clip, out var calm))
@@ -674,9 +690,9 @@ namespace OpenZ
             UpdateWantFraming();
         }
 
-        /// <summary>Glow the cigar ember (cigar_puff draw, the "puff" fx).</summary>
+                                                                                     
         public void Puff(float seconds = 1.2f) { puffT = Mathf.Max(puffT, seconds); if (rig) rig.Puff(seconds); }
-        /// <summary>The laugh's jaw (Humanoid imports drop the keyed "HAR HAR"; ZodTalkRig opens the mouth on top of the voice).</summary>
+                                                                                                                                           
         public void Chatter(float seconds) { chatterUntil = Mathf.Max(chatterUntil, clock + seconds); }
 
         // ------------------------------------------------------------------------------------------------ v2 transmission camera API
@@ -728,7 +744,7 @@ namespace OpenZ
             {
                 float laughK = 0f;
                 if (clock < chatterUntil && CurrentClip == "laugh")
-                {   // "HAR HAR": 4.2 Hz flaps, strongest in the middle of the laugh
+                {                                                                   
                     float u = clock - clipStart;
                     laughK = Mathf.Max(0f, Mathf.Sin(u * Mathf.PI * 2f * 4.2f)) * 0.75f * Mathf.Clamp01(u / 0.25f) * Mathf.Clamp01((chatterUntil - clock) / 0.3f);
                 }
@@ -737,21 +753,36 @@ namespace OpenZ
             puffT = Mathf.Max(0f, puffT - dt);
             if (ember)
             {
+                // task_zod_v3_import fix round 1: AT the ember disc (a few mm along the cigar), no longer 3 cm toward the lens
                 if (cigarTip) ember.transform.position = cigarTip.position + cigarTip.forward * EmberOut;
                 float flick = 1f + 0.25f * (Mathf.PerlinNoise(Time.unscaledTime * 3.1f, 0.37f) - 0.5f) * 2f;
                 ember.intensity = emberIntensity * flick * (1f + 3f * Mathf.Clamp01(puffT / 0.3f));
             }
             if (lamp && !frozen) lamp.intensity = lampIntensity * (0.96f + 0.04f * Mathf.PerlinNoise(Time.unscaledTime * 1.7f, 4.2f));
-            BoysPoseIn();
+            BoysPoseIn();                                                                                 // task_owner_1930_alanbrad_spin_antics: overlays start from the animated pose (no spin)
+            if (winId != null)
+            {
+                ActRedWin();
+                BoysPoseOut();
+                if (cam && cam.enabled && Time.unscaledTime > nextCamScan) { nextCamScan = Time.unscaledTime + 2f; ExcludeFromOtherCameras(); }
+                return;
+            }
+            if (redOrders != null)
+            {
+                PerformRedOrders(dt);
+                BoysPoseOut();
+                if (cam && cam.enabled && Time.unscaledTime > nextCamScan) { nextCamScan = Time.unscaledTime + 2f; ExcludeFromOtherCameras(); }
+                return;
+            }
             TickBoys(dt);                                                                                 // zod_briefings_v3: the opening curve + the boys' idle life
-            TickFront(dt);
-            AlanHunch();
-            BoysPoseOut();
+            TickFront(dt);                                                                                // task_alan_brad_briefing: Alan + Brad front shot, Alan's mouth
+            AlanHunch();                                                                                                                                          
+            BoysPoseOut();                                                                                // task_owner_1930_alanbrad_spin_antics
             if (cam && cam.enabled) PlaceCamera(dt);
-            if (model && model.gameObject.activeInHierarchy) { ApplyThrust(dt); ApplySlam(dt); ApplyGaze(dt); }
-            TickHqFire(dt);
-            TickAlarm(dt);
-            TickClipHead(dt);
+            if (model && model.gameObject.activeInHierarchy) { ApplyThrust(dt); ApplySlam(dt); ApplyGaze(dt); }   // bundle_exe2_audio_endings: + Zod looks at the boys
+            TickHqFire(dt);                                                                               // bundle_exe2_audio_endings: the HQ burns (defeat)
+            TickAlarm(dt);                                                                                // task_endings_clip_now: the HQ alarm beacons (nuke)
+            TickClipHead(dt);                                                                             // task_zod_v3_import fix round 1: fist_pump chin clamp
                   // voice_lines_v3: + the red button                          // v2: after the Animator and the camera
             if (cam && cam.enabled && Time.unscaledTime > nextCamScan) { nextCamScan = Time.unscaledTime + 2f; ExcludeFromOtherCameras(); }
         }
@@ -785,7 +816,7 @@ namespace OpenZ
                 }
                 reframeCur = Vector2.Lerp(reframeFrom, reframeTo, Mathf.SmoothStep(0f, 1f, (t - reframeT0) / 0.35f));
             }
-            bool react = ReactActive(out var rc);
+            bool react = ReactActive(out var rc);                                                       // task_endings_rest (12): the second camera (facepalm)
             Vector3 look = react ? transform.TransformPoint(new Vector3(0f, wantLook + rc.look, 0.02f))
                                  : transform.TransformPoint(new Vector3(0f, lookY + lookBias, 0.02f) + BoysLookOffset());   // zod_briefings_v3: the opening on the boys' backs
             Vector3 dir = Quaternion.Euler(0f, yawDeg + (react ? rc.yaw : 0f), 0f) * Vector3.forward; dir.y = elevation + (react ? rc.elev : 0f); dir.Normalize();
@@ -794,9 +825,11 @@ namespace OpenZ
             var baseRot = Quaternion.LookRotation(look - pos, transform.up);
             // hand-held noise (-1..1 layers): slow sway + faster jitter, a footstep bob, the re-frame; zoomed in = a little calmer
             float zoomCalm = Mathf.Lerp(0.7f, 1f, Mathf.Clamp01((fovMul - 0.6f) / 0.4f));
-            // (Perlin layers rarely pass +-0.6, so the real sway is about +-0.45 deg pitch, +-0.55 deg yaw, +-0.65 deg roll + the
-            // re-frames: about 5-10 px of drift in a 300 px feed, clearly hand-held, never losing his face)
-            // REVIEW: the 1.6-2.3 Hz "hand" layers 0.25 / 0.25 / 0.3 -> 0.45 each: the hand tremor was ~1.4 px RMS in the 300 px feed
+                                                                                                                                  
+                                                                                                            
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                            
             float pitch = (0.75f * N(t, 0.40f, 3.3f) + 0.45f * N(t, 2.3f, 4.4f) + reframeCur.y) * hh * zoomCalm;
             float yaw = (0.9f * N(t, 0.33f, 6.6f) + 0.45f * N(t, 2.1f, 7.7f) + reframeCur.x) * hh * zoomCalm;
             float roll = (1.1f * N(t, 0.25f, 11.1f) + 0.45f * N(t, 1.6f, 12.2f)) * hh;
@@ -809,7 +842,7 @@ namespace OpenZ
                 pitch += k * 1.7f * Mathf.Sin(t * 47f); yaw += k * 1.4f * Mathf.Sin(t * 53f + 1.1f); roll += k * 1.3f * Mathf.Sin(t * 41f + 2.3f);
                 off += new Vector3(Mathf.Sin(t * 43f), Mathf.Sin(t * 57f + 0.7f), 0f) * 0.012f * k;
             }
-            if (PlaceFrontCamera(pitch, yaw, roll, off)) return;
+            if (PlaceFrontCamera(pitch, yaw, roll, off)) return;                                       // task_alan_brad_briefing: the cut to Alan + Brad
             if (PlaceSlamCamera(pitch, yaw, roll, off)) return;                                        // voice_lines_v3: the red-button insert
             cam.transform.position = pos + baseRot * off;
             cam.transform.rotation = baseRot * Quaternion.Euler(pitch, yaw, roll);
@@ -832,10 +865,10 @@ namespace OpenZ
 
         static float JabPulse(float x) => x < 0f ? 0f : x < 0.07f ? Mathf.Sin(x / 0.07f * Mathf.PI * 0.5f) : Mathf.Exp(-(x - 0.07f) / 0.16f);
 
-        /// <summary>Right arm on top of the animation: weight in 0.12 s, out in 0.32 s. 0. chest leans toward the lens; 1. the elbow
-        /// bends around its hinge to the law-of-cosines angle for the reach; 2. the arm aims at the target; 3. it swivels around
-        /// the shoulder-target axis so the elbow points out and down; 4. the wrist straightens (bind pose). From-to rotations only,
-        /// so neither the bone axes nor the engine's handedness matter (tools/thrust_check.py runs the same steps in Blender).</summary>
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                                         
         void ApplyThrust(float dt)
         {
             thrustW = clock < thrustUntil ? Mathf.MoveTowards(thrustW, 1f, dt / 0.12f) : Mathf.MoveTowards(thrustW, 0f, dt / 0.32f);
@@ -886,6 +919,7 @@ namespace OpenZ
             return null;
         }
 
+        // task_zod_v3_import fix round 1, ROOT CAUSE of the orange shells (found in the fix Play: the ember light sat 0.3-0.8 cm from the
         // shells while the visible cigar tip was 7-13 cm away): ZodStage's LateUpdate (execution order 160) places the ember light BEFORE
         // ZodTalkRig's LateUpdate (order 200) applies the chin clamp / nods / gaze, so whenever a clip bowed his head the light stayed where
         // the UNclamped cigar tip had been: in the shell row (v3) or on the chest (v1), up to 50 deg of head tilt below the cigar we see.
@@ -904,7 +938,7 @@ namespace OpenZ
             if (cam) cam.targetTexture = null;
             if (Feed) { Feed.Release(); Destroy(Feed); }
             if (vol && vol.sharedProfile) Destroy(vol.sharedProfile);
-            bool last = true;
+            bool last = true;                                                                                // task_optimization_soak_round
             foreach (var o in FindObjectsByType<ZodStage>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (o && o != this) { last = false; break; }
             if (last) { foreach (var m in madeMats) if (m) Destroy(m); madeMats.Clear(); }
         }

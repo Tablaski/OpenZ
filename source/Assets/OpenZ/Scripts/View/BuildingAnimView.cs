@@ -6,37 +6,39 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// the Sim is not touched. One rig per radar, vehicle factory and repair station that has a static view:
-    /// <list type="bullet">
-    /// <item>Radar: the dish (mast, yoke, dish, feed) turns slowly on its mast axis (8 deg/s, eased) while a team owns the
-    /// radar (Z: the radar works for its owner); neutral or destroyed it coasts to a stop. Destroyed: the dish is blown off
-    /// whole like a tank turret (physics, tumbling, lands with dust + metal sound) and its fracture cells are removed so it
-    /// is not there twice. The two roof antennas sway in the level wind; a beacon on each tip blinks in the owner colour.</item>
-    /// <item>Vehicle factory: the roof fan spins up while the factory produces (Zod BUILDING and below the unit cap, same test
-    /// as FactoryView), idles slowly when owned, windmills when neutral, stops when destroyed; motion-blurred.</item>
-    /// <item>Repair station: the hoist hook hangs on its two cables and swings like a pendulum in the wind; while the station
-    /// repairs a vehicle (Zod's 5 s, ZObject.RepairingUnit) it lowers into the bay, works, and rises again; the trolley
-    /// lamps blink in the owner colour (fast while repairing).</item>
-    /// </list>
-    /// Model swap at run time: Resources/OpenZ/BuildingAnims/&lt;type&gt;_Split (the Blender split of the same imported GLB,
-    /// transform) and the anim_* parts (children of the Model with their pivots). Every split mesh keeps the original's
-    /// mesh bounds height (bounds keeper triangles), so TeamPaint's accent band is exactly where it was. If the prefab was
-    /// already rebuilt from the split FBX, the anim_* nodes are used as they are. No split model: beacons only (logged).
-    /// Execution order 75: Update sees the Sim state after ZGame (-50) ticked and before CombatView (50) handles this
-    /// frame's deaths in LateUpdate (so the dish leaves before BuildingBreaker collapses the rest); LateUpdate (after 50)
-    /// trims the fracture cells and places the beacons. Boots itself in level scenes (ZGame present); see README_IMPORT.md.
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                             
+                            
+                                                                                                                           
+                                                                                                                            
+                                                                                                                            
+                                                                                                                                 
+                                                                                                                               
+                                                                                                                      
+                                                                                                                              
+                                                                                                                        
+                                                                      
+               
+                                                                                                                             
+                                                                                                                           
+                                                                                                                        
+                                                                                                                           
+                                                                                                                         
+                                                                                                                      
+                                                                                                                          
+                                                                                                                            
+                  
     [DefaultExecutionOrder(75)]
     public class BuildingAnimView : MonoBehaviour
     {
         public static BuildingAnimView I { get; private set; }
-        /// <summary>Set false (e.g. in ZGame.Awake) to add BuildingAnimView by hand instead of the auto boot.</summary>
+                                                                                                                        
         public static bool AutoBoot = true;
         public const string ResourceDir = "OpenZ/BuildingAnims/";
-        /// <summary>Audio hook: (key, building, position). Keys: radar_dish_start, radar_dish_stop, radar_dish_toss,
-        /// radar_dish_land, repair_hoist_down, repair_hoist_up. While anything is subscribed no default sound plays
-        /// (the only default is the metal landing of a tossed dish).</summary>
+                                                                                                                     
+                                                                                                                    
+                                                                               
         public static event System.Action<string, ZObject, Vector3> AudioEvent;
 
         [Header("Radar dish")]
@@ -141,7 +143,7 @@ namespace OpenZ
         {
             Vector4 fw = Shader.GetGlobalVector(FogWindId);                        // Atmosphere.cs: desert (3, 0, 1.5), city (1.2, 0, 0.6)
             var wv = new Vector3(fw.x, 0, fw.z);
-            if (wv.sqrMagnitude < 0.01f) { var fb = game.level == "L17" ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
+            if (wv.sqrMagnitude < 0.01f) { var fb = OzCity.Is(game.level) ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
             float speed = Mathf.Max(wv.magnitude, 0.01f); windDir = wv / speed;
             windS = Mathf.Clamp(speed / 3.35f, 0.25f, 1.6f) * swayStrength;        // same scale as FlagView: desert 1, city 0.4
             Vector4 fl = Shader.GetGlobalVector(FlagWindId);                        // FlagView: (strength, gust, phase, time)
@@ -159,7 +161,7 @@ namespace OpenZ
         /// <summary>The factory team-light material (FactoryView.cs FactoryMeshes.LightMaterial: OpenZ/Overlay, HDR, unlit,
         /// depth-tested, queue 2460), shared; each beacon sets its own _Color through a MaterialPropertyBlock.</summary>
         static Material BeaconMaterial() => FactoryMeshes.LightMaterial();
-        /// <summary>ZF23 proof counters: repair work bulb switched on / smoke-stack puffs.</summary>
+                                                                                                     
         public static int RepairBulbOns, RepairStackPuffs;
         static Material stackMat;
         static Material StackMaterial()
@@ -251,6 +253,7 @@ namespace OpenZ
             readonly List<Beacon> beacons = new List<Beacon>();
             MaterialPropertyBlock mpb;
             GameObject wreck; Vector3 tossPivotLocal; int trimFrames;
+                                                                                                                                       
             // machine housing; the bulb flashes and the stack puffs while the station repairs (the countdown: BridgeRepairBadges)
             GameObject extras; Transform bulbTr; MeshRenderer bulbMr; Light bulbLight; Vector3 stackTopW; bool bulbOn; float stackNext;
 
@@ -282,7 +285,7 @@ namespace OpenZ
                 wasDestroyed = o.Destroyed; lastOwner = o.Owner; wasActive = !o.Destroyed && o.Owner != Team.Neutral;
                 if (wasDestroyed && dish) dish.gameObject.SetActive(false);
                 if (dish && wasActive) dishSpeed = m.dishDegPerSec;
-                if (Split) { var tp = go.GetComponent<TeamPaint>(); if (tp) tp.Apply(); }            // new renderers get the owner colour + band
+                if (Split) { var tp = go.GetComponent<TeamPaint>(); if (tp) tp.Apply(); }                                                        
                 return dish || fan || hook || ants[0] || ants[1] || beacons.Count > 0;
             }
 
@@ -296,7 +299,7 @@ namespace OpenZ
 
             bool AttachSplit(List<string> notes)
             {
-                // 1) prefab already rebuilt from the split FBX (README "prefab swap"): bind the anim_* nodes as they are
+                                                                                                                         
                 bool inPrefab = true;
                 foreach (var p in spec.parts) if (!FindDeep(go.transform, p.node)) { inPrefab = false; break; }
                 if (inPrefab)
@@ -365,8 +368,8 @@ namespace OpenZ
                 }
             }
 
-            /// <summary>Hoist rig: Swing (at the cable top, building-aligned) -> CableScale (stretches the cable downwards) ->
-            /// cable; the hook hangs from Swing and drops by the cable stretch.</summary>
+                                                                                                                               
+                                                                                          
             void BuildHoist()
             {
                 var parent = cable.parent;
@@ -484,7 +487,7 @@ namespace OpenZ
                 bool own = o.Owner != Team.Neutral;
                 if (dish)
                 {
-                    bool active = own;                                                        // Z: the radar serves its owner
+                    bool active = own;                                                                                        
                     if (active != wasActive) { Sound(active ? "radar_dish_start" : "radar_dish_stop", o, dish.position); wasActive = active; }
                     float target = active ? m.dishDegPerSec : 0f;
                     float accel = m.dishDegPerSec / Mathf.Max(0.05f, active ? m.dishSpinUp : m.dishSpinDown);
@@ -528,7 +531,7 @@ namespace OpenZ
                 return new Vector2(lean, cross);
             }
 
-            /// <summary>Rotation (in parent space) that tips the building's up axis by a (downwind, cross wind) degrees.</summary>
+                                                                                                                                   
             Quaternion Tilt(Transform parent, Vector2 a)
             {
                 Vector3 up = parent ? parent.InverseTransformDirection(go.transform.up).normalized : Vector3.up;
@@ -556,6 +559,7 @@ namespace OpenZ
                     else Sound(reel ? "repair_hoist_up" : "repair_hoist_down", o, hook.position);
                 }
                 float want = reel ? -Mathf.Max(0f, cableLen * unitM - 0.15f) : working ? m.hookDrop + 0.05f * Mathf.Sin(now * 2f * Mathf.PI * 1.3f + seed * 6f) : 0f;
+                want = OzRepairBayFit.HookWant(o, hook, want, drop, Mathf.Max(0f, cableLen * unitM - 0.15f));   // 1.6 kit repair16_station: the hook stays over the hull under it, reels up for a tall one (View/OzRepairBayFit.cs)
                 if (dt > 0) drop = Mathf.SmoothDamp(drop, want, ref dropVel, (working ? m.hookDownTime : m.hookUpTime) * 0.45f, Mathf.Infinity, dt);
                 if (working && now > kickAt) { swingV += Random.insideUnitCircle * 5f; kickAt = now + Random.Range(0.5f, 0.9f); }   // work jolts
                 // damped pendulum (degrees), natural period of the real length (cable + half the hook, + the drop)
@@ -675,8 +679,8 @@ namespace OpenZ
                 Sound("radar_dish_toss", o, src.position);
             }
 
-            /// <summary>BuildingBreaker.Collapse instantiates the fracture cells as "&lt;building&gt;_fracture" (BuildingBreaker.cs:56);
-            /// the cells cut from the dish are removed (the dish flies whole).</summary>
+                                                                                                                                         
+                                                                                         
             void TrimFracture()
             {
                 trimFrames--;
@@ -714,7 +718,7 @@ namespace OpenZ
                 (swing ? $" hook drop {drop:F2} m swing {swingA.magnitude:F1} deg" : "") + $" beacons {beacons.Count}";
         }
 
-        /// <summary></summary>
+        /// <summary>Tossed radar dish: landing dust + metal sound + a little camera shake, then the shooter project's debris pop-out.</summary>
         public class DishWreck : MonoBehaviour
         {
             public ZObject b; public float life = 22f;
@@ -732,6 +736,7 @@ namespace OpenZ
                 if (hits == 1)
                 {
                     BuildingAnimView.Sound("radar_dish_land", b, p, OzSoundV3.BankMetalHeavy);   // sound_v3
+                    // task_camera_shake_check: no shake for the dish landing (small; the building blast already shook)
                 }
             }
             void Update()
@@ -739,7 +744,7 @@ namespace OpenZ
                 age += Time.deltaTime;
                 if (popAt < 0 && age >= life) popAt = age;
                 if (popAt < 0) return;
-                float t = age - popAt;                                                          // debrisPopScale
+                float t = age - popAt;                                                          // destruction.js debrisPopScale
                 float s = t < 0.14f ? 1f + 0.12f * t / 0.14f : 1.12f * (1f - Mathf.Clamp01((t - 0.14f) / 0.36f));
                 transform.localScale = baseScale * Mathf.Max(0.001f, s);
                 if (t >= 0.5f) Destroy(gameObject);
@@ -747,11 +752,12 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
-    /// Per building type: the split parts with their pivots in the Model's local space (Unity axes = the GLB's x flipped by
-    /// rescaled import is refused instead of drawn wrong) and the beacons (model units; fallback = the spot on the original,
-    /// unsplit model).
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                             
+                                                                                                                             
+                       
+                  
     public class BuildingAnimSpec
     {
         public struct Part { public string node; public Vector3 pivot; }

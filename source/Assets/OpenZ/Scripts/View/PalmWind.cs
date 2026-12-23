@@ -4,39 +4,42 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// is never read or written. The palms_v3 palms (DetailProp kind "palm"; BODY_ = the whole intact palm in one mesh) move in the
-    /// level wind:
-    /// <list type="bullet">
-    /// <item>the crown sways about the trunk top: a downwind lean that follows the gusts plus layered sines (about 1.5-3 deg in full
-    /// desert wind) and a smaller cross sway;</item>
-    /// <item>the fronds flutter: up / down, a sideways flick round the trunk top and a push downwind, growing to the tips, each frond
-    /// on its own phase with a wave running out to the tip;</item>
-    /// <item>the trunk bends a little: about 0.5 deg at the top, and the foot stays.</item>
-    /// </list>
-    /// The motion is computed in the vertex stage of OpenZ/TeamLit (OZPalmWind, the same function in the colour, shadow, depth and
-    /// depth-normals passes). A palm off screen therefore costs nothing, and the shadow sways with the palm. Each palm has its own
-    /// phase, tempo and amplitude, hashed from its foot position (deterministic: the same every run, in the editor and the player).
-    /// The wind is the flags' and banners' wind, read the way BuildingAnimView reads it: the direction comes from the Atmosphere's
-    /// _FogWind (else the flags' fallback for the level), and the strength and gust come from FlagView's _OZFlagWind (else
-    /// FlagView's own formulas when no FlagView runs).
-    /// This manager runs once per game scene, on the ZGame object, and is the one loop for all palms:
-    /// <list type="bullet">
-    /// <item>it gives each palm's BODY_ renderer a run-time copy of its material, with the crown pivot (the top of the highest
-    /// BREAK_Seg part) and the crown radius (BREAK_Crown) set. It makes one copy per palm variant, so the palms still batch;</item>
-    /// <item>every other renderer keeps its material, so the stump and the BREAK_ parts never move in the wind. When a palm breaks,
-    /// DetailProp hides BODY_ and PalmFall's physics owns the parts;</item>
-    /// <item>per frame it only sets two global vectors (no allocations). New palms are picked up every 2 s.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                                    
+                   
+                            
+                                                                                                                                     
+                                                     
+                                                                                                                                      
+                                                                   
+                                                                                            
+               
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                           
+                                                       
+                                                                                                      
+                            
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                                    
+                                                                            
+                                                                                                                   
+               
+                  
     [DisallowMultipleComponent]
     public sealed class PalmWind : MonoBehaviour
     {
         public static PalmWind I { get; private set; }
-        /// <summary>Tests can stop the automatic install (as BuildingAnimView.AutoBoot).</summary>
+                                                                                                   
         public static bool AutoBoot = true;
 
         [Header("Look in full desert wind at gust 1 (the flags' strength scales it: city 0.4)")]
+                                                                                                                                                  
+                                                                                                                                             
         [Tooltip("crown sway about the trunk top (deg)")] [Range(0f, 6f)] public float swayDegrees = 4.5f;
         [Tooltip("trunk bend at the top (deg); the foot stays")] [Range(0f, 2f)] public float bendDegrees = 0.8f;
         [Tooltip("frond tip flutter (m)")] [Range(0f, 0.4f)] public float flutterMetres = 0.22f;
@@ -113,7 +116,7 @@ namespace OpenZ
         {
             Vector4 fw = Shader.GetGlobalVector(FogWindId);                            // Atmosphere.cs: desert (3, 0, 1.5), city (1.2, 0, 0.6)
             var wv = new Vector2(fw.x, fw.z);
-            if (wv.sqrMagnitude < 0.01f) { var fb = game && game.level == "L17" ? fallbackWindCity : fallbackWind; wv = new Vector2(fb.x, fb.z); }
+            if (wv.sqrMagnitude < 0.01f) { var fb = game && OzCity.Is(game.level) ? fallbackWindCity : fallbackWind; wv = new Vector2(fb.x, fb.z); }
             float speed = Mathf.Max(wv.magnitude, 0.01f); windDir = wv / speed;
             Vector4 fl = Shader.GetGlobalVector(FlagWindId);                           // FlagView: (strength, gust, phase, time)
             if (fl.w > 0.01f) { windS = fl.x; gust = fl.y; }

@@ -5,28 +5,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The cloth life of the two
-    /// ROCKET FUEL banners (fuel_banner_v1 kit, props C11 / C12, kind "banner"), next to the prop's DetailProp, which still owns the
-    /// frame, the lamps, the night light, the hit knock and the break (DV67: the banner is a sim map item like every details_v2 prop,
-    /// Zod map-object HP, attacked by explosives only; its death in the sim breaks it).
-    ///   D0 (as placed): the weathered print, 7 baked holes. Every shot segment that really crosses the print stamps a new hole
-    ///      (holes atlas cell into the per-banner mask: a REAL cut, shadows too; view only, never sim HP); the knock plays the
-    ///      canvas hit (kit hitEvent / hitClips).
-    ///   D1 (torn): after <see cref="shotsToTear"/> holes, a splash in reach, or the sim HP at 2/3: the damaged print, and the
-    ///      bottom-right flap tears off (short rip) and flutters down; the flap-fall clip is picked first and the fall lasts exactly
-    ///      until its slap (a 1.123 s, b 0.702 s, measured in sfx_batch_v1), so the slap lands on the landing frame.
-    ///   D2 (shredded): a blast in full reach or the sim HP at 1/3: the print becomes 10 printed strips hanging from the top rod
-    ///      (sway as pendulums in the shader), the double rip + a pole clang, a few cloth scraps; a still-attached flap flies off.
-    ///   Break (the sim death, DetailProp.Break): D2 first (so the strips are thrown with the frame), clang + sparks at SPARK_;
-    ///      DetailProp throws every LOOSE_ part, plays the rip, kills the lamps and shows the RUIN_ stubs.
-    /// Every step is in OzSoundLog (src DetailsV2) and in <see cref="Log"/>.
-    /// OVERHEAD (fuel_banner_v1_street, set by itself at Start when the print's bottom edge is > 2.5 m above the root): the print hangs
-    /// over a street between two banner masts clamped to street-lamp posts; view only (no sim item, no tiles). Only rounds that really
-    /// cross the print hit it (DetailProp.ShotTest), a share of the rounds passing UNDER it go high and hole it (strayHole), a blast is
-    /// measured to the print (DetailProp.BlastDist), and this component owns the ladder (DetailProp.HpOwned: Damage only knocks):
-    /// holes -> D1 after shotsToTear; each blast in reach one step D0 -> D1 -> D2 -> break (full reach: two steps). The rig never rocks.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                      
+                                                                                        
+                                                                                                                                
+                                                                                                                               
+                                                  
+                                                                                                                               
+                                                                                                                                     
+                                                                                                                     
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                
+                                                                                                           
+                                                                             
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                  
+                                                                                                                                         
+                  
     [DefaultExecutionOrder(75)]                                                         // after DetailProp (74): its Start has run
     public class FuelBanner : MonoBehaviour
     {
@@ -146,7 +147,7 @@ namespace OpenZ
                 var l = transform.InverseTransformPoint(m.MultiplyPoint3x4(c));
                 lo = Vector3.Min(lo, l); hi = Vector3.Max(hi, l);
             }
-            // which way it leans: the D2 sleeve band is the top hem on the rod (kit: z 5.49-5.60 m); its depth says where the top edge is
+                                                                                                                                          
             bool topBack = true;
             var band = d2 ? d2.GetComponentInChildren<MeshFilter>(true) : null;
             if (band && band.sharedMesh)
@@ -319,8 +320,8 @@ namespace OpenZ
             return r ? r.bounds.center : prop.Centre;
         }
 
-        /// <summary>The flap peels off and flutters down in front of the print; the clip is chosen first and the fall lasts exactly until
-        /// its slap, so the slap is on the landing frame. It lies there (sway off) and sinks away after 14 s.</summary>
+                                                                                                                                          
+                                                                                                                        
         IEnumerator FlapFall(Vector3 from)
         {
             var f = flap; if (!f) yield break;
@@ -397,7 +398,7 @@ namespace OpenZ
         }
 
         void LateUpdate()
-        {
+        {                                                                                                      
             if (!maskDirty || !mask) return;
             maskDirty = false;
             mask.SetPixels32(maskPx); mask.Apply(false);

@@ -5,11 +5,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Called from AudioDirector.cs through small hunks (Update, OnSimEvent, PollInput, EnteredLines, BuildingDeath, UpdateWrecks ...).
-    /// Everything plays through the director's own table events (openz_sound_events.json) and its voice channels, so the mix, limiters,
-    /// in-view culling, chatter setting and radio discipline stay the ones every other sound uses.
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                   
+                  
     public partial class AudioDirector
     {
         // ------------------------------------------------------------------ frame + sim events
@@ -34,8 +35,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>An enemy grenade flies at our robots (one of ours within 48 px of the landing point, on screen): Alan warns
-        /// ("Grenade!", "Incoming pineapple!", "Scatter!" ...), 45 %, at most every 6 s, only when Alan is free.</summary>
+                                                                                                                                
+                                                                                                                           
         void V3GrenadeWarning(ZEvent e)
         {
             if (Time.time - v3GrenadeWarnAt < 6f || AlanBusy || UnityEngine.Random.value > 0.45f) return;
@@ -57,14 +58,14 @@ namespace OpenZ
         }
         /// <summary>EnteredLines: our robot took a gun: Rachel confirms half of the time after Alan's line (ann_gun_captured, new).</summary>
         void V3GunCaptured() { if (OzSoundV3.Enabled && UnityEngine.Random.value < 0.5f) Schedule(1.4f, () => Announce("ann_gun_captured")); }
-        /// <summary>BuildingDeath: one of OUR factories / radars / repair stations is destroyed: Rachel says which (ann_building_destroyed, new).</summary>
+                                                                                                                                                            
         void V3BuildingDestroyed(ZObject o)
         {
             if (!OzSoundV3.Enabled || o == null || o.Owner != Player) return;
             string f = o.Type.Contains("factory") ? "factory" : o.Type == "radar" ? "radar" : o.Type == "repair" ? "repair" : "building";
             Schedule(1.0f, () => Announce("ann_building_destroyed", f));
         }
-        /// <summary>UpdateWrecks: a fresh fire loop (a wreck or a burning building just caught fire) starts with a flare-up.</summary>
+                                                                                                                                       
         void V3FireStart(int id, Vector3 p, float t)
         {
             if (!OzSoundV3.Enabled || Time.time - t > 3f) return;
@@ -97,7 +98,7 @@ namespace OpenZ
                 }
             return "ui_order_move";
         }
-        /// <summary>The EXIT CREW order: no move cue and no order acknowledgement ("On my way!"); OnEjected says the exit line.</summary>
+                                                                                                                                          
         bool V3EjectOrder() => OzSoundV3.Enabled && input && Mathf.Abs(PlayerInput.EjectedAt - input.MarkerTime) < 0.0001f;
         /// <summary>The selection cue: a Shift+click that removed a unit = the deselect tick and no voice; double-click / Ctrl+A / R / V /
         /// C select-all = its own two-note chirp; a mouse recall = the recall cue.</summary>

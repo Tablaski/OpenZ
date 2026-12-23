@@ -4,22 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// electrobot_v1: the smooth body motions of the tesla fight, applied on top of UnitView's pose (the OpenZFortShockwave rule: added
-    /// after the unit was placed, undone if UnitView did not re-pose it this frame, so nothing ever accumulates):
-    /// <list type="bullet">
-    /// <item><b></b>
-    /// per-frame random offset: A sin(2 pi 6 t) e^(-t/0.17) along the bolt + 0.5 A sin(2 pi 5 t) e^(-t/0.17) across it and a smooth
-    /// (1 - cos) bounce, faded to exactly 0 over the last 30 % of its 0.55 s (no end pop), 0 at t = 0 (no start pop); A = 9 cm for
-    /// swung at 14 / 11 Hz = 4.3 frames a cycle at 60 fps and 2 at 30 fps, frame-alternating motion that reads as jitter; 6 Hz = 10
-    /// frames a cycle at 60 fps (5 at 30), 2-3 visible swings, the first the largest (sin starts it). Robots also snap the head and
-    /// neck back (a 0.3 s flinch, head / neck bones only, so the hands stay on the gun). The stun's end = a softer shake-off.</item>
-    /// <item><b>Recoil</b> (the Electrobot fires): the body rocks back 3.5 deg about its feet and 4 cm along the shot, eased out over
-    /// 0.25 s (the gun's own 4 deg climb comes from RobotWeaponPose.OnRound, the root jolt from UnitView.OnFire).</item>
-    /// </list>
-    /// Order 95: after UnitView (60), RobotLegIK (70), WeaponHold (80), BS01TypeKit (85), before ElectrobotView (96) and OpenZElectroFx
-    /// (97) read the sockets, so the arcs sit on the moved body. View only; the sim never sees it.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                  
+                            
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                         
+               
+                                                                                                                                        
+                                                                                                   
+                  
     [DefaultExecutionOrder(95)]
     public sealed class OpenZElectroJolts : MonoBehaviour
     {

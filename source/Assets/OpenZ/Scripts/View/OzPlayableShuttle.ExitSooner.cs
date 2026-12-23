@@ -14,7 +14,7 @@ namespace OpenZ
     /// </summary>
     public sealed partial class OzPlayableShuttle
     {
-        /// <summary>Proof: ramp openings solved on the parked pose, and the largest hull offset taken out at such a solve (m).</summary>
+                                                                                                                                         
         public static int RampParkedSolves;
         public static float RampParkedLiftMax;
         static int rampSolveFrame = -1;

@@ -4,11 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Resources/OpenZ/ConcreteChunks): 63 fractured chunks XS / S / M / L (bent rebar out of the broken faces of M / L, the team
-    /// band on 7 band chunks) + 3 rubble heaps + 126 convex colliders (plain + mirrored). Loaded once, pools per class; the look
-    /// (per-level concrete, fracture aggregate, rust / steel rebar, team trim) is set per submesh with a property block.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                                 
+                                                                                                                         
+                  
     public static class ConcreteChunkLib
     {
         [System.Serializable]
@@ -101,7 +103,7 @@ namespace OpenZ
             return l[rnd.Next(l.Count)];
         }
 
-        /// <summary>A band chunk of that class (team paint); v1.4 has no band L: an L request returns a plain L.</summary>
+                                                                                                                           
         public static Entry PickBand(System.Random rnd, string cls)
         {
             var l = Pool("b" + cls);
@@ -124,17 +126,17 @@ namespace OpenZ
             return new Quaternion(a * Mathf.Sin((float)u2), a * Mathf.Cos((float)u2), b * Mathf.Sin((float)u3), b * Mathf.Cos((float)u3));
         }
 
-        static bool L17 => ZGame.I && ZGame.I.level == "L17";
+        static bool L17 => OzCity.Here;
         static readonly Color L02Outer = new Color(0.84f, 0.78f, 0.67f), L02Frac = new Color(0.89f, 0.78f, 0.61f);
         static readonly Color L17Outer = new Color(0.56f, 0.41f, 0.28f), L17Frac = new Color(0.50f, 0.42f, 0.35f);
         static readonly Color Scorch = new Color(0.22f, 0.19f, 0.17f);
-        /// <summary>The level's concrete tones (the materials themselves are white: every user tints them): outer face, broken face, soot.</summary>
+                                                                                                                                                     
         public static Color LevelOuter => L17 ? L17Outer : L02Outer;
         public static Color LevelFracture => L17 ? L17Frac : L02Frac;
         public static Color ScorchTone => Scorch;
 
-        /// <summary>README 6: per submesh, the level's concrete (x 0.92-1.04), the fracture aggregate a little scorched (L / M less),
-        /// the level's rebar map, the trim neutral until the death sets the owner (SetTrim).</summary>
+                                                                                                                                      
+                                                                                                       
         public static void ApplyLook(MeshRenderer mr, Entry e, System.Random rnd)
         {
             if (!mr || e == null || e.slotKind == null) return;
@@ -158,7 +160,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>The team band (Trim submesh) in the owner's colour, 15-25 % toward black; set at the death (the owner is final then).</summary>
+                                                                                                                                                    
         public static void SetTrim(MeshRenderer mr, Entry e, Color team, System.Random rnd)
         {
             if (!mr || e == null || e.slotKind == null || !e.band) return;

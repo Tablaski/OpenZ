@@ -17,17 +17,19 @@ namespace OpenZ
         public float[] colour; public RoadDeckSpec[] decks;
     }
 
-    /// <summary>
-    /// The roads themselves carry their markings in the ground paint (L17_ground_paint.png, no decals);
-    /// a bridge deck is a mesh over the canal, so its dashed centre line and two edge lines are a thin mesh lying
-    /// <c>lift</c> (3 cm) above the highest point of the deck plates (rivets included): never co-planar, no z-fighting.
-    /// The dash pattern is the ground paint's own (Resources/OpenZ/RoadMarkings/&lt;level&gt;_road_markings.json, written by
-    /// run on from the road over the abutment onto the deck without a jump. Drawn with Graphics.DrawMesh in the deck plate's
-    /// own material (vertex colour = the paint, so day/night light, lamps, shadows and fog match the deck exactly); no
-    /// renderer or collider is added to the bridge (MakeWalkable, BuildingBreaker and TeamPaint never see it). Only the
-    /// INTACT deck carries markings: damaged / destroyed variants and a bridge still waiting for its auto-repair show none
-    /// (Z L17's two bridges start destroyed: the markings appear with the rebuilt deck). View side only.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                  
+                                                                                                                        
+                                                                                                                             
+                                                                                                                             
+                                                                                                                             
+                                                                                                                       
+                                                                                                                        
+                                                                                                                           
+                                                                                                         
+                  
     [DefaultExecutionOrder(96)]
     public class BridgeMarkings : MonoBehaviour
     {
@@ -94,10 +96,11 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Finds each bridge's INTACT deck plate (the placed view or RulesView's "_intact" variant made at run time).</summary>
+                                                                                                                                         
         void Scan()
         {
-            var root = GameObject.Find("ZodObjects");
+            if (OzViewScans.SkipPlateSearch(decks.TrueForAll(d => d.Plate))) return;           // 1.4 speed-up 4: every deck has its plate, nothing to search (View/OzViewScans.cs)
+            var root = OzViewScans.ZodRoot();
             if (!root) return;
             foreach (var d in decks)
             {

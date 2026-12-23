@@ -3,20 +3,20 @@ using System.Collections.Generic;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The level 16 plant sway as plain numbers. Pure C# (no UnityEngine): the headless check runs exactly this code.
-    /// <list type="bullet">
-    /// <item><see cref="Measure"/>: the shape of one plant from its points (trunk radius, where the crown starts, the crown
-    /// pivot, the crown radius, the height), the way the preparation measured its five trees;</item>
-    /// <item><see cref="Displace"/>: where the wind moves one point, the SAME steps in the SAME order as OZFloraWind in
-    /// Shaders/OpenZFloraWind.hlsl (that file is the one that draws; this one measures, for the counted checks). Change one,
-    /// change the other.</item>
-    /// </list>
-    /// Space: x east, y up, z north, metres. Kinds: a palm moves like the desert palms (the game's own weights), a leafy tree
-    /// and a small plant by the crown's own size, a bare tree without leaf flutter, a hanging plant swings from its top in its
-    /// own plane (it hangs against rock), a clump of palms takes the palms' numbers with the leafy weights (several crowns).
-    /// Still things (logs, rocks, mounds, lily pads, the joined flowers) are not hooked at all.
-    /// </summary>
+                 
+                                                                                                                      
+                            
+                                                                                                                            
+                                                                                                     
+                                                                                                                        
+                                                                                                                             
+                                
+               
+                                                                                                                              
+                                                                                                                               
+                                                                                                                             
+                                                                                                
+                  
     public static class OzFloraWindMath
     {
         public const int Still = 0, Palm = 2, Tree = 3, Small = 4, Bare = 5, Hang = 6, Clump = 7;
@@ -53,9 +53,9 @@ namespace OpenZ
             public float S;                 // strength: calm 0.75, rain 1.5
             public float Gust;              // 0..1
             public float T;                 // the wind's own clock: seconds, running 35 % faster in rain
-            public float Storm;             // 0 calm .. 1 rain wind (lean, push)
-            /// <summary>K256e the downwash's absolute bend (<see cref="DownwashBend"/>): the jet axis' ground point x, z; the bend's envelope
-            /// (0 .. 1, below 0 while it springs back); the flutter's envelope (0 = none). All 0 = the numbers without it, bit for bit.</summary>
+            public float Storm;                                                  
+                                                                                                                                              
+                                                                                                                                                  
             public float DbX, DbZ, DbE, DbF;
             public float DwX, DwY, DwZ, DwR, DwK, DwT;   // a local downwash (View/OzFloraDownwash.cs): its ground point, radius, strength, clock; strength 0 = none (the numbers without it)
         }
@@ -145,8 +145,8 @@ namespace OpenZ
             if (fl < 1e-4f && target <= 0f) fl = 0f;
         }
 
-        /// <summary>K256e: the absolute bend added to (dx, dy, dz) for one point (the arguments as <see cref="Displace"/>); the ground
-        /// guard over the sum (not for a hanging plant).</summary>
+                                                                                                                                       
+                                                                   
         public static void DownwashBend(int kind, in Wind w, float footX, float footY, float footZ, float sc, float h, float fade,
                                         float x, float y, float z, float axX, float axZ, ref float dx, ref float dy, ref float dz)
         {
@@ -324,7 +324,7 @@ namespace OpenZ
             for (int i = 0; i < n; i++)
             {
                 float y = xyz[3 * i + 1]; if (y < 0f) continue;
-                int k = (int)Math.Floor(y / 0.25f); if (k >= ns) continue;       // the top point itself lies on the last edge: not in a slice (as the reference)
+                int k = (int)Math.Floor(y / 0.25f); if (k >= ns) continue;                                                                                       
                 bx[k].Add(xyz[3 * i]); bz[k].Add(xyz[3 * i + 2]);
             }
             var tmp = new List<float>();

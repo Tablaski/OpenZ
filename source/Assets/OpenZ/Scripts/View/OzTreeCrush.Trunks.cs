@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Item 360 (OzTreeCrush): the trunks round a crash, solid for the big pieces only. Round the shuttle's break, the fort cannon's
-    /// landing and a vehicle or gun wreck near trees, every standing tall plant within the reach of the pieces gets a capsule round its
-    /// drawn trunk (foot to 0.6 of its height, at most 7 m; 0.3 m round), on a layer of its own that the layer table keeps out of every
-    /// contact; only the big pieces' colliders include it (the shuttle's and the fort cannon's pieces, a wreck's heavy parts), so every
-    /// other body, ray and unit behaves as before. A tree of the rules that is standing is SOLID: a piece bounces off it or lies beside
-    /// it (a knock and a few leaves), never through it. A tree the rules are felling under the faller, and every drawn tree with no
-    /// rules, is a TRIGGER: the first big piece that enters it breaks it there (a held tree of the rules: its drawn break; the others
-    /// fall at once, view only). After the game is over (the rules decide nothing then) every tree is a trigger. A capsule goes when its
-    /// tree falls or after the crash's time; a solid trunk a piece already lies in when it is made becomes a trigger (no shove) and is
-    /// counted (<see cref="StartInPiece"/>). A capsule's collider is on only while a big piece is within <see cref="OnNear"/> m of it, so
-    /// no ray or query of the rest of the game meets a trunk anywhere else.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                          
+                                                                            
+                  
     public partial class OzTreeCrush
     {
         /// <summary>The reach of a crash's pieces (m) and how long its trunks stay (s); a wreck near trees: its reach and time.</summary>
@@ -57,8 +57,8 @@ namespace OpenZ
             if (c.layerOverridePriority < 1) c.layerOverridePriority = 1;
             PiecesIncluded++;
         }
-        /// <summary>The big pieces that include the trunks (a trunk's collider is on only while one of them is within <see cref="OnNear"/> m of it,
-        /// so no ray or query of the rest of the game meets a trunk anywhere else).</summary>
+                                                                                                                                                    
+                                                                                              
         readonly List<Collider> bigCols = new List<Collider>();
         public static float OnNear = 1.5f;
         public static bool IsTrunk(Collider c) => c && Layer >= 0 && c.gameObject.layer == Layer;

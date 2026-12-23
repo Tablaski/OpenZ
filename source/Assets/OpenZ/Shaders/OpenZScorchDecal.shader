@@ -1,9 +1,13 @@
-// OpenZ/ScorchDecal: explosion scorch marks as terrain-conforming mesh decals (ScorchDecals.cs builds a grid that follows
-// decal MULTIPLIES what is already drawn (Blend DstColor Zero): the lit, shadowed, AO'd ground keeps its shading and the
-// mark never glows at night. Soft edges come from the procedural atlas alpha x the grid's vertex alpha (0 at the rim,
-// over water and down cliff steps) x _Opacity (per decal, fade-in / fade-out). Fog: the factor is pulled back to 1 by the
-// fog amount (MixFogColor with white), so distant marks do not darken the fog. Offset pulls it toward the camera; it never
-// writes depth. Queue Transparent-150: after all opaque ground and units, before smoke, water and selection overlays.
+                                                                                                                          
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                            
+                                                                                                      
+                                                                                                                      
+                                                                                                                          
+                                                                                                                           
+                                                                                                                      
 Shader "OpenZ/ScorchDecal"
 {
     Properties
@@ -19,7 +23,7 @@ Shader "OpenZ/ScorchDecal"
         {
             Name "ScorchMultiply"
             Tags { "LightMode"="UniversalForward" }
-            Blend DstColor Zero
+            Blend Zero SrcColor
             ZWrite Off
             ZTest LEqual
             Cull Back

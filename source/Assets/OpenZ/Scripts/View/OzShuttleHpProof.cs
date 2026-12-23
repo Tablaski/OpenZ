@@ -6,22 +6,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K443 Play proof (rule DV131, Sim/ZWorld.ShuttleHp.cs: every shuttle starts with the light tank's hit points x 1.2), on level 16 in
-    /// Play right after the start (menu OpenZ/V1.1/Shuttle: K443 More HP Proof, Editor/OzShuttleHpMenu.cs). Counted PASS / FAIL lines and
-    /// two full-screen pictures from the normal RTS camera at 70 m. The other teams hold their fire while it runs (about 15 s); health is
-    /// set straight in the rules (test only) and given back at the end.
-    /// <list type="bullet">
-    /// <item>P1 level 16's own ship has 4054 hit points (the light tank's 3378 x 1.2).</item>
-    /// <item>P2 the testing panel's drops (OzCheatShuttle.Spawn, the panel's own path): a red and an empty one by the red fort, a blue one
-    /// by the blue fort, each with the same 4054 (they stay on the map: test only, start the level again afterwards).</item>
-    /// <item>P3 the damage smoke and fire (K393, View/FxV3/OpenZDamageStates) read a share of the NEW maximum: 2100 HP no smoke (52 %),
-    /// 1800 HP smoke (44 %; on the old 3378 ship it would have been none), 1000 HP fire (25 %; old: smoke), 1700 HP the fire out, smoke
-    /// (42 %, past 40 %), full health clean.</item>
-    /// <item>P4 the hover bar over the ship is as long as before (Zod's length for its maximum is under the shortest bar: both 26 u).</item>
-    /// </list>
-    /// Pictures K443_smoke_1800hp_70m (selected: the unit panel reads 45 %) and K443_fire_1000hp_70m (25 %). Output: <see cref="Folder"/>
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                          
+                                                                        
+                            
+                                                                                              
+                                                                                                                                           
+                                                                                                                             
+                                                                                                                                        
+                                                                                                                                        
+                                                    
+                                                                                                                                             
+               
+                                                                                                                                          
+                                                                                            
+                  
     public sealed class OzShuttleHpProof : MonoBehaviour
     {
         public static string Report = "idle";

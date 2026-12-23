@@ -6,18 +6,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// View side only: a detail has no Zod object, the sim never sees it.
-    /// It takes damage from the same two view paths the other destructible decor uses:
-    ///   * shots: the sim's Hitscan segments in World.Events (DetailKit.ShotSegment, as DesertCritters reads them) passing
-    ///     within hitRadius of the prop's axis (1 point each; blastOnly props ignore them);
-    ///   * splash: FxManager.Exploded (PropBreakables' reach rule 1.2 + 2.4 x strength, + hitRadius) breaks it; up to 1.6 x the
-    ///     reach it takes half its health.
-    /// A hit wobbles the prop with a knock sound and a few bits; the break hides the body, throws the LOOSE_ parts (DetailKit
-    /// Chunks), bursts bits in the prop's own colours (DetailKit.Bits), raises dust, leaves a small scorch and shows the RUIN_
-    /// stump, plays the break sound and stops the idle loop. GLOW_ lamps glow at night and LIGHT_ empties are real night lights
-    /// offered to the night light budget (NightBudgetShare, as HarbourDetails does).
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                
+                                                                                       
+                                                                                                                           
+                                                                                            
+                                                                                                                                
+                                           
+                                                                                                                              
+                                                                                                                               
+                                                                                                                                
+                                                                                     
+                                                                                                                    
+                  
     [DefaultExecutionOrder(74)]
     public class DetailProp : MonoBehaviour
     {
@@ -74,19 +78,19 @@ namespace OpenZ
 
         public bool Broken { get; private set; }
         public float Hp { get; private set; }
-        /// <summary>
+        /// <summary>task_props_attack_targets DV67: the sim map item this prop is drawn for (ZWorld.DetailProps.cs; 0 = view only, e.g.
         /// the tumbleweeds). A sim-backed prop takes no view damage: shots and blasts only knock it (hit sound, bits), the sim's
         /// hit points decide and its Death event breaks it (CombatView -> DetailPropHub.SimDied), so view and sim never disagree.</summary>
         [NonSerialized] public int SimId;
         public bool SimBacked => SimId > 0;
         public event Action<DetailProp, Vector3> Hit, BrokenBy;
-        /// <summary>
+        /// <summary>task_l17_fuel_banner: every damage call (amount, from, blast) BEFORE the DV67 sim check, so view-only looks (the
         /// banner's holes, tear and shred) follow shots and blasts on a sim-backed prop too. Never changes Hp.</summary>
         public event Action<DetailProp, float, Vector3, bool> Damaged;
-        /// <summary>
-        /// fly (the banner's strips) or keep one back (<see cref="ReleaseLoose"/>).</summary>
+                                                                                                                                          
+                                                                                              
         public event Action<DetailProp, Vector3> Breaking;
-        /// <summary></summary>
+        /// <summary>task_l17_fuel_banner: a LOOSE_ part that left the prop on its own (the fallen flap) is not thrown again by the break.</summary>
         public void ReleaseLoose(Transform t)
         {
             int i = loose.IndexOf(t);
@@ -116,10 +120,10 @@ namespace OpenZ
             return rtsCam;
         }
 
-        /// <summary>
-        /// RtsCamera.focus, not the camera (which sits 1.22 x height away: 85 m at the default 70 m), so the gate is the flat
-        /// distance to the rig (else the RTS focus, else the camera) under r, with p on screen. At h 70 a prop at the focus is
-        /// 0 m away (the old camera gates measured 85 m and stayed silent).</summary>
+                                                                                                                              
+                                                                                                                              
+                                                                                                                               
+                                                                                      
         public static bool NearListener(Vector3 p, float r)
         {
             Vector3 l;
@@ -141,7 +145,13 @@ namespace OpenZ
         public Vector3 Foot { get { return transform.position; } }
         public Vector3 Centre { get { return transform.position + Vector3.up * (hitHeight * 0.5f); } }
 
-        void OnEnable() { if (!All.Contains(this)) All.Add(this); DetailPropHub.Ensure(); }
+        void OnEnable()
+        {
+            if (!All.Contains(this)) All.Add(this);
+            DetailPropHub.Ensure();
+            if (ZGame.I) ZGame.I.ObserveHoverProp(this);
+        }
+        void OnDestroy() { if (ZGame.I) ZGame.I.ReleaseHoverProp(this, Vector3.zero); }
         void OnDisable() { All.Remove(this); StopLoop(); }
 
         void Start()
@@ -169,7 +179,7 @@ namespace OpenZ
                 body.Add(r);
                 if (Base(r.name).StartsWith("GLOW_")) Glows.Add(r);
             }
-            foreach (var t in GetComponentsInChildren<Transform>(true))       // all LIGHT_ empties (glowAtNight only says who drives them)
+            foreach (var t in GetComponentsInChildren<Transform>(true))                                                                    
                 if (Base(t.name).StartsWith("LIGHT_")) Lights.Add(new DetailLight(t, lightColor, lightRange, lightIntensity, lightPriority, (id ?? "dtl") + "_" + (serial++)));
             nextOneShot = Time.time + UnityEngine.Random.Range(oneShotEvery.x, oneShotEvery.y);
             StartLoop();
@@ -252,7 +262,7 @@ namespace OpenZ
             if (ca && Mathf.Abs(pitch - 1f) < 0.01f)
             {
                 bool any = false; foreach (var c in clips) if (ca.HasClip(c)) { any = true; break; }
-                if (any) { ca.Play("prop", at, vol, throttle, emitter, clips); OzSoundLog.Add("DetailsV2", ev, clips[0], "CombatAudio", vol, at); return; }
+                if (any) { ca.Play("prop", at, vol, throttle, emitter, clips); OzSoundLog.Add("DetailsV2", ev, clips[0], "CombatAudio", vol, at); return; }   // task_props_attack_targets: per-prop throttle slot
             }
             var pick = clips[UnityEngine.Random.Range(0, clips.Length)];
             DetailKit.Pool3D.Play("OpenZ/Audio/Sfx/" + (pick.StartsWith("s3_") && pick.IndexOf('/') < 0 ? "SoundV3/" : "") + pick, at, vol, pitch);   // SoundV3 takes live in their own folder
@@ -301,7 +311,7 @@ namespace OpenZ
         public void Damage(float amount, Vector3 from, bool blast)
         {
             if (intact || Broken || !started || amount <= 0f) return;
-            if (Damaged != null) Damaged(this, amount, from, blast);
+            if (Damaged != null) Damaged(this, amount, from, blast);                                         // task_l17_fuel_banner
             if (SimBacked || HpOwned) { Knock(from, blast ? 1f : blastOnly ? 0.35f : 0.6f); return; }     // fuel_banner_v1_street: HpOwned                   // DV67: the sim decides (CombatView death -> Break)
             if (blastOnly && !blast) { Knock(from, 0.35f); return; }
             Hp -= amount;
@@ -356,7 +366,7 @@ namespace OpenZ
             if (Broken || intact) return;
             Broken = true;
             StopLoop();
-            if (Breaking != null) Breaking(this, from);
+            if (Breaking != null) Breaking(this, from);                                                      // task_l17_fuel_banner: strips out before the throw
             var c = Centre; var foot = transform.position;
             var away = foot - from; away.y = 0f; if (away.sqrMagnitude < 1e-4f) away = Vector3.forward; away.Normalize();
             var rng = new System.Random(GetInstanceID() * 31 + Time.frameCount);
@@ -393,6 +403,7 @@ namespace OpenZ
             if (BrokenBy != null) BrokenBy(this, from);
         }
 
+        // ------------------------------------------------------------------ topple (dv2_windmill_break_v1 / task_props_attack_targets)
         public static int Topples; public static string LastTopple = "";
         /// <summary>The hinged LOOSE_ part falls away from the shot as one rigid piece about the outer bottom edge of its farthest leg
         /// foot (README: hingeR = max over the 4 legs of 0.688 (sx away.x + sz away.z) + 0.06 (|away.x| + |away.z|), prop axes):
@@ -509,8 +520,13 @@ namespace OpenZ
             {
                 nextOneShot = Time.time + UnityEngine.Random.Range(oneShotEvery.x, oneShotEvery.y);
                 var sp = SoundPos();
-                if (NearListener(sp, HearRange))                                               // review fix: the listener, not the camera
-                    Play(oneShotEvent, oneShotClips, sp, oneShotVol, oneShotPitch * UnityEngine.Random.Range(0.9f, 1.1f));
+                if (NearListener(sp, HearRange))                                                                                          
+                {
+                    // The passport flyby passes the wheel at ear height. Keep its
+                    // intermittent creak below the clerk without changing the map mix.
+                    float gain = kind == "windmill" && OzBlueCameo.CustomsActive ? .14f : 1f;
+                    Play(oneShotEvent, oneShotClips, sp, oneShotVol * gain, oneShotPitch * UnityEngine.Random.Range(0.9f, 1.1f));
+                }
             }
             if (glowAtNight && Glows.Count > 0) SetGlow(Glows, glowColor, 0.05f + glowNight * DetailKit.Night);
             if (glowAtNight) foreach (var l in Lights) l.Drive(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.45f, DetailKit.Night)), lightColor);
@@ -553,10 +569,11 @@ namespace OpenZ
         }
     }
 
-    // asset, so L02_Desert.unity embedded one and the Windows player crashed loading L02 ("level1 is corrupted").
-    /// <summary>One real night light of a detail (LIGHT_ empty): a point light offered to the night light budget
-    /// (NightBudgetShare, merged by NightLightBudget.Tick); without the night package a small own ranking near the camera
-    /// focus (DetailPropHub). Drive(k) sets how much it wants to shine (0-1).</summary>
+                                                                                                                         
+                                                                                                                  
+                                                                                                                 
+                                                                                                                          
+                                                                                        
     public sealed class DetailLight
     {
         public readonly Light Light; public readonly NightFixture Fix; public readonly float Intensity;
@@ -604,6 +621,7 @@ namespace OpenZ
         public static event Action<Vector3, float> Blast;
         ZGame game; float waterY = -0.35f; bool ownBudget; Camera cam; RtsCamera rts;
 
+        // ---- task_props_attack_targets DV67: the drawn props bound to the sim's detail_prop map items (ZWorld.DetailProps.cs)
         static readonly Dictionary<int, DetailProp> bySim = new Dictionary<int, DetailProp>();
         static ZWorld boundWorld;
         public static int SimBound, SimUnbound, SimBreaks;
@@ -687,8 +705,8 @@ namespace OpenZ
             Budget(dt);
         }
 
-        /// <summary>
-        /// Shot listeners such as the banner holes and the tumbleweeds told).</summary>
+                                                                                                                                         
+                                                                                        
         public static void TestShot(Vector3 a, Vector3 b)
         {
             var list = DetailProp.All;

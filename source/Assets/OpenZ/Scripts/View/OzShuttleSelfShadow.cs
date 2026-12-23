@@ -4,26 +4,27 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Up there its renderers cast nothing into the sun's shadow map
-    /// (OzShuttleRealShadow: else the ground under it would get its real shadow next to the landing mark), and URP keeps one map per
-    /// light that every receiver reads (its custom shadow layers choose casters, not receivers; TeamLit has no light-layer variant), so
-    /// the map cannot shade the hull and spare the ground. This draws the ship's own small map instead, every frame while its real shadow
-    /// is off or fading (k under 1):
-    /// <list type="bullet">
-    /// <item>its casting meshes (OzShuttleRealShadow.CasterParts under its root) along the main light (the sun, or the moon at night)
-    /// into a <see cref="MapSize"/>-square float map (OpenZ/ShuttleSelfShadowDepth: the nearest depth per texel), an orthographic box
-    /// round the ship's own bounds (+ <see cref="PadM"/>), with a command buffer run at once (Graphics.ExecuteCommandBuffer) after
-    /// every other LateUpdate (the ship's final pose, a kickflip's too);</item>
-    /// <item>only the ship's own TeamLit renderers read it (a property block, per material slot: TeamPaint's values are kept):
-    /// OzShuttleSelfShadow.hlsl takes the main light's share out by (1 - its 3 x 3 filtered self-shadow), with the light's shadow strength
-    /// and distance fade, so the pods shade the hull as they do standing (the off-Unity twin: 21 .. 27 % of its sunlit area, IoU 0.84 ..
-    /// 0.90 with the ray-traced truth at 1024); the ground still gets nothing;</item>
-    /// <item>standing (k = 1) it is off: the sun's map has the ship again. Off the screen it draws nothing.</item>
-    /// </list>
-    /// Switch: <see cref="Enabled"/> = false is K256g (no self-shadow in the air). Without the shader or a blendable half-float map
-    /// it stays off (logged once).
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                           
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                          
+                                     
+                            
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                   
+                                                                                
+                                                                                                                               
+                                                                                                                                           
+                                                                                                                                         
+                                                                                      
+                                                                                                                   
+               
+                                                                                                                                    
+                                   
+                  
     [DefaultExecutionOrder(32000)]
     public sealed class OzShuttleSelfShadow : MonoBehaviour
     {
@@ -32,10 +33,10 @@ namespace OpenZ
         /// <summary>The depth bias (m), the receiver's normal offset (m), the box's margin round the ship (m), the filter's tap step (texels).</summary>
         public static float BiasM = 0.015f, NormalM = 0.01f, PadM = 0.1f, TapTexels = 1.5f;
         public const string DepthMaterialPath = "OpenZ/FX/M_OzShuttleSelfShadowDepth";
-        /// <summary>Proof: frames the map was drawn, meshes drawn into it, times it could not run (no shader / no format / no light),
-        /// receivers on the last ship.</summary>
+                                                                                                                                      
+                                                 
         public static int Frames, Draws, Unsupported, NoLight, ReceiversLast;
-        /// <summary></summary>
+                                                                                                                                                 
         public static int SlotsSwitchedOff;
         public bool On { get; private set; }
         public RenderTexture Map => rt;
@@ -63,10 +64,10 @@ namespace OpenZ
 
         public void Stop() { src = null; SetOn(false); }
 
-        /// <summary>
-        /// it this map's switch, map and matrix while the ship flew: the pieces would keep reading the gone ship's frozen map (a ghost of
-        /// its own shadow on the wreck, for its whole life under a low kill). The switch is set off on every renderer under holder (renderer
-        /// and per-slot blocks; the paint in them kept). Returns the slots set off.</summary>
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                             
+                                                                                              
         public static int Scrub(Transform holder)
         {
             if (!holder) return 0;

@@ -5,11 +5,11 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// "OpenZ/Build Windows": the enabled Build Settings scenes (Intro = index 0, MainMenu, L02, L17) into builds/OpenZ/OpenZ.exe (repo root)
-    /// (x64, windowed 1920x1080 default). Writes builds/OpenZ/BUILD_INFO.txt (time, size, result) and logs the report summary.
-    /// A heavy job: run it alone (no Play, no render, GPU cool).
-    /// </summary>
+                 
+                                                                                                                                              
+                                                                                                                               
+                                                                 
+                  
     public static class OpenZBuild
     {
         [MenuItem("OpenZ/Build Windows", false, 20)]
@@ -22,7 +22,7 @@ namespace OpenZ.EditorTools
             PlayerPrefs.SetInt("oz_testmode", 0); PlayerPrefs.SetInt("oz_gate", 0); PlayerPrefs.Save();
             var opts = new BuildPlayerOptions
             {
-                scenes = System.Array.ConvertAll(System.Array.FindAll(EditorBuildSettings.scenes, e => e.enabled), e => e.path),
+                scenes = System.Array.ConvertAll(System.Array.FindAll(EditorBuildSettings.scenes, e => e.enabled), e => e.path),   // task_exe_95: the Build Settings list (Intro, MainMenu, L02, L17), so the intro scene ships
                 locationPathName = Path.Combine(dir, "OpenZ.exe"),
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None,
@@ -40,10 +40,10 @@ namespace OpenZ.EditorTools
             return info;
         }
 
-        /// <summary>Shaders looked up by name at runtime (Shader.Find) only reach a player build when something references them:
-        /// the first build had no OpenZ/ScorchDecal and no particle shader for the atmosphere. Adds every shader under
-        /// Assets/OpenZ/Shaders plus the named URP / built-in ones to Graphics Settings > Always Included Shaders (URP Lit and
-        /// TMP are pulled in by materials already; always-including Lit would explode the variant count).</summary>
+                                                                                                                                 
+                                                                                                                       
+                                                                                                                               
+                                                                                                                    
         [MenuItem("OpenZ/Build: Include Runtime Shaders", false, 21)]
         public static string IncludeRuntimeShaders()
         {

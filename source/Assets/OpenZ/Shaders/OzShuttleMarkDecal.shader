@@ -147,6 +147,7 @@ Shader "OpenZ/ShuttleMarkDecal"
                 float top = saturate((_MarkBox.y - p.y) / max(_TopFade, 1e-3));                // soft under the top (finish fix: no hard cut while the top passes)
                 float a = saturate(_Strength * soft * wall * top);
                 float4 pcs = TransformWorldToHClip(p);
+                // the fog pulls a to 0 (fog on: exactly ComputeFogIntensity); verifier fix: URP 17's ComputeFogIntensity is 0 in a variant
                 // without fog (it would erase the mark on a fog-free level), MixFogColor leaves 1 untouched there
                 a *= MixFogColor(float3(1.0, 1.0, 1.0), float3(0.0, 0.0, 0.0), (float)ComputeFogFactor(pcs.z)).r;
                 return float4(_Tint.rgb * a, a);

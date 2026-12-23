@@ -4,6 +4,7 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     /// <summary>
+    /// bundle_missed_2_crate_controls CTL1: the F1 controls help in a match. The same read-only OzControlsTable as the pause menu's
     /// CONTROLS page (the kit's options plate, measured key caps, amber sections), REBUILT from OzBindings every time it opens, so a key
     /// changed in the main menu shows at once (never a hard-coded key text). The game keeps running under it (it only reads); F1 or
     /// ESC closes it. Sounds: ui_panel_open / ui_panel_close (OzSoundLog AD rows). Sits on the right side, clear of the minimap and
@@ -13,8 +14,9 @@ namespace OpenZ
     {
         OpenZHud hud; Canvas canvas; RectTransform root, panel, table; CanvasGroup cg;
         bool open; float t; int builtVersion = -1;
+        OzText closeKeys;
         public bool IsOpen => open;
-        /// <summary>Checks: opens / closes / rebuilds.</summary>
+                                                                 
         public static int Opens, Closes, Rebuilds;
 
         public void Build(OpenZHud h)
@@ -31,7 +33,7 @@ namespace OpenZ
             if (OzKit.Available) Hud.Shadow(panel, "Panels/panel_lg_mask");
             var plate = Hud.Kit(panel, "Plate", "Panels/options_panel", new OzRect(0, 0, OzLayout.PauseW, OzLayout.PauseH), null);
             if (!OzKit.Available) plate.color = HudStyle.Slate;
-            Hud.Label(panel, "Close", "F1 · ESC CLOSE", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OzLayout.PauseW - OzLayout.OptX, OzLayout.PauseH - 30, OzH.R, false, 200);
+            closeKeys = Hud.Label(panel, "Close", "", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OzLayout.PauseW - OzLayout.OptX, OzLayout.PauseH - 30, OzH.R, false, 200);
             go.SetActive(false);
         }
 
@@ -40,6 +42,7 @@ namespace OpenZ
             if (table) Destroy(table.gameObject);
             table = Hud.Node("Table", panel); table.Fill();
             OzControlsTable.BuildCompact(table, OzLayout.PauseW, OzLayout.PauseH, FootShort);              // the short footer: the close hint stands right of it on the same line
+            closeKeys.Set(OzBindings.Cap(OzAction.HelpOverlay) + " · ESC CLOSE");
             builtVersion = OzBindings.Version; Rebuilds++;
         }
         const string FootShort = "CHANGE KEYS: MAIN MENU · CONTROLS";
@@ -93,7 +96,7 @@ namespace OpenZ
             open = on;
             if (on) { canvas.gameObject.SetActive(true); Rebuild(); Opens++; OzSfx.Ui("ui_panel_open"); }
             else { Closes++; OzSfx.Ui("ui_panel_close"); }
-            Debug.Log($"[OpenZ Help] F1 overlay {(on ? "open" : "closed")} (bindings v{OzBindings.Version}, patrol {OzBindings.Cap(OzAction.Patrol)}, stop {OzBindings.Cap(OzAction.StopUnits)}, hold {OzBindings.Cap(OzAction.HoldPosition)})");
+            Debug.Log($"[OpenZ Help] {OzBindings.Cap(OzAction.HelpOverlay)} overlay {(on ? "open" : "closed")} (bindings v{OzBindings.Version}, patrol {OzBindings.Cap(OzAction.Patrol)}, stop {OzBindings.Cap(OzAction.StopUnits)}, hold {OzBindings.Cap(OzAction.HoldPosition)})");
         }
     }
 }

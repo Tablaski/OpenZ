@@ -2,26 +2,28 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// (ZGame sets them at every start from PlayerPrefs; both off in 'Zod exact' oz_zod_exact = 1 and in every parity Zod row). Pure sim:
-    /// sim ticks (ZWorld.TickIndex), the pixel grid, fixed object order, no rand() draw, so with both off the sim is the previous build bit
-    /// for bit.
-    /// <list type="bullet">
-    /// <item>
-    /// Zod blocks only the ejected crew from cannons (just_left_cannon, until its next order);
-    /// any other idle robot within auto_grab_vehicle_distance walks straight back in (zobject.cpp:1603-1853). With DV58 a cannon whose
-    /// crew a HUMAN player ejected (EJECT_VEHICLE, ZWorld.Eject) is locked for EjectLockTicks (15 s of sim time): no unit of any team
-    /// auto-enters it (the idle auto-grab, DV55's closest-grabber pick, an auto ENTER waypoint already on its way); a player click or a
-    /// CPU bot order (SEND_WAYPOINTS ENTER, playerGiven) still enters at once. The CPU never ejects (zbot.cpp has no EJECT_VEHICLE).</item>
-    /// <item>
-    /// Zod ends an ENTER waypoint the moment its target can no longer be entered (zobject.cpp:2584-2667:
-    /// KillWP), so a squad sent after a vehicle that another squad got into first, or that was destroyed or captured, freezes wherever it
-    /// stands mid-path. With DV59 a human player's ENTER order on such a target turns into a plain MOVE to the free spot next to the
-    /// target on the squad's side (the target's last spot when it is gone): the squad walks on in formation and stops there; the first
-    /// to arrive still gets in (one driver; an APC takes one passenger squad). CPU squads keep Zod's KillWP (bot-vs-bot balance, like
-    /// DV35).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                          
+                                                                                                                                            
+                
+                            
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                          
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                      
+                     
+               
+                  
     public partial class ZObject
     {
         // ================================================================== DV58 eject lock
@@ -30,7 +32,7 @@ namespace OpenZ.Sim
         /// <summary>DV58: 15 s at Zod's 100 Hz server tick.</summary>
         public const long EjectLockTicks = 1500;
         /// <summary>DV58: this cannon is locked against auto entries right now (explicit orders still enter).</summary>
-        public bool AutoEnterLocked => ZWorld.EjectLockDeviation && NoAutoEnterUntilTick >= 0 && World != null && World.TickIndex < NoAutoEnterUntilTick;
+        public bool AutoEnterLocked => (ZWorld.EjectLockDeviation && NoAutoEnterUntilTick >= 0 && World != null && World.TickIndex < NoAutoEnterUntilTick) || DriverOutLocked;   // 1.4 DV171: or a tank / the mech whose driver the player let out less than 30 s ago (Sim/ZObject.VehicleExit.cs)
 
         // ================================================================== DV59 enter falls back to a walk
         /// <summary>DV59, ProcessEnterWP: the target can no longer be entered. True = handled (turned into a MOVE, or a minion waits for
@@ -78,7 +80,7 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        /// <summary></summary>
+        /// <summary>DV58 eject lock (task_boarding_rules). PlayerPrefs oz_eject_lock.</summary>
         public static bool EjectLockDeviation = true;
         /// <summary>DV59 a player's enter order on a vehicle that was taken / destroyed on the way becomes a walk there. PlayerPrefs
         /// oz_enter_fallback.</summary>

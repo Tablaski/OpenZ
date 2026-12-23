@@ -9,6 +9,7 @@ using UnityEngine.SceneManagement;
 namespace OpenZ
 {
     // ------------------------------------------------------------------------------------------------ data (JSON)
+                                                                                                                                 
     // meshes of the Z_* prefabs (prefab root frame: +y up; vehicles front = -z, buildings door = +z).
 
     [Serializable]
@@ -25,27 +26,30 @@ namespace OpenZ
 
     [Serializable] public class UBFile { public int version; public string note; public UBType[] types; }
 
-    /// <summary>
-    /// View side only; the Sim is never touched.
-    /// <list type="bullet">
-    /// <item><b>Elements</b> (unit_blinkers.json, 125 of them on 16 types, measured on the meshes 3 cm proud of the surface):
-    /// team <b>beacons</b> (short double-phase flashes, A / B alternate), <b>antenna / mast tips</b> (slow team flash), rows of
-    /// three <b>status LEDs</b> (status colour: green = fine, pulsing while a factory produces / the repair bay works, amber =
-    /// badly damaged, fast red = engaging (units) or just hit (buildings); + an amber data LED flickering; + a steady team
-    /// power LED), thin team <b>neon strips</b> on hull / wall panels, and warm <b>window glows</b> (buildings, cab windshields)
-    /// that switch on one by one at dusk. They ADD to the lights VehicleLights, FactoryView, BuildingAnimView and NightLights
-    /// already draw (checked apart by the measuring tool).</item>
-    /// <item><b>Look</b>: HDR in linear space for bloom (NightGrade lowers the bloom threshold at night): soft and small by
-    /// day (beacons ~30 %, LEDs ~40 %, neon ~12 %, windows off), full at night (NightGrade.NightK). Team colour =
-    /// VehicleLights.TeamGlow (warm red / royal blue); empty vehicles and cannons (neutral) and neutral buildings are dark;
-    /// destroyed = off. Every unit has its own blink phase and period (desynced, never in lockstep).</item>
-    /// <item><b>Cost</b>: no Light components. One additive draw (OpenZ/UnitBlinkers) per mount node per unit, the mesh
-    /// shared by every unit of a type; channels in a MaterialPropertyBlock updated only when they change; off channels
-    /// collapse their quads in the vertex shader. No renderer is added inside a unit (TeamPaint, BoardingView, PopOut,
-    /// BuildingBreaker never see them).</item>
-    /// </list>
-    /// </summary>
-    [DefaultExecutionOrder(82)]   // after UnitView (60) placed the units, with VehicleLights (80)
+                 
+                                                                                                                             
+                                                                                                                               
+                                                                                                                   
+                            
+                                                                                                                              
+                                                                                                                                
+                                                                                                                               
+                                                                                                                           
+                                                                                                                                 
+                                                                                                                              
+                                                                  
+                                                                                                                            
+                                                                                                                  
+                                                                                                                            
+                                                                                                            
+                                                                                                                        
+                                                                                                                       
+                                                                                                                       
+                                               
+               
+                                                                                                                                         
+                  
+    [DefaultExecutionOrder(31980)]   // after UnitView (60) placed the units, with VehicleLights (80)
     public class UnitBlinkers : MonoBehaviour
     {
         public static UnitBlinkers I { get; private set; }
@@ -61,7 +65,7 @@ namespace OpenZ
         public bool debugKeys = true;
 
         public int RigCount => rigs.Count;
-        /// <summary></summary>
+                                                                                                                                        
         public static float FullShare = 0.34f;
         public int FullUnits { get { int n = 0; foreach (var r in rigs) if (!r.IsBuilding && r.Full) n++; return n; } }
         public int UnitRigs { get { int n = 0; foreach (var r in rigs) if (!r.IsBuilding) n++; return n; } }
@@ -162,7 +166,7 @@ namespace OpenZ
                 if (!v || v.Obj == null || rigOf.ContainsKey(v)) continue;
                 var k = v.Obj.Kind;
                 if (!((k == ZKind.Vehicle && vehicles) || (k == ZKind.Cannon && cannons))) continue;
-                if (!specs.TryGetValue(v.Obj.Type, out var spec))
+                if (!specs.TryGetValue(OzV2Units.LightsKey(v, specs.ContainsKey), out var spec))                                                              
                 {
                     if (unknown.Add(v.Obj.Type)) Debug.LogWarning($"[OpenZ] UnitBlinkers: no blinkers for '{v.Obj.Type}' (unit_blinkers.json)");
                     rigOf[v] = null; continue;
@@ -178,6 +182,7 @@ namespace OpenZ
             var nodes = new Dictionary<string, Transform>();
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (!nodes.ContainsKey(t.name)) nodes[t.name] = t;
             var groups = new Dictionary<Transform, List<UBElement>>();
+                                                                                                                                            
             // vehicles / cannons (seeded per object) carry the full set; the rest keep only their team neon strips (team readability)
             r.Full = Hash(r.Obj.Id * 131 + 17) < FullShare;
             foreach (var e in r.Spec.elements)
@@ -193,12 +198,17 @@ namespace OpenZ
                 if (!groups.TryGetValue(m, out var l)) groups[m] = l = new List<UBElement>();
                 l.Add(e); r.Elements++;
             }
+                                                                          
+                                                                         
+            bool heavyV2 = r.Spec.type == OzHeavyTank.Type && nodes.ContainsKey(OzHeavyTank.FrameNode);
             foreach (var kv in groups)
             {
                 bool rootFrame = kv.Key == root;
-                string key = $"{r.Spec.type}|{kv.Key.name}|{(rootFrame ? "root" : "node")}|{(r.Full ? "full" : "neon")}";
+                string mount = kv.Key.name;
+                bool v2Panel = heavyV2 && !rootFrame && mount == "TankSuspension";
+                string key = $"{(v2Panel ? OzHeavyTank.TileV2 : r.Spec.type)}|{mount}|{(rootFrame ? "root" : "node")}|{(r.Full ? "full" : "neon")}";
                 if (!meshCache.TryGetValue(key, out var mesh) || !mesh)
-                    meshCache[key] = mesh = BuildMesh(key, kv.Value, e => rootFrame ? Frame.Root : Frame.Node, null);   // root: root-frame metres (also the fallback of a missing node)
+                    meshCache[key] = mesh = BuildMesh(key, kv.Value, e => rootFrame ? Frame.Root : Frame.Node, null, v2Panel);   // root: root-frame metres (also the fallback of a missing node)
                 r.Mounts.Add(kv.Key); r.Meshes.Add(mesh);
             }
         }
@@ -255,7 +265,7 @@ namespace OpenZ
 
         /// <summary>The glow mesh of one mount (cached: every unit of a type shares it). Frame.Node = the element's node frame,
         /// Root = the prefab root frame (fallback / buildings in metres), Bounds = fractions of the building bounds.</summary>
-        static Mesh BuildMesh(string key, List<UBElement> els, Func<UBElement, Frame> frameOf, Bounds? mb)
+        static Mesh BuildMesh(string key, List<UBElement> els, Func<UBElement, Frame> frameOf, Bounds? mb, bool v2Panel = false)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var tg = new List<Vector4>(); var u0 = new List<Vector4>(); var u1 = new List<Vector4>(); var t = new List<int>();
             var b = new Bounds(); bool any = false; float maxR = 0.3f;
@@ -300,6 +310,17 @@ namespace OpenZ
                         Quad(pos + nrm * (0.02f * unit), nrm, tan, 0, halo, 0, rgb * 0.3f, ch);        // small halo
                         break;
                     case "neon":
+                        if (v2Panel && (e.id == "neon_L" || e.id == "neon_R"))
+                        {
+                                                                              
+                                                                              
+                                                                                
+                            float side = e.id == "neon_L" ? 1f : -1f;
+                            pos = new Vector3(side * 1.995f, 1f, -1.215f);
+                            nrm = new Vector3(side, 0f, 0f);
+                            tan = new Vector3(0f, 0f, -side);
+                            half = .32f;
+                        }
                         Quad(pos, nrm, tan, half, hh, 4, rgb, ch);                                     // the strip on its panel
                         Quad(pos + nrm * (0.02f * unit), nrm, tan, half + halo, hh + halo, 5, rgb * 0.3f, ch);
                         break;
@@ -325,7 +346,7 @@ namespace OpenZ
             float t = NightGrade.TimeOfDay, night = NightGrade.NightK;
             double simNow = game.World != null ? game.World.Time : 0;
             for (int i = 0; i < rigs.Count; i++) Step(rigs[i], t, night, now, dt, simNow);
-            if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys();
+            if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys();   // prebuilt_release_exe_kit: no debug hotkeys in the release exe
         }
 
         static float Flash(float p) => p < 0.07f ? 1f : p < 0.2f ? Mathf.Lerp(1f, 0.06f, (p - 0.07f) / 0.13f) : 0.06f;
@@ -338,7 +359,7 @@ namespace OpenZ
             var shownOwner = r.IsBuilding ? (o != null ? o.Owner : Team.Neutral) : CaptureHold.Shown(o);   // boarding_nb_v1 NB17
             bool on = alive && shownOwner != Team.Neutral;
             if (on && (!r.WasOn || shownOwner != r.Owner)) r.StartAt = now;                          // boarded / captured: a start-up flicker
-            r.WasOn = on; if (o != null) r.Owner = shownOwner;
+            r.WasOn = on; if (o != null && (r.IsBuilding || OzVehicleColourFill.LampTeamNow(on, r.Power))) r.Owner = shownOwner;   // 1.5 vehicle_colour_fill: a vehicle's lamp fading out keeps its team colour
             r.Power = Mathf.MoveTowards(r.Power, on ? 1f : 0f, dt / (on ? 0.25f : 0.35f));
             float p = r.Power;
             if (now - r.StartAt < 0.9f) p *= Mathf.PerlinNoise(r.Seed * 17f, now * 22f) > 0.45f ? 1f : 0.1f;
@@ -394,13 +415,19 @@ namespace OpenZ
         {
             r.Drawn = false;
             if (r.IsBuilding ? !r.Building || !r.Building.activeInHierarchy : !r.View || !r.View.isActiveAndEnabled || ZodBriefing.EndingHides(r.View)) return;   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs)
+            // The small aerial beacons are immediate draws, outside the
+            // model's renderers. Submit after the FPS cut and snow are known.
+            if (!r.IsBuilding && OzFarUnits.Unseen(r.View)) return;
+            float k=r.IsBuilding || !OzFpsView.On ? 1f : OzFpsView.RoofVisibility(r.View);
+            if (k<=.002f) return;
+            var a=r.ChA*k; var b=r.ChB*k;
             float mx = Mathf.Max(Mathf.Max(Mathf.Max(r.ChA.x, r.ChA.y), Mathf.Max(r.ChA.z, r.ChA.w)), Mathf.Max(Mathf.Max(r.ChB.x, r.ChB.y), Mathf.Max(r.ChB.z, r.ChB.w)));
             if (mx <= 0.002f) return;
             var team = VehicleLights.TeamGlow(r.Owner);
-            if (Changed(r.ChA, r.ShownA) || Changed(r.ChB, r.ShownB) || team != r.ShownTeam || r.Status != r.ShownStatus)
+            if (Changed(a, r.ShownA) || Changed(b, r.ShownB) || team != r.ShownTeam || r.Status != r.ShownStatus)
             {
-                r.ShownA = r.ChA; r.ShownB = r.ChB; r.ShownTeam = team; r.ShownStatus = r.Status;
-                r.Block.SetVector(ChAId, r.ChA); r.Block.SetVector(ChBId, r.ChB); r.Block.SetColor(TeamId, team); r.Block.SetColor(StatusId, r.Status);
+                r.ShownA = a; r.ShownB = b; r.ShownTeam = team; r.ShownStatus = r.Status;
+                r.Block.SetVector(ChAId, a); r.Block.SetVector(ChBId, b); r.Block.SetColor(TeamId, team); r.Block.SetColor(StatusId, r.Status);
             }
             for (int i = 0; i < r.Mounts.Count; i++)
             {

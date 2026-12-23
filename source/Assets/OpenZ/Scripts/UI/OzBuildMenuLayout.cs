@@ -36,9 +36,9 @@ namespace OpenZ
         public static float PlaceX(int col) => OzLayout.ProdTileX0 + OzLayout.ProdTileStep * col;
         public static bool PlaceFits(int col) => PlaceX(col) + PlaceW <= PlaceRight + 0.01f;
 
-        /// <summary>The unit tile rows (one row per class, OzLayout.ProdTileCols a row, as OpenZProductionWindow.RebuildTiles) and the
-        /// PLACE tile's column / row. Returns the row count with the PLACE tile (one more than the tiles' rows only when the last row
-        /// has no room for it, which no build list of the game needs).</summary>
+                                                                                                                                       
+                                                                                                                                      
+                                                                                 
         public static int PlaceSlot(int robots, int vehicles, int cannons, out int col, out int row)
         {
             int cols = (int)OzLayout.ProdTileCols, rows = 0, lastRow = -1, lastCount = 0;

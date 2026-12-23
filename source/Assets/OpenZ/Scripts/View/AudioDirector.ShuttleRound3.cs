@@ -3,18 +3,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Rule DV118, the shuttle's third round (K256e), in the voice director:
-    ///  * M13: Alan's shuttle lines (vo_shuttle_*) and EVERY Rachel line never overlap (OzShuttleVoiceGate holds the rule in plain numbers):
-    ///    her lines wait while a shuttle line plays + 0.3 s (at most 3.5 s); a shuttle line asked while she speaks is held and said after
-    ///    her (+ 0.3 s, at most 3 s, else dropped), and a shuttle line is never ducked under the robots' voice duck.
-    ///  * M8
-    ///    Those two lines stay silent for a shuttle; every other vehicle keeps them.
-    ///  * M15: a sound for every hit on the shuttle's hull: a laser or electro bolt (shuttle_hull_hit_energy), a flame jet
-    ///    (shuttle_hull_hit_flame), at most one every <see cref="HullHitGap"/> s per ship.
-    /// Hooks: AudioDirector.cs (SayImpl, UpdateChannels, Apply, the frame tick, the repair events, OnHitscan). Nothing changes for any line
-    /// while no shuttle line plays or is held.
-    /// </summary>
+                 
+                                                                             
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                     
+                                                                                                                                          
+                                                                                                     
+                                                                                                                           
+                                                                                           
+                                                                                                                                            
+                                               
+                  
     public partial class AudioDirector
     {
         public static readonly OzShuttleVoiceGate ShuttleGate = new OzShuttleVoiceGate();
@@ -28,7 +28,7 @@ namespace OpenZ
             || (alanAlert != null && alanAlert.busy && alanAlert.src && alanAlert.src.isPlaying && alanAlert.def != null && OzShuttleVoiceGate.IsShuttleLine(alanAlert.def.id));
         bool RachelPlayingNow => rachel != null && rachel.busy && rachel.src && rachel.src.isPlaying;
 
-        /// <summary>SayImpl hook: a shuttle line asked while Rachel speaks (or just finished) is held (true = do not play it now).</summary>
+                                                                                                                                             
         bool ShuttleLineWaitsForRachel(string id, string filter)
         {
             if (shuttleR3Releasing || !OzShuttleVoiceGate.IsShuttleLine(id)) return false;
@@ -57,7 +57,7 @@ namespace OpenZ
             int r = ShuttleGate.Poll(now, out string id, out string filter);
             if (r == 2) { ShuttleR3Dropped++; OzSoundLog.Add("dir", id, null, "dropped (held too long behind Rachel)"); return; }
             if (r != 1) return;
-            bool keep = shuttleReleasing; shuttleR3Releasing = true; shuttleReleasing = true;   // its own cooldown and the robot line gap were met when it was asked
+            bool keep = shuttleReleasing; shuttleR3Releasing = true; shuttleReleasing = true;                                                                        
             try { SayImpl(id, filter); } finally { shuttleR3Releasing = false; shuttleReleasing = keep; }
             ShuttleR3Said++;
         }
@@ -69,7 +69,7 @@ namespace OpenZ
             return duckRobots < 0f ? Db(-duckRobots) : 1f;
         }
 
-        /// <summary>The repair events: "starting repair" / "vehicle repaired" are not said for a shuttle.</summary>
+                                                                                                                    
         static bool ShuttleRepairLine(ZObject a, string id)
         {
             if (a == null || !a.IsShuttle) return false;

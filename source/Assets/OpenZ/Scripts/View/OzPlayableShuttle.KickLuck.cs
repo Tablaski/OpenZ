@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K411, the kickflip by itself (view only; the draw and its rules: View/OzShuttleKickflip.Luck.cs; the flip: View/OzShuttleKickflip.Core.cs
-    /// and View/OzPlayableShuttle.Kickflip.cs). A normal move order this ship takes, a single right-click (resolved where the double click is,
-    /// in this frame's LateUpdate) or a Shift queue once it is sent (the rules' goal turns to the queue's first point), draws ONCE whether it
-    /// arms the flip by itself (<see cref="OzKickflipLuck.Chance"/>, 5 %), when its flight is far enough by the double click's rule. The
-    /// flip it arms is the double click's flip in every way (the steady cruise at 80 % of the top speed, the room, the whole arc on screen,
-    /// the curve, trails and sounds). Here: what the view knows and the plain part does not (crashing, a hit, the landing; the tests' switch),
-    /// and the sound log line.
-    /// View only: the rules never know about any of it.
-    /// </summary>
+                 
+                                                                                                                                                 
+                                                                                                                                               
+                                                                                                                                              
+                                                                                                                                         
+                                                                                                                                            
+                                                                                                                                               
+                               
+                                                        
+                  
     public sealed partial class OzPlayableShuttle
     {
         OzKickflipQueued kickLuckQ;
         double kickLuckHealth = double.NaN, kickLuckHitAt = -1e9;
-        /// <summary>K411 proof: why the last far order did not draw (empty = it drew), the flips armed by luck in this ship's life.</summary>
+                                                                                                                                              
         public string KickLuckWhy { get; private set; } = "";
         public int KickLuckArms => flip.LuckPicks;
 
@@ -72,8 +72,8 @@ namespace OpenZ
         /// <summary>The start test's extra for a flip armed by luck (KickflipBeforeJets' OnScreen): it waits while the ship is busy.</summary>
         bool KickLuckHold() => flip.LuckArmed && flip.Phase == OzKickflipPhase.Armed && KickLuckBusy(out _);
 
-        /// <summary>The Play proofs that click orders and count flips switch the luck off while they run (their own checks expect no flip
-        /// without a double click).</summary>
+                                                                                                                                          
+                                              
         static bool KickLuckTestsOff()
         {
 #if UNITY_EDITOR

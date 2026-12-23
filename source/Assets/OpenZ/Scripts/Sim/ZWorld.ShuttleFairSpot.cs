@@ -2,33 +2,33 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV128, the shuttle's landing spot measured on the ship as it is drawn (on top of DV118's rule, Sim/ZWorld.ShuttleGround.cs;
-    /// deterministic: positions and fixed lists only, no random draw, no frame time). Every landing, the click's "can it ever land here"
-    /// (ShuttleNeverLands: the cursor, the order filter), K338's free spots, the testing panel's drop and the empty ship's parking ask the same
-    /// rule, so the cursor, the red mark and the flight agree.
-    ///  * THE GROUND UNDER THE FEET: only the landing gear stands on the ground. Its plan (<see cref="ZObject.ShuttleGearPlan"/>: the four pads'
-    ///    soles and everything between them, measured from the model; every part of the ship lower than <see cref="ZWorld.ShuttleLowM"/>
-    ///    over the ground lies inside it) grown by <see cref="ZWorld.ShuttleGearClearM"/> must lie on dry ground: no water tile under it.
-    ///    The rest of the ship (the engine pods from 1.08 m up, the nose and the hull's sides from 1.0 m up) may reach out over water or a
-    ///    bank, as a lander does. A plant lower than ShuttleLowM counts only under the gear (+ the same margin): it fits under the pods.
-    ///  * WHAT IS TALL STAYS OUT OF THE WHOLE SHIP: the whole outline (ZObject.ShuttlePlan, hull + pods + legs) grown by ShuttleSpotClearM
-    ///    (0.5 m) keeps off rocks (closed map tiles), closed tiles (trees, props, building meshes), the map's edge, buildings, huts, crates,
-    ///    bridges and props (their boxes, as before), plant crowns of ShuttleLowM and taller (as before) and units (as before). A flag counts
-    ///    by its pole (<see cref="ZWorld.ShuttleFlagPoleM"/>) and its cloth (<see cref="ZWorld.ShuttleFlagClothM"/> round the pole, clear of
-    ///    the ship's parts at its height, <see cref="ZObject.ShuttleUpperPlan"/>), not by its whole tile: the ship may stand beside a flag,
-    ///    and robots still reach it from the other side. A gun (a cannon) counts always, also in the click's test (it never walks away), by its ring (2 m: the
-    ///    drawn gun turning, barrels included) as the arrival tested it before: the ship never lands on or over a gun, its ramp never on one.
-    ///  * THE RAMP AND THE SQUAD'S LINE (the lane behind, as before ShuttleLaneHalfW x 2 wide up to ShuttleLaneBehindM behind the ramp foot):
-    ///    the RAMP itself (the leaf, <see cref="ZWorld.ShuttleRampHalfW"/> either side of the axis, from the hull's back to the first robot's
-    ///    spot at the ramp foot) comes down on dry ground a robot can stand on, with no flag pole and no gun on it; behind it the squad's line
-    ///    needs ground a robot can stand on: shallow water counts (robots wade), deep water, rocks and closed tiles do not; buildings, huts,
-    ///    crates, bridges, props and plant crowns stay off the whole lane as before.
-    ///  * THE ARRIVAL TRIES THE CLICK'S HEADINGS TOO: the landing tries the 15-degree lattice from the heading it arrives on (as before, the
-    ///    smaller turn first); when none fits it also tries every multiple of 5 degrees (the click's lattice, ZWorld.ShuttleNeverLattices),
-    ///    the smaller turn first. So a place the click took is a place it lands on (unless a unit stands there when it arrives).
-    /// <see cref="ZWorld.ShuttleFairSpotOn"/> off (checks only) = the rule exactly as before (the footprint + 0.5 m dry, the lane dry).
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                         
+                                                                                                                                                
+                                                               
+                                                                                                                                                 
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                              
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                                               
+                                                                                                                                              
+                                                                                                                                              
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                             
+                                                                                     
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                 
+                                                                                                                                        
+                  
     public partial class ZObject
     {
         /// <summary>The landing gear's plan: the convex outline of the four pad soles (x right, z nose, metres from the middle,
@@ -77,11 +77,11 @@ namespace OpenZ.Sim
         /// spots refused for a gun, landings that found their heading only on the finer lattice.</summary>
         public static int ShuttleGearWaterRefusals, ShuttleOverhangWater, ShuttleGunRefusals, ShuttleFineHeadings;
 
-        /// <summary>DV128, ZWorld.ShuttleLandSpot when its 15-degree lattice from hd0 found nothing: every multiple of ShuttleFineStepDeg (the
-        /// click's lattice), the smaller turn from hd0 first (a turn to the right before the same turn to the left); hd = the first that fits.
-        /// None fits: why = the place's own word, the same from every arrival heading (the 15-degree lattice's first word changes with the
-        /// heading it arrives on, now that only the gear must be dry): "units" where a unit alone is in the way at some heading (it can land
-        /// once the unit has gone), else the worst tile word at any heading (water, rocks, blocked, map edge), else the word as before.</summary>
+                                                                                                                                               
+                                                                                                                                               
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                                  
         bool ShuttleFairSpotFine(int cx, int cy, ZObject self, double hd0, out double hd, ref string why)
         {
             hd = hd0;

@@ -3,42 +3,42 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Version 1.1: calm movement (the switch: ZWorld.CalmMoveDeviation; on in the game, off in 'Zod exact' and wherever the switch is not
-    /// set: the rules exactly as before, tick for tick).
-    /// <para>Why. The original engine has no unit collision: units drive through each other, and its paths run from tile to tile in eight
-    /// directions. OpenZ keeps units apart (ZSeparation.cs and the files round it). Both show as swerving: a unit alone turns one way
-    /// and at once the other way where its path leaves or meets the tile grid, units weave round each other in tight places, a route is
-    /// re-planned while nothing has changed, and in a fight a unit gets one small move after the other from different rules.</para>
-    /// <para>1. STRAIGHT WAYS (CalmStraight, ZDetour.cs CheckPath). A planned path loses the jogs of the tile grid: the small step onto
-    /// the grid at its start, the small hook from the last grid point to the clicked point, and the staircase over open ground, wherever
-    /// the straight leg is clear. Bridges, gates and lanes keep their points, except for a vehicle with nobody near it.</para>
-    /// <para>2. A ROUTE IS KEPT. First, ZStuckGuard.cs Monitor: the stuck guard measures progress as "the rest of the path got shorter". When
-    /// a move that was put in front of an order ended (a step aside from a shell, a rock shot away, a flag taken on the way, a helper
-    /// move of the spacing layer), the guard took its first measure of the order that went on in the same tick, before that order's path
-    /// existed: the measure was the few pixels left of the move that had just ended. Against that the order never "made progress", and
-    /// one stuck window later (0.8 s) the guard replaced the route with a search of its own, another line over the same ground. Now the
-    /// first measure is taken one tick later, from the order's own path (CalmFresh). Second, ZDetour.cs Detour: a unit with no other unit
-    /// within AloneRadius px gets no way round from the stuck guard unless it has made no way for AloneBlocked s; with company a new way
-    /// round is taken at most every RouteKeep s (CalmKeepsRoute). Third, farther than KeepGoalFar px from the point the PLAYER ordered his
-    /// move is never ended early: a way round that would stop short of that point is not taken (CalmKeepsGoal), and where the stuck
-    /// guard gave such a move up (three steps without a way through, or no movement for 12 s) it plans the way again (CalmKeepsMove).</para>
-    /// <para>3. THE SAME TEAM MAY COME CLOSER. A unit on an order that units of its own team have slowed, turned aside or held for
-    /// PressAfter s (at once inside a zone: a bridge with its ends, a fort gate, a narrow passage, a water crossing), keeps less room from
-    /// units of its own team that are on an order too (robots, vehicles, or one of each): the spacing shrinks by CloseStep every CloseStepTime s down to CloseMin of the normal
-    /// one, and grows back the same way once it has been free for RelaxAfter s outside a zone with nobody of its team inside the normal
-    /// spacing. While it is that close it queues behind a unit of its team instead of weaving round it (unless it has not moved for
-    /// WeaveAfter s); a unit of its team that stands in the way (idle, or waiting for its turn at a bridge or lane) is gone round first
-    /// and asked to step aside or make way only after MakeWayAfter s; a robot on an order is sent out of the way of a vehicle of its team at most every YieldRest s (the next
-    /// vehicles drive through it, as the rule "vehicles first" already lets them). Nothing changes towards enemies, towards units that
-    /// stand without an order (they are gone round, and a unit never stops on top of another: within NearGoal px of the end of its way,
-    /// and the moment its order ends, its spacing is the normal one again), for crushing, or for what can be hit.</para>
-    /// <para>4. CALM IN A FIGHT, THE PLAYER'S ORDER FIRST, WHO STEPS ASIDE: ZObject.Calm.cs.</para>
-    /// Sim only, fixed tick, object order, no clock. This file draws no random number.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                         
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                    
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                               
+                                                                                                                                              
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                    
+                                                                                                                                             
+                                                                                                                                   
+                                                                                                                                           
+                                                                                                                                                                                
+                                                                                                                                        
+                                                                                                                                    
+                                                                                                                                        
+                                                                                                                                                                              
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                         
+                                                                                                    
+                                                                                       
+                  
     public sealed partial class ZPathing
     {
-        // ---- numbers (px, s). Chosen with the counts of the kit (SPEC.md part 3).
+                                                                                    
         public static double AloneRadius = 96;       // 6 tiles: three vehicle spacings; nobody nearer = alone
         public static double AloneBlocked = 2.0;     // a lone unit that made no progress this long may look for another way
         public static double RouteKeep = 6.0;        // with company: a new way round standing units at most this often (before: 2 s)
@@ -127,11 +127,11 @@ namespace OpenZ.Sim
         public static double JogMax = 48;            // a leg this short (3 tiles) is a jog of the grid, not a way round something
         public int CalmPointsCut;
         readonly List<ZObject> calmNear = new List<ZObject>();                              // (a list of its own: a path can be checked while the layer's shared lists are in use)
-        public static bool JogNotInZone = false;     // (A/B of the runner: true = also never a point inside a pathing zone)
+        public static bool JogNotInZone = false;                                                                            
 
-        /// <summary>ZDetour.cs Detour: the way round standing units that was found does not reach the goal (it is "walled in": something
-        /// stands in the only gap) and ends more than KeepGoalFar px short of where the PLAYER sent this unit: not taken. The unit keeps
-        /// its route and waits; before, it walked to that nearer point and its order ended there (ZObject.Calm.cs).</summary>
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                              
         internal bool CalmKeepsGoal(ZObject o, List<(int x, int y)> pts, bool found)
         {
             if (!CalmOn || found || pts == null || pts.Count == 0 || o.Waypoints.Count == 0 || W == null || !W.IsHumanTeam(o.Owner)) return false;
@@ -216,9 +216,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>ZSeparation.cs TryShove: a unit of its own team that stands in the way (idle, or waiting for its turn at a bridge or a
-        /// lane) is not sent aside (and back) at once: the unit that wants past goes round it; only when that has not worked for
-        /// MakeWayAfter s is the standing unit asked to step aside or make way, as before (part 3).</summary>
+                                                                                                                                           
+                                                                                                                                 
+                                                                                                              
         internal bool CalmGoesRound(ZObject a, ZObject b)
         {
             if (!CalmOn || (CalmParts & 16) == 0 || b == null || a.Owner != b.Owner) return false;

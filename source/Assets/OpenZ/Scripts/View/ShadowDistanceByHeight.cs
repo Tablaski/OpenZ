@@ -4,12 +4,13 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The URP asset's fixed 260 m reaches only part of the ground seen from the 230 m overview (the top of
-    /// the view lies ~360 m away), and wastes cascade texels when zoomed in. Each frame the main-light shadow distance follows the
-    /// farthest ground point in view (the viewport's top corners on the ground plane) + 8 %, clamped 110-480 m, in 20 m steps with
-    /// hysteresis (no cascade swim while the camera only pans). View only; the asset's value is put back when Play ends.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                         
+                  
     [DefaultExecutionOrder(900)]
     public class ShadowDistanceByHeight : MonoBehaviour
     {
@@ -30,7 +31,7 @@ namespace OpenZ
             var cam = Camera.main;
             if (!On || !urp || !cam || ZGame.I == null) return;
             float far = 0f; var plane = new Plane(Vector3.up, Vector3.zero);
-            foreach (var vp in new[] { new Vector3(0f, 1f, 0f), new Vector3(1f, 1f, 0f), new Vector3(0.5f, 1f, 0f) })
+            foreach (var vp in OzGcCache.ShadowCorners)   // 1.4 speed-up 2 (perf_garbage): the same three points, one array
             {
                 var ray = cam.ViewportPointToRay(vp);
                 far = Mathf.Max(far, plane.Raycast(ray, out float d) && d > 0f ? d : cam.farClipPlane * 0.3f);

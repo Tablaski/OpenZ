@@ -3,18 +3,18 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Level 16 crocodiles: the scenario catch of the editor's epic flybys (View/EpicFlyby/OzEpicFlyby.Island.cs, step croc_catch).
-    /// Editor only and never called in normal play: the rule of ZWorld.Crocodiles.cs (DV91 to DV94), its numbers, its timing and its
-    /// own hunts are untouched; nothing here runs unless a scenario asks for it.
-    /// A scenario catch is the rule's own catch with the rule's own start skipped: the animal goes under (the rule's dive, when it is
-    /// up), comes up beside the named robot (the rule's "moved under" note: the view takes it there without a slide, as for a hunt
-    /// whose animal is placed under water) and RISES at once; from there the rule runs as for any hunt: the glide to the robot, the
-    /// lunge, the bite 0.47 s in (the robot within the jaws' reach is taken: Eaten, health 0, the death event, nobody gets the kill),
-    /// the roll or the fast dive of the view, the drag under and the animal back at its own place later.
-    /// Where it comes up: one of 16 sides CrocRobotAheadM from the robot with the animal's turning room (CrocTurnM) in the robot's
-    /// pool, the whole attack box on water when such a side exists.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                     
+                                                                                 
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                         
+                                                                                                                                   
+                                                                    
+                  
     public sealed partial class ZWorld
     {
         /// <summary>Scenario catches started (checks).</summary>

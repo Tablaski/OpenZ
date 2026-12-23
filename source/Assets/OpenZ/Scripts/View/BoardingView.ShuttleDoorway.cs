@@ -5,35 +5,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// rules decide who of the file was outside (saved) and who was inside (lost) by two moments, and this view draws the walks so that
-    /// they are true:
-    ///  * Walking in: from the ramp foot (the rules' moment for each figure) up the ramp and through the doorway takes exactly
-    ///    ZWorld.ShuttleBoardDoorSec; the aisle and the bench take the rest of the rules' ShuttleRampInSec.
-    ///  * Walking out: from the bench to the doorway takes exactly ZWorld.ShuttleExitDoorSec; the doorway, the ramp and the foot the rest of
-    ///    ZWorld.ShuttleRampOutSec (both fit the rules' moments as before).
-    ///  * At the kill (the rules' Death event, and again first thing at the break-up, whichever comes first; once per robot): a SAVED
-    ///    figure (on the ramp, in the doorway, walking to the ramp) leaves its walk where it is drawn and walks on, down to the ground and
-    ///    to its robot standing behind the wreck (the robot's own drawing hidden until it arrives: no double, no pop); a LOST exiter (still
-    ///    on its bench or in the aisle) stops where it is and is thrown out with the pieces at the break (BoardingView.ShuttleCrewLost), like
-    ///    the boarders already inside. The generic crew fling of a vehicle's death leaves the shuttle's figures to its break-up (no second
-    ///    body for the same robot).
-    /// View only.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                        
+                      
+                                                                                                                               
+                                                                                                            
+                                                                                                                                             
+                                                                            
+                                                                                                                                      
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                           
+                                    
+                  
+                  
     public partial class BoardingView
     {
-        /// <summary>Proof: boarding / exit walks timed to the doorway moments, saved figures walked on to their robots, saved robots that had
-        /// no figure (drawn at once), lost exiters stopped for the break, lost exiters thrown as bodies, a fallback fling (no break-up came).</summary>
+                                                                                                                                              
+                                                                                                                                                        
         public static int DoorwayEnterTimed, DoorwayExitTimed, DoorwayWalks, DoorwayWalksDone, DoorwayNoFigure, DoorwayHeld, DoorwayBodies, DoorwayFallbacks, DoorwaySeatedFreed;
-        /// <summary>Proof: the last walks (robot id, from, to, seconds) and the worst gap left between a walker and its robot at the end (m).</summary>
+                                                                                                                                                        
         public static readonly List<string> DoorwayLog = new List<string>();
         public static float DoorwayWorstEnd;
-        /// <summary>The saved figures walking to their robots now (the Play proof waits for 0).</summary>
+                                                                                                          
         public int DoorwayWalking => doorWalking;
         /// <summary>The walk on to the robot: pace (m/s) and the longest it may take (s; then it is there).</summary>
         public static float DoorwayWalkMps = 2.4f, DoorwayWalkMaxSec = 4f;
 
-        /// <summary>Proof: the ghosts (boarding or exit walks) still drawn for that vehicle, and the figures held for its break.</summary>
+                                                                                                                                           
         public int ShuttleGhostsFor(int vehicleId) { int n = 0; foreach (var x in ghosts) if (!x.done && x.go && x.rig != null && x.rig.obj != null && x.rig.obj.Id == vehicleId) n++; return n; }
         public int ShuttleHeldFor(int vehicleId) => doorwayLost.TryGetValue(vehicleId, out var l) ? l.Count : 0;
 
@@ -41,8 +42,8 @@ namespace OpenZ
         readonly Dictionary<int, List<(GameObject go, float scale)>> doorwayLost = new Dictionary<int, List<(GameObject go, float scale)>>();
 
         // ------------------------------------------------------------------ the walks timed to the doorway moments
-        /// <summary>BuildShuttleEnter hook (after its budget): foot -> tip -> sill -> just inside = ShuttleBoardDoorSec exactly; the aisle and
-        /// the bench fit what is left of the budget.</summary>
+                                                                                                                                               
+                                                               
         void ShuttleDoorwayEnterTiming(List<Key> keys, int footK, float budget)
         {
             if (!ZWorld.ShuttleDoorwayDeviation || keys.Count < footK + 6) return;
@@ -55,8 +56,8 @@ namespace OpenZ
             DoorwayEnterTimed++;
         }
 
-        /// <summary>BuildShuttleExit hook (after its fit to ShuttleRampOutSec): bench -> aisle -> just inside the doorway = ShuttleExitDoorSec
-        /// exactly; the doorway, the ramp and the foot the rest.</summary>
+                                                                                                                                               
+                                                                           
         void ShuttleDoorwayExitTiming(List<Key> keys, int footK)
         {
             if (!ZWorld.ShuttleDoorwayDeviation || footK < 5 || keys.Count <= footK) return;
@@ -143,7 +144,7 @@ namespace OpenZ
             EndGhost(g, true);
             if (boarding) foreach (var rr in live.GetComponentsInChildren<Renderer>(true)) if (rr.enabled) { rr.enabled = false; walker.hidden.Add(rr); }
             Unparent(go);
-            walker.s0 = go.transform.localScale.x; walker.s1 = live.transform.localScale.x;
+            walker.s0 = go.transform.localScale.x; walker.s1 = OzRobotScale.ExitScaleX(live); /* 1.5 R3.25: its robot's coming size (live.transform.localScale.x at 100 %) */
             walker.from = go.transform.position;
             doorWalking++; DoorwayWalks++; ExitRingsWalker(robotId, go);   // K431: its rings and frame walk with it (View/BoardingView.ExitRings.cs)
             StartCoroutine(DoorWalk(walker));
@@ -207,7 +208,7 @@ namespace OpenZ
                 yield return null;
                 if (!k.go) break;
                 var o = k.live ? k.live.Obj : null;
-                if (!k.live || !k.live.gameObject.activeInHierarchy || k.live.Dying || o == null || !OzV11Alive(o) || game.World.Get(o.Id) != o) break;   // the robot is gone (killed, picked up): no walk to nothing
+                if (!k.live || !k.live.gameObject.activeInHierarchy || k.live.Dying || o == null || !OzV11Alive(o) || game.World.Get(o.Id) != o) break;                                                               
                 float dt = Time.deltaTime * SimRate; t += dt;
                 var target = Ground(k.live.transform.position);
                 var flat = target - p; flat.y = 0f; float d = flat.magnitude;

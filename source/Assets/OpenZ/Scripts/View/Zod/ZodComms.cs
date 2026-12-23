@@ -1,12 +1,13 @@
-// OpenZ (GPL-3.0) - Commander Zod cameo: the comms window (UI_STYLE_GUIDE: a gunmetal "md" plate with the olive header band and
-// amber tab, a recessed well with the screen finish: scanlines, glass sheen, corner brackets) showing ZodStage's live feed,
-// the subtitles (Inter Tight via OzText, sentence case on a plate: text never sits on the raw world), a signal meter that
-// follows Zod's jaw, the 30th-anniversary stamp for the menu greeting, and the briefing letterbox (MISSION BRIEFING bar with the
-// skip keycap + subtitle bar). Own Screen Space Overlay canvas, no GraphicRaycaster and no HUD blocker: it never takes a click.
-// Motion on unscaled time with the kit tokens; reduced motion = fades only.
-// static, sync tearing (horizontal bands of the picture slid sideways), an RGB colour split, a rolling bar, brighter scanlines
-// and a dimming flicker. The window opens with a burst, closes with one (then the CRT-off fold), and ZodBriefing fires a few
-// mid-line (zod_beats.json fx "glitch"); small signal hiccups come by themselves every 3-6 s. Reduced motion: static only.
+                                                                                                                                
+                                                                                                                            
+                                                                                                                          
+                                                                                                                                 
+                                                                                                                                
+                                                                            
+                                                                                                                                
+                                                                                                                               
+                                                                                                                             
+                                                                                                                           
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,13 +16,13 @@ namespace OpenZ
 {
     public enum ZodSubMode { None, Below, Right }
 
-    /// <summary>Window placement and parts. x, y = top-left on the 1920 x 1080 reference canvas; the anchor keeps the distance to
-    /// its edge on other widths (OzRect rule). scale shrinks the whole window around its top-left corner.</summary>
+                                                                                                                                  
+                                                                                                                    
     public struct ZodLayout
     {
         public OzAnchor anchor; public float x, y, scale;
         public float wellW, wellH, textW;
-        public ZodSubMode sub; public bool footer, badge, rivets;
+        public ZodSubMode sub; public bool footer, badge, rivets, clearFieldSignal, receiver, conquest;
         public int sorting, slide;                      // slide: -1 in from the left, +1 from the right, 0 fade
         public string eyebrow, channel;
 
@@ -29,14 +30,25 @@ namespace OpenZ
         public float W => Pad * 2f + wellW + (sub == ZodSubMode.Right ? 16f + textW : 0f);
         public float H => Header + Gap + wellH + (footer ? Gap + FooterH : 0f) + (sub == ZodSubMode.Below ? Gap + SubH : 0f) + (badge ? Gap + BadgeH : 0f) + Pad;
 
-        /// <summary>Level start: big feed top-left under the letterbox bar; the subtitles go to the bottom bar.</summary>
+        // Get the outside width and frame scale from the original briefing.
+        // Preserve the photographed field of view inside the six-pixel bevel.
+        public void SetFieldSize(bool blue, float preferred = 1f)
+        {
+            var original = Briefing();
+            wellW = original.wellW;
+            wellH = 6f + (wellW - 6f) * (blue ? 294f / 450f : 246f / 426f);
+            scale = blue ? Mathf.Min(.85f, preferred) : original.scale;
+            clearFieldSignal = true;
+        }
+
+        /// <summary>Top left below the bar. Briefing captions sit in the lower bar.</summary>
         public static ZodLayout Briefing() => new ZodLayout
         {
             anchor = OzAnchor.TL, x = 48f, y = 92f, scale = 1f, wellW = 400f, wellH = 300f, sub = ZodSubMode.None, footer = true, rivets = true,
             sorting = 103, slide = -1, eyebrow = "INCOMING TRANSMISSION", channel = "HQ · CH 01"
         };
-        /// <summary>In game (idle barb): compact, left side between the stored-cannon plates (bottom 164 u, 205 u at UI scale 125 %)
-        /// and the factory list (top 698 u, 602 u at 125 %). The windows keep the reference layout whatever the HUD scale.</summary>
+                                                                                                                                     
+                                                                                                                                     
         public static ZodLayout InGame()
         {   // ARRANGE INTERFACE: the player may have put the transmission window elsewhere (OzHudLayout, group Comms); never moved = the standard place
             var l = InGameDefault(); var at = OzHudLayout.CommsPlace(l.x, l.y, l.W * l.scale, l.H * l.scale);
@@ -71,15 +83,44 @@ namespace OpenZ
             l.x = OzLayout.RefW - 60f - l.W; l.y = 954f - 18f - l.H;
             return l;
         }
-        /// <summary>Level select quip: a strip in the gap between the cards (bottom 792) and the deploy bar (962).</summary>
+        /// <summary>Use the screen inside the scanner panel. Keep its header and all physical controls visible.</summary>
+        public static ZodLayout Receiver(bool blue, bool conquest=false)
+        {
+            float w=Screen.width * OzLayout.RefH / Mathf.Max(1f,Screen.height);
+            float margin=Mathf.Max(32,(w-2550)*.5f);
+            float panel=Mathf.Clamp(w*.22f,360,450);
+            float box=panel-24;
+            var l=Quip();
+            l.receiver=true;
+            if(!blue || conquest)
+            {
+                l.conquest=blue;
+                l.sub=ZodSubMode.Below;
+                l.clearFieldSignal=blue;
+                l.wellW=blue?panel-36f:218f;
+                l.wellH=blue?186f:140f;
+                l.slide=0;
+                l.x=OzLayout.RefW-margin-(blue?panel-8f:255f);
+                l.y=blue?161f:164f;
+                return l;
+            }
+            l.wellW=Mathf.Floor(box*.36f/4f)*4f;
+            l.wellH=l.wellW*.75f;
+            l.textW=box-l.wellW-36;
+            l.slide=0;
+            l.x=OzLayout.RefW-margin-panel+12;
+            l.y=blue?157+(184-l.H)*.5f:172+(221-l.H)*.5f;
+            return l;
+        }
+        /// <summary>Standalone channel preview.</summary>
         public static ZodLayout Quip() => new ZodLayout
         {
-            anchor = OzAnchor.BL, x = 120f, y = 804f, scale = 1f, wellW = 136f, wellH = 102f, textW = 340f, sub = ZodSubMode.Right,
-            sorting = 101, slide = -1, eyebrow = "COMMS · HQ", channel = "CH 01"
+            anchor = OzAnchor.TR, x = 1530f, y = 109f, scale = 1f, wellW = 112f, wellH = 84f, textW = 207f, sub = ZodSubMode.Right,
+            sorting = 101, slide = 1, eyebrow = "COMMS · HQ", channel = "CH 01"
         };
     }
 
-    public sealed class ZodComms
+    public sealed partial class ZodComms                                                                   // 1.2 item 48: + ZodComms.BlueCard.cs (the blue channel's card)
     {
         public bool IsOpen => state == State.Opening || state == State.Open;
         public bool Visible => state != State.Closed;
@@ -103,6 +144,7 @@ namespace OpenZ
 
         // letterbox (briefing)
         RectTransform lbTop, lbBottom, lbProgress; CanvasGroup lbCg; OzText lbLeft, lbLeft2, lbCue, lbSpeaker; RectTransform lbSkip;
+                                                                                                                                 
         // briefing's joke every plate this mission reads GENERAL ZOD and every speaker label GEN ZOD (reset on each level load)
         public static bool General;
         /// <summary>level 16: who holds the transmission instead of the commander (null = he does). Set before the window opens.</summary>
@@ -111,7 +153,7 @@ namespace OpenZ
         OzText nameLabel; Vector2 namePos;
         public RectTransform Window => win;
         public OzText NameLabel => nameLabel;
-        /// <summary>Caps centre-left of the "COMMANDER ZOD" plate, in the window's top-left units.</summary>
+                                                                                                             
         public Vector2 NamePos => namePos;
         public void ApplyRank() { subSpeaker?.Set(SpeakerName); lbSpeaker?.Set(SpeakerName); if (unitLabel != null && unitLabel.graphic) unitLabel.graphic.enabled = string.IsNullOrEmpty(Host); }
         OzText unitLabel;                                                                                // the plate's right half (the commander's unit): not shown while somebody else holds the window
@@ -121,6 +163,13 @@ namespace OpenZ
         /// Letterbox(true, ...); it falls back to false by itself when the bars have slid out after Letterbox(false).</summary>
         public bool LetterboxCue;
         /// <summary>level 16 endings: who speaks, on the bars' speaker label (null or empty = the commander's rank name again).</summary>
+        public void ChangeCueSpeaker(string name)
+        {
+            // A fast reply must never be shown with the previous speaker's line.
+            cueShown = null;
+            lbCue?.Set("");
+            LetterboxSpeaker(name);
+        }
         public void LetterboxSpeaker(string name) { lbSpeaker?.Set(string.IsNullOrEmpty(name) ? SpeakerName : name); }
         /// <summary>Play checks: the text and the speaker label of the lower bar as they stand now.</summary>
         public string LetterboxCueText => lbCue != null ? lbCue.text : "";
@@ -138,7 +187,109 @@ namespace OpenZ
             if (noiseTex == null) { noiseTex = new Texture2D[4]; for (int i = 0; i < 4; i++) noiseTex[i] = OzKit.GetTexture("Textures/tex_noise_" + i); }
         }
 
-        /// <summary>Canvas scale factor (1 = the 1920 x 1080 reference layout, which every Zod window uses).</summary>
+                                                                                                                       
+        CanvasGroup report;
+        RectTransform reportPanel;
+        OzText reportId, reportDest;
+        int printedId = -1, printedDest = -1;
+        public void HidePositionReport()
+        {
+            if (report) Object.Destroy(report.gameObject);
+            report = null;
+            printedId = printedDest = -1;
+        }
+        // The slow terminal readout and sampled relay cues use the same timeline
+        // in both arrivals. A press can advance a pair of characters.
+        static readonly float[] SectorMarks = { .230f, .318f, .437f, .529f, .607f, .707f, .790f, .953f, 1.052f, 1.156f, 1.265f };
+        static readonly float[] DestinationMarks = { 1.505f, 1.578f, 1.654f, 1.742f, 1.832f, 1.910f, 1.984f, 2.053f, 2.125f, 2.211f, 2.293f, 2.360f, 2.507f, 2.581f, 2.658f, 2.733f, 2.820f, 2.907f, 2.990f, 3.126f, 3.225f, 3.303f, 3.394f, 3.515f };
+        static int AtReportTime(float[] marks, float t)
+        {
+            if (OzMotion.Reduced) return marks.Length;
+            int k=0;
+            while(k<marks.Length && t>=marks[k]) ++k;
+            return k;
+        }
+        public void PositionReport(float t, float fade)
+        {
+            if (t > 4.52f) { if (report) HidePositionReport(); return; }
+            if (t < .12f) return;
+            if (!report)
+            {
+                reportPanel = Hud.Node("Flight telemetry", canvasRt);
+                reportPanel.anchorMin = reportPanel.anchorMax = reportPanel.pivot = Vector2.zero;
+                reportPanel.anchoredPosition = new Vector2(63f,123f);
+                reportPanel.sizeDelta = new Vector2(528,90);
+                reportPanel.localScale = Vector3.one * Mathf.Min(1,CanvasWidth/980f);
+                report = reportPanel.gameObject.AddComponent<CanvasGroup>();
+                report.interactable = report.blocksRaycasts = false;
+                var strip = Hud.Img(reportPanel,"Readout", OzUi.A(OzUi.GM950,.76f));
+                strip.rectTransform.Fill();
+                Hud.Img(reportPanel,"Amber rail",OzUi.Amber).rectTransform.Place(new OzRect(0,0,4,90));
+                reportId = Hud.Label(reportPanel,"Sector","",16,OzUi.Amber,.17f).At(22,25,OzH.L,true,485);
+                reportDest = Hud.Label(reportPanel,"Destination","",24,OzUi.Ink,.066f).At(22,60,OzH.L,true,500);
+            }
+            report.alpha = Mathf.Clamp01(fade)*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.12f,.25f,t))*
+                (1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(4.21f,4.52f,t)));
+            const string line1 = "SECTOR Z-01", line2 = "APPROACHING DESERT WORLD";
+            int a = AtReportTime(SectorMarks,t);
+            int b = AtReportTime(DestinationMarks,t);
+            if (a != printedId) { printedId=a; reportId.Set(line1.Substring(0,a)+(a<line1.Length ? "_" : "")); }
+            if (b != printedDest) { printedDest=b; reportDest.Set(line2.Substring(0,b)+(b>0 && b<line2.Length ? "_" : "")); }
+        }
+
+        CanvasGroup holidayPanel;
+        RawImage holidayPicture;
+        RectTransform holidayMeters;
+        public void HideCampTransmission()
+        {
+            if (holidayPanel) Object.Destroy(holidayPanel.gameObject);
+            holidayPanel = null;
+            holidayPicture = null;
+            holidayMeters = null;
+        }
+        public void CampTransmission(Texture picture, float fade, float mouth, float iris = 1f)
+        {
+            if (!picture || fade <= 0f)
+            {
+                if (holidayPanel) HideCampTransmission();
+                return;
+            }
+            if (!holidayPanel)
+            {
+                // Match the standard Red briefing. The landing camera supplies
+                // a full 16:9 image, with a three-unit bevel on each edge.
+                var camp = ZodLayout.Briefing();
+                camp.footer = false;
+                camp.wellH = 6f + (camp.wellW - 6f) * 9f / 16f;
+                float wellTop = ZodLayout.Header + ZodLayout.Gap;
+                float meterX = camp.W - 47f;
+                var panel = Hud.Node("Camp transmission",canvasRt).Place(
+                    new OzRect(camp.anchor, camp.x, camp.y, camp.W, camp.H));
+                panel.localScale = Vector3.one * Mathf.Min(camp.scale,CanvasWidth/1500f);
+                holidayPanel = panel.gameObject.AddComponent<CanvasGroup>();
+                holidayPanel.blocksRaycasts = holidayPanel.interactable = false;
+                Hud.Plate(panel, "md", ZodLayout.Header, OzUi.Amber, null, true, true);
+                Hud.Kit(panel,"On air","Bits/dot",new OzRect(15,11,8,8),OzUi.Alert,Image.Type.Simple);
+                Hud.Label(panel,"Title","LANDING PARTY",12,OzUi.Amber,.19f).At(32,15,OzH.L,true,meterX-218f);
+                Hud.Label(panel,"Camera","FIELD CAM   01",10,OzUi.Muted,.16f).At(meterX-14f,15,OzH.R,true,160);
+                holidayMeters = Hud.Img(panel,"Voice",OzUi.Amber).rectTransform.Place(new OzRect(meterX,13,31,4));
+                holidayMeters.pivot = new Vector2(0,.5f);
+                var bezel = Hud.Kit(panel, "Well", "Panels/well_6", new OzRect(ZodLayout.Pad, wellTop, camp.wellW, camp.wellH), OzKit.Available ? (Color?)null : OzUi.GM950);
+                var well = Hud.Node("Camera well",bezel.transform);
+                well.Fill(3,3,3,3);
+                holidayPicture = Hud.Node("Field camera",well).gameObject.AddComponent<RawImage>();
+                holidayPicture.rectTransform.Fill();
+                holidayPicture.raycastTarget=false;
+                Hud.Tiled(well,"Scanlines","Textures/tex_scanlines",new OzRect(0,0,camp.wellW-6f,camp.wellH-6f),new Color(1,1,1,.04f)).rectTransform.Fill();
+                Bracket(well,true);
+                Bracket(well,false);
+            }
+            holidayPicture.texture = picture;
+            holidayPicture.color = Color.Lerp(Color.black,Color.white,iris);
+            holidayPanel.alpha = fade;
+            holidayMeters.localScale = new Vector3(OzMotion.Reduced ? .74f : .11f+.89f*Mathf.Clamp01(mouth),1,1);
+        }
+
         public void SetUiScale(float s) { scaler.referenceResolution = new Vector2(OzLayout.RefW, OzLayout.RefH) / Mathf.Clamp(s, 0.9f, 1.25f); }
         public float CanvasWidth => Screen.height > 0 ? Screen.width * scaler.referenceResolution.y / Screen.height : OzLayout.RefW;
         float K => Screen.height / Mathf.Max(1f, scaler.referenceResolution.y);                             // physical px per canvas unit
@@ -152,7 +303,8 @@ namespace OpenZ
             Rebuild();
             state = State.Opening; stateAt = OzMotion.Now; cue = cueShown = null; badgeAt = -100f;
             nextGlitch = OzMotion.Now + Random.Range(3f, 6f);
-            Glitch(1f, 0.42f);                                                                          // v2: the transmission opens in static
+            Glitch(1f, 0.42f);
+            if(lay.conquest) Tick();                                                                          // v2: the transmission opens in static
         }
 
         /// <summary>v2: a signal burst: static, tearing, colour split, rolling bar for `seconds` at `strength` (0..1.5).</summary>
@@ -220,7 +372,7 @@ namespace OpenZ
             noSignal.rectTransform.anchoredPosition = Vector2.zero; noSignal.rectTransform.sizeDelta = Vector2.one * (lay.wellH - 6f);
             reveal = Hud.Node("Reveal", screen); reveal.gameObject.AddComponent<RectMask2D>();
             feedRt = Hud.Node("Feed", reveal);
-            feed = feedRt.gameObject.AddComponent<RawImage>(); feed.raycastTarget = false; feed.texture = feedTex; feed.enabled = feedTex != null;
+            feed = lay.clearFieldSignal ? feedRt.gameObject.AddComponent<OzFieldFeed>() : feedRt.gameObject.AddComponent<RawImage>(); feed.raycastTarget = false; feed.texture = feedTex; feed.enabled = feedTex != null;
             noSignal.enabled = feedTex == null;
             // v2: colour split ghosts + tearing bands, children of the feed (they move with it and stay inside the reveal mask)
             splitR = FeedLayer("SplitR", new Color(1f, 0.18f, 0.16f, 0f)); splitC = FeedLayer("SplitC", new Color(0.2f, 0.85f, 1f, 0f));
@@ -229,9 +381,15 @@ namespace OpenZ
             noise = Hud.Node("Noise", screen).gameObject.AddComponent<RawImage>(); noise.rectTransform.Fill(); noise.raycastTarget = false;
             noise.texture = noiseTex[0]; noise.color = new Color(1, 1, 1, 0);
             float sw = lay.wellW - 6f, shh = lay.wellH - 6f;
-            scan = Hud.Tiled(screen, "Scanlines", "Textures/tex_scanlines", new OzRect(0, 0, sw, shh), new Color(1, 1, 1, 0.08f)); scan.rectTransform.Fill();
+            scan = Hud.Tiled(screen, "Scanlines", "Textures/tex_scanlines", new OzRect(0, 0, sw, shh), new Color(1, 1, 1, lay.clearFieldSignal ? .036f : 0.08f)); scan.rectTransform.Fill();
             var sheen = Hud.Kit(screen, "Sheen", "Bits/glass_sheen", new OzRect(0, 0, sw, shh), new Color(1, 1, 1, 0.07f), Image.Type.Simple); sheen.rectTransform.Fill();
             sheen.enabled = OzKit.GetSprite("Bits/glass_sheen") != null;
+            if (lay.clearFieldSignal)
+            {
+                var gloss = sheen.color;
+                gloss.a = .034f;
+                sheen.color = gloss;
+            }
             Bracket(screen, true); Bracket(screen, false);
             band = Hud.Kit(screen, "ScanBand", "Bits/scan_band", new OzRect(0, 0, sw, 24), OzUi.A(OzUi.AmberHi, 0.55f), Image.Type.Simple);
             bandRt = band.rectTransform; bandRt.anchorMin = new Vector2(0, 1); bandRt.anchorMax = new Vector2(1, 1); bandRt.pivot = new Vector2(0.5f, 0.5f);
@@ -252,15 +410,15 @@ namespace OpenZ
             subSpeaker = subBody = null;
             if (lay.sub == ZodSubMode.Below)
             {
-                subSpeaker = Hud.Label(win, "Speaker", SpeakerName, 9, OzUi.Amber, 0.26f).At(ZodLayout.Pad + 2, y + 2, OzH.L, false, 200);
-                subBody = Hud.Label(win, "Subtitle", "", 15, OzUi.Ink, 0.01f).Body(ZodLayout.Pad + 2, y + 16, lay.wellW - 4);
+                subSpeaker = Hud.Label(win, "Speaker", SpeakerName, lay.clearFieldSignal ? 11 : 9, OzUi.Amber, 0.26f).At(ZodLayout.Pad + 2, y + 2, OzH.L, false, 200);
+                subBody = Hud.Label(win, "Subtitle", "", lay.clearFieldSignal ? 17 : 15, OzUi.Ink, 0.01f).Body(ZodLayout.Pad + 2, y + 16, lay.wellW - 4);
                 y += ZodLayout.SubH + ZodLayout.Gap;
             }
             else if (lay.sub == ZodSubMode.Right)
             {
                 float tx = ZodLayout.Pad + lay.wellW + 16f;
-                subSpeaker = Hud.Label(win, "Speaker", SpeakerName, 9, OzUi.Amber, 0.26f).At(tx, wy + 4, OzH.L, false, lay.textW);
-                subBody = Hud.Label(win, "Subtitle", "", 15, OzUi.Ink, 0.01f).Body(tx, wy + 20, lay.textW);
+                subSpeaker = Hud.Label(win, "Speaker", SpeakerName, lay.clearFieldSignal ? 11 : 9, OzUi.Amber, 0.26f).At(tx, wy + 4, OzH.L, false, lay.textW);
+                subBody = Hud.Label(win, "Subtitle", "", lay.clearFieldSignal ? 17 : 15, OzUi.Ink, 0.01f).Body(tx, wy + 20, lay.textW);
             }
             badgeRt = null;
             if (lay.badge) BuildBadge(y);
@@ -350,7 +508,7 @@ namespace OpenZ
             badgeShine.sizeDelta = new Vector2(70f, 20f); badgeShine.localRotation = Quaternion.Euler(0, 0, -18f); badgeShine.gameObject.SetActive(false);
         }
 
-        /// <summary>The gold "30" stamp lands (ZodBriefing fires it on the word "thirty" of the menu greeting).</summary>
+                                                                                                                          
         public void StampBadge()
         {
             if (!badgeRt || badgeAt > 0f) return;
@@ -369,6 +527,19 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------------ live content
         /// <summary>The current subtitle cue (null = none). Changes cross-fade in 120 ms with a 6 u rise.</summary>
+        internal void SetReportSpeaker(string role) => subSpeaker?.Set(role);
+        internal void SetReportChannel(string value) => channel?.Set(value);
+        internal void CutReceiver(string text)
+        {
+            cue = cueShown = text ?? "";
+            cueAt = OzMotion.Now - .055f;
+            if (subBody != null)
+            {
+                subBody.Set(cueShown);
+                subBody.Alpha = string.IsNullOrEmpty(cueShown) ? 0f : 1f;
+            }
+        }
+
         public void SetCue(string text)
         {
             if (text == cue) return;
@@ -385,9 +556,9 @@ namespace OpenZ
             }
         }
 
-        // ============================================================================================================ letterbox
-        /// <summary>Briefing bars: top = "MISSION BRIEFING · OPERATION L02 · DESERT" + SPACE SKIP keycap + progress line; bottom =
-        /// the subtitle bar. They slide in from the screen edges (medium) and out when the briefing hands over.</summary>
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                          
         public void Letterbox(bool on, string title = null, string operation = null)
         {
             if (on && !lbTop) BuildLetterbox(title, operation);
@@ -440,17 +611,22 @@ namespace OpenZ
                 case State.Opening:
                 {
                     float kIn = OzEase.OutCubic(OzMotion.T(stateAt, OzMotion.Dur(OzMotion.Medium, true)));
-                    open = kIn;
+                    open = lay.conquest ? 1f : kIn;
                     float s0 = reduced ? 0f : 0.22f, sweep = reduced ? 0.12f : 0.34f;
                     float u = Mathf.Clamp01((e - s0) / sweep);
-                    noiseA = e < s0 ? 0.85f : Mathf.Lerp(0.5f, 0.06f, u);
+                    noiseA = lay.clearFieldSignal ? Mathf.Lerp(.42f, .008f, u) : e < s0 ? 0.85f : Mathf.Lerp(0.5f, 0.06f, u);
                     rv = e < s0 ? 0f : OzEase.OutQuad(u);
+                    if (lay.conquest)
+                    {
+                        rv = 1f;
+                        noiseA = Mathf.Lerp(.91f,.008f,OzEase.OutCubic(Mathf.Clamp01(e/(reduced?.11f:.375f))));
+                    }
                     bandY = e >= s0 && u < 1f ? u : -1f;
                     if (e > s0 + sweep + 0.05f) state = State.Open;
                     break;
                 }
                 case State.Open:
-                    open = 1f; rv = 1f; noiseA = 0.05f;                                                 // v2: hiccups come from BurstNow
+                    open = 1f; rv = 1f; noiseA = lay.clearFieldSignal ? .008f : OzBlueCameo.CustomsActive ? 0.018f : 0.05f;                                                 // v2: hiccups come from BurstNow
                     break;
                 case State.Closing:
                 {
@@ -501,6 +677,7 @@ namespace OpenZ
             for (int i = 0; i < vu.Count; i++) vu[i].rectTransform.sizeDelta = new Vector2(3f, 2f + 10f * vuLevel[i]);
             TickCue(now, subBody, subSpeaker, false);
             TickBadge(now);
+            TickBlueCard(now);                                                                         // 1.2 item 48: the blue card's static and dim dot (ZodComms.BlueCard.cs)
         }
 
         void TickCue(float now, OzText body, OzText speaker, bool hideSpeakerWhenEmpty)

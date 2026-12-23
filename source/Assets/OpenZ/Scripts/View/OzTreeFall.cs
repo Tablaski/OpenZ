@@ -5,26 +5,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16 (DV88): the trees that close a tile fall when the rules destroy them. View only: the rules decide
-    /// (Sim/ZWorld.TreeTiles.cs: a tree is a destructible detail like a Desert palm, with a rock tile's rules); this draws it with
-    /// the palms' own parts:
-    ///  * at level start every tree of the rules gets a DetailProp on its drawn plant (found by the scene object name the rules
-    ///    carry), so DetailPropHub binds it like a palm: shots and blasts near it knock it (wobble, a knock, a few leaves), a
-    ///    right-click with explosives orders an attack on it, and the rules' Death event breaks it (CombatView -> SimDied -> Break:
-    ///    the wood break sound, bark and leaf bits, dust, a small scorch);
-    ///  * at half its hit points it leans a little and sheds leaves (the rocks' damaged stage, polled like RockPillar);
-    ///  * broken: the lowest part of its own mesh stays as the stump (cut off flat, the cut closed); the rest tips over away from
-    ///    the hit about the edge of the snap (PalmFall's hinge fall, th'' = 3g / 2L sin th) with a creak, lands on its crown with a
-    ///    thud, a leaf rustle and dust (a splash in the swamp), lies 8 to 12 s and sinks away. Other tall plants on the same tile
-    ///    go down with it;
-    ///  * the far version of its 32 m cell stops showing it: the plant's own run of points in the cell's joined far mesh is folded
-    ///    onto one point (the runs: Resources/OpenZ/Maps/L16_tree_far, written by the editor menu OpenZ/L16 Jungle/8b). Without a
-    ///    run for a plant its cell stays on its near objects from then on, so a felled tree is never drawn again either way.
-    /// Sounds: the palm's own clips through DetailProp.Play (one line each in the sound log, keys dtl_tree_break, dtl_tree_creak,
-    /// dtl_tree_crash, dtl_tree_leaves, dtl_tree_splash). Created by ZGame on level 16 in Awake, before the first
-    /// DetailPropHub.Update binds the props.
-    /// </summary>
+                 
+                                                                                                                  
+                                                                                                                                   
+                             
+                                                                                                                                
+                                                                                                                              
+                                                                                                                                    
+                                                                           
+                                                                                                                        
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                  
+                           
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                             
+                                                                                                                                  
+                                                                                                                  
+                                             
+                  
     public partial class OzTreeFall : MonoBehaviour                                               // round 4: + OzTreeFall.Blast.cs
     {
         public static OzTreeFall I { get; private set; }
@@ -69,7 +69,7 @@ namespace OpenZ
         /// <summary>For the checks: 0 standing, 1 leaning, 2 falling, 3 down; -1 = no drawn tree is bound to this tile.</summary>
         public static int StateOf(int tx, int ty) => I && I.byTile.TryGetValue(Key(tx, ty), out var t) ? (t.landed ? 3 : t.fallen ? 2 : t.leaned ? 1 : 0) : -1;
         public static bool HasStump(int tx, int ty) => I && I.byTile.TryGetValue(Key(tx, ty), out var t) && t.stump;
-        /// <summary>For proof pictures: where the drawn tree of a tile stands (false = none bound).</summary>
+                                                                                                              
         public static bool FootOf(int tx, int ty, out Vector3 foot)
         {
             foot = Vector3.zero;
@@ -82,9 +82,11 @@ namespace OpenZ
             I = this; Bound = Unbound = Leans = Falls = Landed = Stumps = FarCuts = FarForced = FarRuns = Floated = 0; LastLog = "";
             var game = ZGame.I; var w = game ? game.World : null;
             if (w == null || w.TreeTiles.Count == 0) return;
-            var env = GameObject.Find("Environment"); var root = env ? env.transform.Find("L16_Flora") : null;
-            if (!root) { Unbound = w.TreeTiles.Count; Debug.LogWarning("[OpenZ] DV88 trees: no L16_Flora in the scene, " + Unbound + " trees of the rules have no drawn tree"); return; }
-            var runs = Resources.Load<TextAsset>("OpenZ/Maps/L16_tree_far");
+            bool thaw = OzFrontier.Polar(game.level) || OzFrontier.Grove(game.level);
+            var env = thaw ? null : GameObject.Find("Environment");
+            var root = thaw && OzFrontier.Active ? OzFrontier.Active.AutumnRoot : env ? env.transform.Find("L16_Flora") : null;
+            if (!root) { Unbound = w.TreeTiles.Count; Debug.LogWarning("[OpenZ] DV88 trees: missing tree roots in the scene, " + Unbound + " trees of the rules have no drawn tree"); return; }
+            var runs = thaw ? null : Resources.Load<TextAsset>("OpenZ/Maps/L16_tree_far");
             var fd = runs ? JsonUtility.FromJson<FarDoc>(runs.text) : null;
             if (fd != null && fd.names != null && fd.start != null && fd.count != null)
                 for (int i = 0; i < fd.names.Length && i < fd.start.Length && i < fd.count.Length; i++) farRun[fd.names[i]] = new Vector2Int(fd.start[i], fd.count[i]);
@@ -104,7 +106,16 @@ namespace OpenZ
                     l.Add(p);
                 }
             }
-            bits = new DetailKit.Bits(BarkAndLeaves); DetailPropHub.Track(bits);
+            // Shared fragments should pick up the actual stand's bark,
+            // needles and frost. The original palms keep their own palette.
+            var wood=BarkAndLeaves;
+            if(game.level=="L12")
+                wood=new[]{new Color(.44f,.24f,.105f),new Color(.27f,.158f,.095f),
+                    new Color(.73f,.326f,.075f),new Color(.94f,.57f,.163f)};
+            else if(OzFrontier.Polar(game.level))
+                wood=new[]{new Color(.393f,.294f,.234f),new Color(.207f,.15f,.097f),
+                    new Color(.187f,.311f,.233f),new Color(.795f,.862f,.94f)};
+            bits = new DetailKit.Bits(wood); DetailPropHub.Track(bits);
             var missing = new List<string>();
             foreach (var o in w.TreeTiles)
             {
@@ -127,12 +138,12 @@ namespace OpenZ
                 dp.id = uid; dp.kind = "tree"; dp.mat = "wood"; dp.HpOwned = true;                  // the rules own its hit points: shots and blasts only knock it
                 dp.hitRadius = PickRadius / Mathf.Max(0.01f, Mathf.Max(ls.x, ls.z));
                 dp.hitHeight = Mathf.Clamp(t.height * 0.6f, 2.5f, 4.5f) / Mathf.Max(0.01f, ls.y);
-                dp.debris = BarkAndLeaves; dp.SharedBits = bits; dp.debrisCount = 22; dp.scorch = 0.55f; dp.knockWobble = 0.6f; dp.glowAtNight = false;
+                dp.debris = wood; dp.SharedBits = bits; dp.debrisCount = 22; dp.scorch = 0.55f; dp.knockWobble = 0.6f; dp.glowAtNight = false;
                 dp.breakEvent = "dtl_tree_break"; dp.breakClips = Crack; dp.hitClips = Knock;
                 dp.BrokenBy += OnBroken; dp.Damaged += OnDamaged;
                 trees.Add(t); byProp[dp] = t; byTile[k] = t; Bound++;
             }
-            CollectBlastFlora(root);                                                                // round 4: the level's other trees for the fort's blast, and the cut warmed up (OzTreeFall.Blast.cs)
+            if (!thaw) CollectBlastFlora(root);                                                                // round 4: the level's other trees for the fort's blast, and the cut warmed up (OzTreeFall.Blast.cs)
             Debug.Log($"[OpenZ] DV88 trees: {Bound} of {w.TreeTiles.Count} trees of the rules have their drawn tree ({w.TreeTilesClosed} close a tile), far runs known for {FarRuns} plants" +
                       (missing.Count > 0 ? "; NOT FOUND in the scene: " + string.Join(", ", missing.GetRange(0, Mathf.Min(8, missing.Count)).ToArray()) : ""));
         }
@@ -221,18 +232,19 @@ namespace OpenZ
         /// the mesh cannot be read or nothing of it lies below y; the whole plant falls then and no stump stays).</summary>
         Mesh CutStump(Stand t, float y)
         {
-            var mf = t.main.GetComponent<MeshFilter>(); var mr = t.main.GetComponent<MeshRenderer>(); var src = mf ? mf.sharedMesh : null;
+            var host = OzL16Outskirts.EdgeModelOf(t.main) ?? t.main;                                // level 16, round 5e: an edge plant drawn by its stand-in is cut from it (OzL16Outskirts.RimEdge.cs)
+            var mf = host.GetComponent<MeshFilter>(); var mr = host.GetComponent<MeshRenderer>(); var src = mf ? mf.sharedMesh : null;
             if (!src || !mr || !src.isReadable) return null;
             var vs = src.vertices; var side = new float[vs.Length]; int below = 0;
-            for (int i = 0; i < vs.Length; i++) { side[i] = t.main.TransformPoint(vs[i]).y - y; if (side[i] < 0f) below++; }
+            for (int i = 0; i < vs.Length; i++) { side[i] = host.TransformPoint(vs[i]).y - y; if (side[i] < 0f) below++; }
             if (below == 0 || below == vs.Length) return null;
-            OzMeshCut.Split(src, vs, side, t.main.InverseTransformDirection(Vector3.up), out var low, out var high);
+            OzMeshCut.Split(src, vs, side, host.InverseTransformDirection(Vector3.up), out var low, out var high);
             if (low.vertexCount == 0 || high.vertexCount == 0) { Destroy(low); Destroy(high); return null; }
-            OzMeshCut.Widen(low, t.main.InverseTransformDirection(Vector3.up), stumpWide);
+            OzMeshCut.Widen(low, host.InverseTransformDirection(Vector3.up), stumpWide);
             made.Add(low); made.Add(high);
-            var go = new GameObject("TreeStump_" + t.tx + "_" + t.ty) { layer = t.main.gameObject.layer };
+            var go = new GameObject("TreeStump_" + t.tx + "_" + t.ty) { layer = host.gameObject.layer };
             var st = go.transform; st.SetParent(t.holder.parent, false);
-            st.SetPositionAndRotation(t.main.position, t.main.rotation); st.localScale = t.main.localScale;           // the holder and the cell have no scale of their own
+            st.SetPositionAndRotation(host.position, host.rotation); st.localScale = host == t.main ? t.main.localScale : host.lossyScale;   // the holder and the cell have no scale of their own (a stand-in: its own size)
             go.AddComponent<MeshFilter>().sharedMesh = low;
             var sr = go.AddComponent<MeshRenderer>(); sr.sharedMaterials = mr.sharedMaterials; sr.shadowCastingMode = mr.shadowCastingMode;
             if (t.cell)
@@ -245,7 +257,7 @@ namespace OpenZ
                 }
             }
             // the cut face: pale fresh wood with a year ring or two, so the stump reads on dark soil from the default camera height
-            var cut = OzMeshCut.CapMesh(low, OzMeshCut.LowCap, t.main.InverseTransformDirection(Vector3.up).normalized);
+            var cut = OzMeshCut.CapMesh(low, OzMeshCut.LowCap, host.InverseTransformDirection(Vector3.up).normalized);
             if (cut)
             {
                 made.Add(cut);
@@ -260,6 +272,22 @@ namespace OpenZ
                     if (lods.Length > 0) { var rs = new List<Renderer>(lods[0].renderers) { cr }; lods[0].renderers = rs.ToArray(); t.cell.SetLODs(lods); }
                 }
                 StumpCuts++;
+            }
+            // The broad spray faces normally look up at a strategy camera.
+            // A fallen crown shows the backs of those same needles. Add the
+            // reverse faces to the loose top only, leaving the forest cost flat.
+            if (src.name.StartsWith("Larix_", System.StringComparison.Ordinal))
+            {
+                var idx = high.triangles;
+                var normal = high.normals;
+                var sides = new List<int>(idx.Length * 2);
+                sides.AddRange(idx);
+                for (int j=0; j<idx.Length; j+=3)
+                {
+                    if (normal[idx[j]].y < .56f || normal[idx[j+1]].y < .56f || normal[idx[j+2]].y < .56f) continue;
+                    sides.Add(idx[j]); sides.Add(idx[j+2]); sides.Add(idx[j+1]);
+                }
+                high.SetTriangles(sides, 0, false);
             }
             mf.sharedMesh = high; t.stump = true; Stumps++;
             return high;
@@ -381,7 +409,7 @@ namespace OpenZ
             var rest = h.position; float depth = t.radius * 1.7f + 0.6f;
             for (s = 0f; s < 1f; s += (game && game.paused ? 0f : Time.deltaTime) / 3f) { h.position = rest + Vector3.down * (depth * s * s); yield return null; }
             foreach (var p in t.plants) if (p) p.gameObject.SetActive(false);
-            if (top) { var mf = t.main.GetComponent<MeshFilter>(); if (mf) mf.sharedMesh = null; made.Remove(top); Destroy(top); }
+            if (top) { var mf = (OzL16Outskirts.EdgeModelOf(t.main) ?? t.main).GetComponent<MeshFilter>(); if (mf) mf.sharedMesh = null; made.Remove(top); Destroy(top); }   // round 5e: a stand-in's own (OzL16Outskirts.RimEdge.cs)
         }
 
         static void Log(Stand t, string what)
@@ -399,6 +427,7 @@ namespace OpenZ
         internal sealed class Half
         {
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); public readonly List<Vector2> uv = new List<Vector2>();
+            public List<Color32> colors;
             public readonly List<int>[] tris; public readonly List<int> seg = new List<int>();     // seg: per cut piece its two points and its sub-mesh
             public readonly List<int> cap = new List<int>();                                         // the flat faces on the cut: three points each, the first is the face's middle
             public readonly Dictionary<int, int> own = new Dictionary<int, int>(); public readonly Dictionary<long, int> cut = new Dictionary<long, int>();
@@ -410,7 +439,7 @@ namespace OpenZ
             var ns = src.normals; var us = src.uv; bool hasN = ns != null && ns.Length == vs.Length, hasU = us != null && us.Length == vs.Length;
             int subs = src.subMeshCount; var tris = new int[subs][];
             for (int s = 0; s < subs; s++) tris[s] = src.GetTriangles(s);
-            Cut(vs, hasN ? ns : null, hasU ? us : null, tris, side, up, out var lo, out var hi);
+            Cut(vs, hasN ? ns : null, hasU ? us : null, tris, side, up, out var lo, out var hi, src.colors32);
             low = Build(lo, src.name + "_stump", subs, hasN, hasU); high = Build(hi, src.name + "_top", subs, hasN, hasU);
             LowCap = lo.cap.ToArray();
         }
@@ -433,14 +462,20 @@ namespace OpenZ
         }
 
         /// <summary>The cut itself, on plain arrays (ns and us may be null; tris: one index list per sub-mesh).</summary>
-        internal static void Cut(Vector3[] vs, Vector3[] ns, Vector2[] us, int[][] tris, float[] side, Vector3 up, out Half lo, out Half hi)
+        internal static void Cut(Vector3[] vs, Vector3[] ns, Vector2[] us, int[][] tris, float[] side, Vector3 up, out Half lo, out Half hi, Color32[] colors = null)
         {
             bool hasN = ns != null, hasU = us != null; int subs = tris.Length;
             var low = new Half(subs); var high = new Half(subs);
+            if (colors!=null && colors.Length==vs.Length)
+            {
+                low.colors=new List<Color32>();
+                high.colors=new List<Color32>();
+            }
             int Own(Half g, int i)
             {
                 if (g.own.TryGetValue(i, out int k)) return k;
                 k = g.v.Count; g.v.Add(vs[i]); if (hasN) g.n.Add(ns[i]); if (hasU) g.uv.Add(us[i]);
+                g.colors?.Add(colors[i]);
                 g.own[i] = k; return k;
             }
             int Cross(Half g, int a, int b)                                                         // the point where the edge a-b crosses the plane
@@ -451,6 +486,7 @@ namespace OpenZ
                 k = g.v.Count; g.v.Add(Vector3.LerpUnclamped(vs[a], vs[b], f));
                 if (hasN) g.n.Add(Vector3.LerpUnclamped(ns[a], ns[b], f).normalized);
                 if (hasU) g.uv.Add(Vector2.LerpUnclamped(us[a], us[b], f));
+                g.colors?.Add(Color32.LerpUnclamped(colors[a],colors[b],f));
                 g.cut[key] = k; return k;
             }
             for (int s = 0; s < subs; s++)
@@ -527,7 +563,7 @@ namespace OpenZ
             int Ring(int id, int p)                                                                 // the face's own point at a ring point (it has the face's normal)
             {
                 if (ring[id] >= 0) return ring[id];
-                int k = h.v.Count; h.v.Add(h.v[p]); if (hasN) h.n.Add(dir); if (hasU) h.uv.Add(h.uv[p]);
+                int k = h.v.Count; h.v.Add(h.v[p]); if (hasN) h.n.Add(dir); if (hasU) h.uv.Add(h.uv[p]); h.colors?.Add(h.colors[p]);
                 ring[id] = k; return k;
             }
             for (int i = 0; i < m; i++)
@@ -536,7 +572,7 @@ namespace OpenZ
                 int r = Find(a[i]); if (count[r] < 3 || len[r] <= 1e-6f) continue;
                 bool faceOnly = open[r];
                 if (faceOnly && !(roundOpen && count[r] >= 6 && round[r] >= 4.7f)) continue;
-                if (centre[r] < 0) { centre[r] = h.v.Count; h.v.Add(sum[r] / len[r]); if (hasN) h.n.Add(dir); if (hasU) h.uv.Add(uvs[r] / len[r]); }
+                if (centre[r] < 0) { centre[r] = h.v.Count; h.v.Add(sum[r] / len[r]); if (hasN) h.n.Add(dir); if (hasU) h.uv.Add(uvs[r] / len[r]); h.colors?.Add(h.colors[first[a[i]]]); }
                 int c = centre[r], p = Ring(a[i], h.seg[3 * i]), q = Ring(b[i], h.seg[3 * i + 1]);
                 var tl = h.tris[h.seg[3 * i + 2]];
                 bool fwd = Vector3.Dot(Vector3.Cross(h.v[p] - h.v[c], h.v[q] - h.v[c]), dir) >= 0f;
@@ -585,7 +621,7 @@ namespace OpenZ
         {
             var m = new Mesh { name = name };
             if (h.v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            m.SetVertices(h.v); if (hasN) m.SetNormals(h.n); if (hasU) m.SetUVs(0, h.uv);
+            m.SetVertices(h.v); if (hasN) m.SetNormals(h.n); if (hasU) m.SetUVs(0, h.uv); if (h.colors!=null) m.SetColors(h.colors);
             m.subMeshCount = subs;
             for (int s = 0; s < subs; s++) m.SetTriangles(h.tris[s], s);
             if (!hasN) m.RecalculateNormals();

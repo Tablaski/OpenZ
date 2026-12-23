@@ -4,20 +4,20 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The inside of a ruin. BuildingRuins cuts the model's outer skin, so the standing remains were paper-thin shells around bare
-    /// ground. Two generated meshes are added under the ruin object (built with it at level load, shown and hidden with it):
-    /// <list type="bullet">
-    /// <item><b>Walls</b> (one per building key, in the ruin's mesh space): every open edge of the ruin's front faces (the jagged
-    /// cut, door and window openings) is pushed into the wall by the wall thickness (the broken top / step face) and, where the wall
-    /// hangs below the edge, dropped to the model's base (the inner wall face). Where the model already has a thickness (a double
-    /// wall, a pillar, a small detail) the push is half of it, so both sides meet inside.</item>
-    /// <item><b>Floor</b> (one per building): a grid over the ground cells the intact model covers from above, draped on the
-    /// terrain and never below the model's base: no ground shows inside the footprint and higher ground never lies over it.</item>
-    /// </list>
-    /// Bare concrete: the chunk library's materials, or without the library a flat colour on the building's own shader.
-    /// Visual only: no colliders.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                             
+                            
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                                  
+                                                                                                 
+                                                                                                                             
+                                                                                                                                   
+               
+                                                                                                                        
+                                  
+                  
     public partial class BuildingBreaker
     {
         public static bool RuinShell = true;
@@ -40,10 +40,10 @@ namespace OpenZ
         static readonly Color ShellConcrete = new Color(0.56f, 0.54f, 0.5f);
         static MaterialPropertyBlock shellMpb;
 
-        /// <summary>Frees a mesh generated for one building together with its object.</summary>
+                                                                                                
         public class ShellOwnedMesh : MonoBehaviour { public Mesh mesh; void OnDestroy() { if (mesh) Destroy(mesh); } }
 
-        /// <summary>The ruin's walls and floor as children of the ruin object. `src` = the building's first material (fallback look).</summary>
+                                                                                                                                                
         void AttachShell(BuildingRuins.Set set, Transform mt, Material src)
         {
             if (!RuinShell || !ruinGo || obj == null) return;
@@ -108,7 +108,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Without the chunk library: the building's own shader, no team band, flat-shaded (the same material ChunkLook makes).</summary>
+                                                                                                                                                   
         static Material ShellFallback(Material src)
         {
             if (!src) return null;
@@ -142,7 +142,7 @@ namespace OpenZ
             return s;
         }
 
-        /// <summary>The front triangles of a BuildingRuins mesh (Make puts them first in every submesh, their flipped copies after them).</summary>
+                                                                                                                                                    
         static List<int> ShellFront(Mesh m)
         {
             var tl = new List<int>();
@@ -330,8 +330,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>This building's floor: the masked cells as a grid draped on the terrain, never below the model's base.
-        /// `rt` = the ruin object (its local space is the ruin's mesh space).</summary>
+                                                                                                                           
+                                                                                        
         static Mesh ShellFloor(ShellSet s, Transform rt)
         {
             if (s.cells == 0 || s.mask == null) return null;

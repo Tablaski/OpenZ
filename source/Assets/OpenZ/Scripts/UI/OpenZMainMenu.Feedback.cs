@@ -3,18 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    // ============================================================================================================================
-    // The line "Share your ideas, report bugs,
-    // request features" + a BUG REPORTS & SUGGESTIONS button at the end of the ROADMAP and CHANGES & UPDATES scroll views (the
-    // same minimal big-type style), click = ui_click + OzFeedback.Open (Application.OpenURL, the system browser). A button's hot
-    // area only lives while the whole button is inside its scroll view (like the credits links), so a button scrolled under the
-    // header or the footer never takes a click.
-    // ============================================================================================================================
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                                
+                                                
+                                                                                                                                   
     public partial class OpenZMainMenu
     {
         sealed class FeedbackHot { public RectTransform hot, view; public HudButton btn; public string from; }
         readonly List<FeedbackHot> feedbackHots = new List<FeedbackHot>();
-        readonly List<FeedbackHot> discordHots = new List<FeedbackHot>();                                  // the OPENZ DISCORD button under each feedback button
+        readonly List<FeedbackHot> discordHots = new List<FeedbackHot>();                                                                                        
         static readonly Vector3[] fbA = new Vector3[4], fbB = new Vector3[4];
 
         const string FeedbackLineRich = "<align=center><size=20><color=#F4F2EA>" + OzFeedback.Line + "</color></size></align>";
@@ -49,7 +50,7 @@ namespace OpenZ
             return y - y0;
         }
 
-        /// <summary>Every frame on the main view: a feedback button takes the mouse only while it is wholly inside its scroll view.</summary>
+                                                                                                                                              
         void TickFeedback()
         {
             for (int i = 0; i < feedbackHots.Count + discordHots.Count; i++)
@@ -66,7 +67,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary></summary>
+                                                                                                                                 
         public int ProofFeedbackCount => feedbackHots.Count;
         public int ProofDiscordCount => discordHots.Count;
         public Vector2? ProofDiscordPoint(int n)

@@ -9,14 +9,15 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// details_v2: OpenZ/Details v2/Build and Place. For the OPEN level (ZGame.level, else the scene name): import settings of
-    /// the kit (Models/DetailsV2/DV2_&lt;L&gt;_Kit.fbx, atlas, water texture), materials (Materials/DetailsV2), one prefab per kit
-    /// prop in Resources/OpenZ/DetailsV2 (turned so FRONT_ faces -Z, the base_props_v2 FBX facing fix; components from the kit
-    /// manifest dv2_kit_&lt;L&gt;.json), then the placement (Resources/OpenZ/DetailsV2/placement_&lt;L&gt;.json) under one root
-    /// "DetailsV2_&lt;L&gt;". Idempotent: its own previous root is removed first; the scene is saved. View only, no sim change.
-    /// Also: Remove from open level, Report, and the Play check (shoot one of each kind + the DetailsV2 sound log).
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                                
+                                                                                                                                
+                                                                                                                    
+                                                          
+                  
     public static class OpenZDetailsV2
     {
         public const string ModelDir = "Assets/OpenZ/Models/DetailsV2", MatDir = "Assets/OpenZ/Materials/DetailsV2",
@@ -29,15 +30,15 @@ namespace OpenZ.EditorTools
             public float lightRange = 3f, lightIntensity = 0.8f, oneShotVol = 0.35f, oneShotPitch = 1f, sway;
             public int debrisCount = 16;
             public bool blastOnly, intact;
-            public string[] debris, breakClips, hitClips, oneShotClips, breakLayers;
+            public string[] debris, breakClips, hitClips, oneShotClips, breakLayers;   // breakLayers: task_props_attack_targets
             public string breakEvent, hitEvent, loopEvent, loopRes, oneShotEvent, lightColor, glowColor;
             public float[] oneShotEvery;
             public float phase;
-            public string flapEvent;
+            public string flapEvent;                                                    // task_l17_fuel_banner (kind banner)
             public string[] ripClips, flapClips, clangClips, states;
         }
         [Serializable] public class Kit { public string level, fbx, atlas, water; public KitProp[] props; }
-        [Serializable] public class PItem { public string uid, id; public float x, y, z, yaw = 180f, scale = 1f, hideDecor; public bool walkable, skip; }
+        [Serializable] public class PItem { public string uid, id; public float x, y, z, yaw = 180f, scale = 1f, hideDecor; public bool walkable, skip; public string sign, mount; }                                                                                                 
         [Serializable] public class PLane { public string id; public float[] from, to; }
         [Serializable] public class PFile { public string version, level; public PItem[] items; public PLane[] lanes; public float[] wind; }
 
@@ -48,7 +49,7 @@ namespace OpenZ.EditorTools
             var g = UnityEngine.Object.FindFirstObjectByType<OpenZ.ZGame>();
             if (g && !string.IsNullOrEmpty(g.level)) return g.level;
             var n = EditorSceneManager.GetActiveScene().name;
-            return n.Contains("L17") ? "L17" : n.Contains("L02") ? "L02" : null;
+            return n.Contains(OzCity.BridgeGame) ? OzCity.BridgeGame : n.Contains("L17") ? "L17" : n.Contains("L02") ? "L02" : n.Contains(OzVolcanic.Level) ? OzVolcanic.Level : null;
         }
 
         [MenuItem("OpenZ/Details v2/Build and Place")]
@@ -60,7 +61,7 @@ namespace OpenZ.EditorTools
             var kit = ReadKit(L);
             if (kit == null || kit.props == null) { Debug.LogError("[OpenZ] details v2: " + ModelDir + "/dv2_kit_" + L + ".json missing (run apply.py --apply)"); return "FAILED (kit json)"; }
             var built = BuildPrefabs(L, kit, sb);
-            foreach (var extra in ExtraKits(L)) built += BuildPrefabs(L, extra, sb);
+            foreach (var extra in ExtraKits(L)) built += BuildPrefabs(L, extra, sb);   // task_l17_fuel_banner: dv2_kit_<L>_*.json, each with its own FBX
             if (L == "L02" && OpenZPalmsV3.Ready()) { OpenZPalmsV3.Swap(false); sb.Append("palms_v3 swapped back in; "); }   // palms_v3: the kit rebuild above restored the old palms
             var placed = Place(L, sb);
             Debug.Log(sb.ToString());
@@ -100,7 +101,7 @@ namespace OpenZ.EditorTools
             return JsonUtility.FromJson<Kit>(File.ReadAllText(p));
         }
 
-        /// <summary>
+        /// <summary>task_l17_fuel_banner: more kits for the level (Models/DetailsV2/dv2_kit_&lt;L&gt;_*.json, e.g. the ROCKET FUEL banners
         /// dv2_kit_L17_fuelbanner.json + DV2_L17_FuelBanner_Kit.fbx); same contract, same prefab folder, one placement file.</summary>
         static List<Kit> ExtraKits(string L)
         {
@@ -124,7 +125,7 @@ namespace OpenZ.EditorTools
             mi.globalScale = 1; mi.useFileUnits = true; mi.bakeAxisConversion = false; mi.importCameras = false; mi.importLights = false;
             mi.meshCompression = ModelImporterMeshCompression.Off; mi.importNormals = ModelImporterNormals.Import; mi.addCollider = false;
             mi.isReadable = false; mi.importAnimation = false; mi.animationType = ModelImporterAnimationType.None; mi.preserveHierarchy = true;
-            bool cloth = kit.props.Any(p => p != null && p.kind == "banner");
+            bool cloth = kit.props.Any(p => p != null && p.kind == "banner");             // task_l17_fuel_banner: the FBX slot names pick the prints
             mi.materialImportMode = cloth ? ModelImporterMaterialImportMode.ImportViaMaterialDescription : ModelImporterMaterialImportMode.None;
             if (cloth) mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
             mi.importBlendShapes = false; mi.importVisibility = false;
@@ -165,7 +166,7 @@ namespace OpenZ.EditorTools
                     foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                     {
                         string rn = Clean(r.name);
-                        var cm = cloth ? ClothMats(r, paint) : null;
+                        var cm = cloth ? ClothMats(r, paint) : null;                   // task_l17_fuel_banner: M_FuelBanner* slots -> OpenZ/BannerCloth
                         if (cm != null) r.sharedMaterials = cm;
                         else r.sharedMaterial = rn.StartsWith("WATER_") ? wmat : paint;
                         bool noShadow = rn.StartsWith("WATER_") || rn.StartsWith("GLOW_") || rn.StartsWith("NOSHADOW_");
@@ -186,6 +187,7 @@ namespace OpenZ.EditorTools
             return n;
         }
 
+        // ---------------------------------------------------------------------------- task_l17_fuel_banner: cloth materials
         public const string BannerTexDir = ModelDir + "/FuelBanner";
 
         /// <summary>The banner FBX slots (M_FuelBanner{A,B}_{D0,D1,Flap,Strips}_{Front,Back}) as OpenZ/BannerCloth materials; other slots
@@ -321,7 +323,7 @@ namespace OpenZ.EditorTools
                 wf.loopVol = p.loopVol; wf.loopMin = p.loopMin; wf.loopMax = p.loopMax;
                 return;
             }
-            if (k == "cave") return;
+            if (k == "cave") return;                                                                                           
             var d = root.AddComponent<OpenZ.DetailProp>();
             d.id = p.id; d.kind = k; d.health = p.health; d.hitRadius = p.hitRadius; d.hitHeight = p.hitHeight; d.blastOnly = p.blastOnly; d.intact = p.intact;
             d.mat = p.mat ?? "wood"; d.debris = Cols(p.debris, new Color(0.5f, 0.4f, 0.3f)); d.debrisCount = p.debrisCount; d.scorch = p.scorch;
@@ -337,7 +339,7 @@ namespace OpenZ.EditorTools
             else if (k == "neon") { root.AddComponent<OpenZ.NeonFlicker>(); d.glowAtNight = false; }
             else if (k == "hydrant") root.AddComponent<OpenZ.HydrantSpray>();
             else if (k == "banner")
-            {
+            {   // task_l17_fuel_banner: the cloth states, real bullet holes, the falling flap and the strips (FuelBanner); DV67 sim-backed like every details_v2 prop
                 var fb = root.AddComponent<OpenZ.FuelBanner>();
                 if (!string.IsNullOrEmpty(p.breakEvent)) fb.ripEvent = p.breakEvent;
                 if (p.ripClips != null && p.ripClips.Length > 0) fb.ripClips = p.ripClips;
@@ -387,15 +389,15 @@ namespace OpenZ.EditorTools
             }
         }
 
-        /// <summary>
-        /// Zod water tiles only, but the drawn river (water_v3 / water_v4 / water_corners_v1: carved terrain under the WAT_ plane) is
-        /// up to ~2 m wider than those tiles at the bridge abutments, so props passed on "dry" bank tiles that are under water now.
-        /// This probe asks the scene itself: temporary MeshColliders on every active WAT_* mesh; a point is wet when the water
-        /// surface above it is higher than the highest other surface (temporary colliders on the drawn TER_* terrain meshes, plus
-        /// COL_Terrain, quays, decks) or nothing else is there. Tested:
-        /// the prop's own ground footprint (every vertex within 0.3 m of its foot) and a ring of 'margin' metres around each
-        /// sample (0.8 m for cacti = the 0.5 m wet sand band + 0.3 m, 0.3 m for everything else). Waterfall and tumbleweed
-        /// prefabs are water / rolling by design and skipped. Edit mode only, nothing is kept.</summary>
+                                                                                                                                 
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                               
+                                                                                                                                  
+                                                                        
+                                                                                                                             
+                                                                                                                           
+                                                                                                         
         sealed class WaterProbe
         {
             public const float CactusMargin = 0.8f, ShoreMargin = 0.3f;
@@ -474,7 +476,7 @@ namespace OpenZ.EditorTools
             int removed = RemoveRoot(L);
             var root = new GameObject("DetailsV2_" + L);
             int n = 0, refused = 0, wet = 0;
-            var water = WaterProbe.Begin();
+            var water = WaterProbe.Begin();                                                  // prebuilt_props_on_land: the real water
             foreach (var it in pf.items ?? new PItem[0])
             {
                 if (it == null || it.skip) continue;
@@ -486,6 +488,7 @@ namespace OpenZ.EditorTools
                 go.transform.position = new Vector3(it.x, it.y, it.z);
                 go.transform.rotation = Quaternion.Euler(0f, it.yaw - 180f, 0f);                // FRONT_ faces -Z at 0: yaw 180 = the camera side
                 go.transform.localScale = Vector3.one * (it.scale > 0f ? it.scale : 1f);
+                if (!string.IsNullOrEmpty(it.sign)) OzStreetR3.Apply(go, it.sign, it.mount, sb);   // kit l18_street_r3 (R3.35): the traffic light wears its road's name
                 var tw = go.GetComponent<OpenZ.TumbleweedRoll>();
                 if (tw)
                 {
@@ -495,12 +498,12 @@ namespace OpenZ.EditorTools
                     PrefabUtility.RecordPrefabInstancePropertyModifications(tw);
                 }
                 if (water.Applies(go))
-                {
+                {                                                                                                                      
                     float margin = (it.id ?? "").IndexOf("Cactus", StringComparison.OrdinalIgnoreCase) >= 0 ? WaterProbe.CactusMargin : WaterProbe.ShoreMargin;
                     string wet1 = water.Test(go, margin);
                     if (wet1 != null)
                     {
-                        wet++; Debug.LogError("[OpenZ] details v2: " + go.name + " " + wet1 + ": not placed");
+                        wet++; Debug.LogError("[OpenZ] details v2: " + go.name + " " + wet1 + ": not placed (run work/staging/prebuilt_props_on_land/tools/relocate.py)");
                         UnityEngine.Object.DestroyImmediate(go); continue;
                     }
                 }
@@ -509,7 +512,7 @@ namespace OpenZ.EditorTools
             }
             water.End();
             if (wet > 0) sb.Append("REFUSED IN THE WATER: " + wet + " (see the errors); ");
-            if (L == "L02") sb.Append(OpenZWaterfallV2.Apply(root.transform));
+            if (L == "L02") sb.Append(OpenZWaterfallV2.Apply(root.transform));                                                                                                                                                 
             var scene = EditorSceneManager.GetActiveScene();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -517,23 +520,24 @@ namespace OpenZ.EditorTools
             return n;
         }
 
-        // ------------------------------------------------------------------------------------------ play check (builder 2)
-        /// <summary>OpenZ/Details v2/Play check (in Play, L02 or L17).
-        /// 1. Listener test at the DEFAULT camera (review fix: the one-shot gates measure the listener rig, not the camera): the
-        ///    RTS camera flies to the first traffic light (L17: relay clicks) or the wind-pump (L02: creaks) at h 70 and listens
-        ///    14 s; the report lists every DetailsV2 sound logged meanwhile, with the camera height and the distance to the listener.
-        /// 2. Shooting: the camera flies to the first prop of every destructible kind (30 m), which then takes hitscan shots
-        ///    (DetailProp.Damage(1, from, false): the call DetailPropHub makes when a sim Hitscan segment crosses the hit
-        ///    cylinder; blast-only stones take one blast) every 0.45 s until it breaks. Review fix: one kind at a time, the next
-        ///    kind is framed only 2 s after the current prop broke (or gave up after 12 shots), so every break (the wind-pump's
-        ///    6th shot too) happens on screen.
-        /// 3. One console line: each prop BROKEN / NOT BROKEN, whether the test segment crosses its cylinder, the listener test,
-        ///    and every DetailsV2 entry of the in-Play sound log since Play started, grouped.</summary>
+                                                                                                                            
+                                                                       
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                      
+                                                                                                                             
+                                                                                                                          
+                                                                                                                                 
+                                                                                                                                
+                                               
+                                                                                                                                 
+                                                                                                        
         class ShotJob { public OpenZ.DetailProp p; public int shots; public bool crosses; public double start = -1, next, done = -1; }
         static List<ShotJob> checkJobs; static bool checkRunning; static double checkEnd = -1, listenFrom, listenTo;
         static float listenU0 = -1f, listenU1 = -1f, listenH0, listenH1; static OpenZ.DetailProp listenProp;
         const double Listen = 14.0, Arrive = 2.0, Gap = 0.45, After = 2.0;
 
+        // ---------------------------------------------------------------------------- task_l17_fuel_banner: banner Play check
         static List<OpenZ.FuelBanner> fbQueue; static double fbNext; static int fbStep; static float fbU0;
 
         /// <summary>OpenZ/Details v2/Fuel banner check (Play, L17): per banner, the RTS camera at 30 m on it, then 8 rifle-style shots

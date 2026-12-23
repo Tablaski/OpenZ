@@ -3,20 +3,21 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Circles on the pixel grid: robot radius 6 px (Tough 7), vehicle and cannon 16 px, so robots keep 12 px (1.5 m),
-    /// robot-vehicle 22 px, vehicles 32 px (their 2x2 box) and squad members 14 px between centres.
-    ///  1. Gate (called from ZObject.ProcessMove with Zod's own step): a step that brings the unit closer than the spacing to
-    ///     another unit is refused. Exception: a leader never waits for its own minions (they are pushed aside). Then, in
-    ///     order: queue behind a unit going the same way (shortened step, no overtaking weave), crowd arrival (on the last leg
-    ///     of a MOVE, touching a standing unit of its own team that is nearer the goal = arrived), ask an idle blocker to step
-    ///     aside (a Zod ScuffleUnits-style MOVE waypoint, zserver.cpp:974-1041), sidestep 45 / 90 deg keep-right, shortened
-    ///     step, else hold. The step length never grows, so Zod's speeds stay exact.
-    ///  2. PushApart (end of tick): pairs still closer than the spacing (a squad created on one pixel, a spawn, Zod's snap to
-    ///     a waypoint) are pushed apart at up to 40 px/s: static units (cannons, empty vehicles) never move, a leader is never
-    ///     pushed by its own minions, robots give way to vehicles, standing units to moving ones; a moving unit is never pushed
-    ///     forward; pushes never enter blocked tiles (water for vehicles included).
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                       
+                                                                                                    
+                                                                                                                              
+                                                                                                                          
+                                                                                                                               
+                                                                                                                               
+                                                                                                                            
+                                                                                     
+                                                                                                                              
+                                                                                                                               
+                                                                                                                                
+                                                                                    
+                  
     public sealed partial class ZPathing
     {
         static readonly double[] SideAngles = { 45, 90, -45, -90 };                  // +: turn right (pixel y points down)
@@ -54,7 +55,7 @@ namespace OpenZ.Sim
             {
                 b = Blocker(a, ox + hw, oy + hh, nx + hw, ny + hh);
                 if (b == null) { s.sideSince = -1; LaneEnter(a, ox, oy, nx, ny); return true; }
-                double bl = Math.Sqrt(b.Dx * b.Dx + b.Dy * b.Dy);
+                double bl = Math.Sqrt((float)((float)(b.Dx * b.Dx) + (float)(b.Dy * b.Dy)));
                 following = Moving(b) && !b.PathHeld && bl > 1e-6 && (b.Dx * hx + b.Dy * hy) > 0.5 * bl;
                 if (!following && GroupQueue(a, b, hx, hy)) following = true;                  // DV44: behind a unit of its own group order: queue
                 if (!following && MateQueue(a, b)) { if (NearGoalBlocked(a, b, out bool arrMate)) { if (arrMate) s.arrive = true; Hold(a, arrMate ? ZPathWait.Arrived : ZPathWait.Held, b); return false; } following = true; }   // DV44 (ZCommit.Follow.cs)
@@ -104,23 +105,36 @@ namespace OpenZ.Sim
         {
             ZObject best = null; double bestD = double.MaxValue;
             double sx = ncx - ocx, sy = ncy - ocy, sl = Math.Sqrt(sx * sx + sy * sy);
+            double kfB2 = KfGateBound2(a);                                                    // 1.6 kit perf16_simfast: +inf when off (Sim/ZWorld.OzFastTick.cs)
             foreach (var b in near)
             {
+                if (kfOn) { double kx = ncx - CX(b), ky = ncy - CY(b); if (kx * kx + ky * ky >= kfB2) continue; }   // 1.6 kit perf16_simfast: the old distance test below would skip it too
                 if (b == a || !Separable(b) || PairExempt(a, b)) continue;
                 if (PassesOwn(a, b)) continue;                                                // vehicles first: a robot of its own team never blocks a vehicle on an order (ZYield.cs)
                 // (a leader's own minions behind it never block it: the same-direction rule below lets it walk on)
                 if (W.Time < b.PS.ghostUntil && !Static(b)) continue;
                 if (b.Leader == a && b.InFormation) continue;                                 // DV24: the leader walks on, its minions in the V make room
-                if (MatesPass(a, b) && (MateStepOk(a, b, ncx, ncy) || MateWaitsFor(a, b, ncx, ncy))) continue;   // DV44: the squad's follow keeps its members apart (ZCommit.Follow.cs); A/B fix 8: not a mate that waits for it (ZPathV3.Owner.cs)
+                if (MatesPass(a, b) && (MateStepOk(a, b, ncx, ncy) || MateWaitsFor(a, b, ncx, ncy))) continue;                                                                                                                                            
                 if (b.Leader == a && a.HumanDirectOrder) continue;                            // DV16: a squad on a direct order: the leader never queues behind its own minion
                 double min = GateSpacing(a, b) * CloseShare(a, b), bx = CX(b), by = CY(b);     // b49: two units of one team on an order, in a tight place or after pressing each other: closer (ZCalm.cs)
                 double dnx = ncx - bx, dny = ncy - by, dn2 = dnx * dnx + dny * dny;
                 if (dn2 >= min * min) continue;
+                // The selected tile can hug a stationary friendly chassis. Drop
+                // the one-pixel steering buffer, never the physical separation.
+                if (CanSkirtHull(a, b))
+                {
+                    int radius = MinSpacing(a, b);
+                    // Only use this tangent on a pass, never while driving straight
+                    // at the hull (including a crew boarding after the search).
+                    double vx = a.PathTargetX - ocx, vy = a.PathTargetY - ocy;
+                    double leg = vx * vx + vy * vy, cross = vx * dny - vy * dnx;
+                    if (dn2 >= radius * radius && leg > 0 && cross * cross >= leg * (radius - 1) * (radius - 1)) continue;
+                }
                 double dox = ocx - bx, doy = ocy - by, do2 = dox * dox + doy * doy;
                 if (dn2 >= do2 - 1e-9) continue;                                          // not getting closer: allowed
                 if (sl > 1e-9 && Moving(b))
                 {                                                                         // traffic that is not head-on (b's intended heading): right of way
-                    double bl = Math.Sqrt(b.Dx * b.Dx + b.Dy * b.Dy);
+                    double bl = Math.Sqrt((float)((float)(b.Dx * b.Dx) + (float)(b.Dy * b.Dy)));
                     if ((b.Dx * sx + b.Dy * sy) > -0.5 * bl * sl)
                     {                                                                     // ahead / behind along the pair's mean heading (a merge)
                         double mx = sx / sl + b.Dx / bl, my = sy / sl + b.Dy / bl, ml = Math.Sqrt(mx * mx + my * my);
@@ -144,12 +158,15 @@ namespace OpenZ.Sim
         {
             if (b.Owner != a.Owner) return false;
             if (a.PathMode == WpMode.ForceMove)
-            {                                                                              // leaving a factory: any spot just outside the door will do,
+            {
+                if (ZWorld.IsLavaWalk(a.Waypoints[0])) return a.Waypoints[0].refId == ZWorld.RefLavaIn && W.InLavaNow(a) && (a.PathTargetX - CX(a)) * (a.PathTargetX - CX(a)) + (a.PathTargetY - CY(a)) * (a.PathTargetY - CY(a)) <= 24 * 24;   // DV152: a walk in ends at a team-mate only in the lava (ZWorld.Lava.cs)
+                                                                                           // leaving a factory: any spot just outside the door will do,
                 double ex = a.PathTargetX - CX(a), ey = a.PathTargetY - CY(a);             // but not on top of its squad (it came out stacked)
                 return ex * ex + ey * ey <= 24 * 24 && ImpassCount(a, a.LocX, a.LocY) == 0 && !Overlapping(a);
             }
             if (a.PathMode != WpMode.Move) return false;
             var aw = a.Waypoints[0];
+            if (W.NeedsFlagContact(a, aw)) return false;
             if (aw.refId == RefStepAside || aw.refId == RefBackOff || aw.refId == RefBay) return false;   // making way / to a bay: must really get there
             if (b.PS.wait == ZPathWait.Lane || b.PS.wait == ZPathWait.Bridge) return false;
             bool standing = !Moving(b) || b.PathHeld;
@@ -158,6 +175,8 @@ namespace OpenZ.Sim
             var (gx, gy) = a.PathFinalPoint;
             double da = a.PathRemaining();                                                 // along the path: no arriving through a wall
             double db = Math.Sqrt((CX(b) - gx) * (CX(b) - gx) + (CY(b) - gy) * (CY(b) - gy));
+            // A parked Jeep partway along a short order is not a teammate at its goal.
+            if (aw.playerGiven && CanSkirtHull(a, b) && db > GateSpacing(a, b)) return false;
             double radius = aw.refId == RefRegroup ? 32 : ArriveRadius;                     // a minion rejoining its leader gets close
             return da <= radius && db <= da + 2 && !ParkingInLane(a, gx, gy, da);         // never park on a bridge / in a gap short of the goal
         }
@@ -442,16 +461,16 @@ namespace OpenZ.Sim
                 Near(a.CenterX, a.CenterY, MaxQuery, near);
                 ZObject b = null;
                 foreach (var c in near)
-                    if (c != a && c.Id < a.Id && Separable(c) && !PairExempt(a, c) && !OwnHull(a, c) && !PassesOwn(c, a) && Math.Abs(CX(c) - CX(a)) < 1.5 && Math.Abs(CY(c) - CY(a)) < 1.5) { b = c; break; }   // (vehicles first: a vehicle on the pixel of a robot of its team is never the one that is moved off it, ZYield.cs)
+                    if ((!kfOn || (Math.Abs(CX(c) - CX(a)) < 1.5 && Math.Abs(CY(c) - CY(a)) < 1.5)) /* 1.6 kit perf16_simfast */ && c != a && c.Id < a.Id && Separable(c) && !PairExempt(a, c) && !OwnHull(a, c) && !PassesOwn(c, a) && Math.Abs(CX(c) - CX(a)) < 1.5 && Math.Abs(CY(c) - CY(a)) < 1.5) { b = c; break; }   // (vehicles first: a vehicle on the pixel of a robot of its team is never the one that is moved off it, ZYield.cs)
                 if (b == null) continue;
-                double vl = Math.Sqrt(a.Dx * a.Dx + a.Dy * a.Dy), hx = vl > 1e-6 ? a.Dx / vl : 0, hy = vl > 1e-6 ? a.Dy / vl : -1;
+                double vl = Math.Sqrt((float)((float)(a.Dx * a.Dx) + (float)(a.Dy * a.Dy))), hx = vl > 1e-6 ? a.Dx / vl : 0, hy = vl > 1e-6 ? a.Dy / vl : -1;
                 double r = GateSpacing(a, b) + 1;
                 int flip = ((a.MemberIndex + a.Id) & 1) == 0 ? 1 : -1;
                 bool done = false, walking = Walking(a);
                 for (int k = 0; k < 64 && !done; k++)
                 {                                                                             // 8 directions x 1, then 16 x 1.5 / 2 / 2.5 spacings
                     double deg = k < 8 ? UnstackAngles[k] : (k < 24 ? UnstackAngles2[k - 8] : k < 40 ? UnstackAngles2[k - 24] : UnstackAngles2[(k - 40) % 16]);
-                    if (walking && Math.Abs(deg) < 90) continue;
+                    if (walking && Math.Abs(deg) < 90) continue;                                                                                           
                     double ang = deg * flip * Math.PI / 180;                                  // behind, then beside, never in front first
                     double ux = hx * Math.Cos(ang) - hy * Math.Sin(ang), uy = hx * Math.Sin(ang) + hy * Math.Cos(ang);
                     double rr = r * (k < 8 ? 1 : k < 24 ? 1.5 : k < 40 ? 2 : 2.5);
@@ -484,8 +503,10 @@ namespace OpenZ.Sim
             foreach (var a in units)
             {
                 Near(a.CenterX, a.CenterY, MaxQuery, near);
+                double kfP2 = KfPushBound2(a);                                                // 1.6 kit perf16_simfast: +inf when off (Sim/ZWorld.OzFastTick.cs)
                 foreach (var b in near)
                 {
+                    if (kfOn) { double kx = CX(a) - CX(b), ky = CY(a) - CY(b); if (kx * kx + ky * ky >= kfP2) continue; }   // 1.6 kit perf16_simfast: the old lim test below would skip it too
                     if (b.Id <= a.Id || !Separable(a) || !Separable(b) || PairExempt(a, b)) continue;
                     if (MinionsTogether(a, b) && !MatesOverlap(a, b)) continue;                // DV44: spaced by the squad's follow (MateCap); a real overlap is still pushed
                     double min = MinSpacing(a, b) * CloseShare(a, b), dx = CX(a) - CX(b), dy = CY(a) - CY(b), d2 = dx * dx + dy * dy;   // b49 (ZCalm.cs)
@@ -509,7 +530,7 @@ namespace OpenZ.Sim
                 double fhx = 0, fhy = 0;                                                  // heading of a walking unit (0 = standing)
                 if (Walking(o))
                 {                                                                         // a walking unit is only ever pushed sideways: never faster
-                    double vl = Math.Sqrt(o.Dx * o.Dx + o.Dy * o.Dy), hx = o.Dx / vl, hy = o.Dy / vl, f = px * hx + py * hy;   // than Zod, never
+                    double vl = Math.Sqrt((float)((float)(o.Dx * o.Dx) + (float)(o.Dy * o.Dy))), hx = o.Dx / vl, hy = o.Dy / vl, f = px * hx + py * hy;   // than Zod, never
                     double full = Math.Sqrt(px * px + py * py);                           // held back (no push-back livelock with the gate)
                     px -= f * hx; py -= f * hy;
                     double lat = Math.Sqrt(px * px + py * py);
@@ -519,6 +540,7 @@ namespace OpenZ.Sim
                 double l = Math.Sqrt(px * px + py * py);
                 if (l < 1e-6) continue;
                 if (l > cap) { px *= cap / l; py *= cap / l; }
+                                                                                                                                    
                 // axis-only or turned lateral push has a forward part, which would move the unit faster than its Zod speed)
                 if (TryNudgeFwd(o, px, py, fhx, fhy) || TryNudgeFwd(o, px, 0, fhx, fhy) || TryNudgeFwd(o, 0, py, fhx, fhy) || TryNudgeTurned(o, px, py, fhx, fhy)) { s.lastPushed = W.Time; if (o.IsMoving) s.reaim = true; }
                 else
@@ -625,9 +647,9 @@ namespace OpenZ.Sim
         /// direction from the ids.</summary>
         static (double, double) CoincidentDir(ZObject a, ZObject b)
         {
-            double al = Math.Sqrt(a.Dx * a.Dx + a.Dy * a.Dy), bl = Math.Sqrt(b.Dx * b.Dx + b.Dy * b.Dy);
+            double al = Math.Sqrt((float)((float)(a.Dx * a.Dx) + (float)(a.Dy * a.Dy))), bl = Math.Sqrt((float)((float)(b.Dx * b.Dx) + (float)(b.Dy * b.Dy)));
             int sign = ((a.Id + b.Id) & 1) == 0 ? 1 : -1;
-            if (al > 1e-6 && bl > 1e-6 && (a.Dx * b.Dx + a.Dy * b.Dy) > 0.5 * al * bl)
+            if (al > 1e-6 && bl > 1e-6 && (float)((float)(a.Dx * b.Dx) + (float)(a.Dy * b.Dy)) > 0.5 * al * bl)
                 return (-a.Dy / al * sign, a.Dx / al * sign);
             double ang = ((a.Id * 7919 + b.Id * 104729) % 360) * Math.PI / 180;
             return (Math.Cos(ang), Math.Sin(ang));

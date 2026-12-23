@@ -6,20 +6,74 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/OpenZ/Scenes/Intro.unity
-    guid: a7711a4056b6f084880a8863668fd59f
-  - enabled: 1
     path: Assets/OpenZ/Scenes/MainMenu.unity
     guid: 33ad50a09c3e51e418522f4ad26f8cb0
   - enabled: 1
+    path: Assets/OpenZ/Scenes/L01_VirginSoldiers.unity
+    guid: 3a5e5edca64ae5243942154bd534b1c9
+  - enabled: 1
     path: Assets/OpenZ/Scenes/L02_Desert.unity
     guid: b9a5bc322277035499acd0cfebdcf2c3
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L03_DeathValley.unity
+    guid: f8871285064ff174d9c7a7611c0ab7f1
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L04_DesertIslands.unity
+    guid: de294eccbae6e2a47897182c792fdc29
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L05_Volcanic.unity
+    guid: bb2d6788d50de98468e85b51e82c987f
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L06_Volcanic.unity
+    guid: e7bc5d879911f3b4aa20b81548b9eed1
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L07_Volcanic.unity
+    guid: 1b1ab9461d8937e4f998804d1fdddf43
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L08_Volcanic.unity
+    guid: 3d15386c5ba97ac408afac5efec3c24f
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L09_Arctic.unity
+    guid: 6049245a0e587af4ab48ac66a8bcd181
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L10_TheWall.unity
+    guid: f2a6913a9b1b0d646b47738fd1884f38
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L11_Arctic.unity
+    guid: cbbf015cde6b5ea438603711f90bbffb
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L12_Arctic.unity
+    guid: 12c2a58546853f547a40755cdcf830c7
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L13_Jungle.unity
+    guid: 43cc7099d471fb243a03423a65163d03
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L14_Jungle.unity
+    guid: 9d174a507307f194695fc1249b041d5c
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L15_Jungle.unity
+    guid: fc7d365410c3c2b4fb62ec442d02a1c6
   - enabled: 1
     path: Assets/OpenZ/Scenes/L16_Jungle.unity
     guid: fae7b179a4fd9c3449631870c35ef356
   - enabled: 1
     path: Assets/OpenZ/Scenes/L17_CarPark.unity
     guid: ffba38b6cda45a14d8bfa0ae2118e79e
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L18_BridgeGame.unity
+    guid: 93a2443defb93fc4abaff8ec66d183c7
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L19_Mayhem.unity
+    guid: e97c7b32a69702a49a32ea3daeafc0a0
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/L20_Z.unity
+    guid: 7393fd2c42e2677498e96efc733f02d8
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/Intro.unity
+    guid: a7711a4056b6f084880a8863668fd59f
+  - enabled: 1
+    path: Assets/OpenZ/Scenes/UE_Playground.unity
+    guid: b9f9b474c843a704cbc4bac4c841a94e
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

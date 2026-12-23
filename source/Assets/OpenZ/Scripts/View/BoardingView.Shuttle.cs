@@ -5,21 +5,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's squad on its rear ramp (rule DV118; the ramp is a rule state, ShuttleRearDoor draws it). The rules walk
-    /// the squad to its back slots and board it at the ramp foot in one tick, with the moment each figure reaches the foot
-    /// (ZObject.ShuttleFootTimes, sim seconds, squad order); the view walks each figure (a ghost, as for the APC) from where it stood to
-    /// the foot so that it arrives exactly then, up the ramp in single file (0.55 s apart), through the doorway, along the aisle and
-    /// onto its bench (filled from the front), shrinking on the upper ramp to the bay's fit (ShuttleRearDoor.FitHeight). The seated
-    /// figures stay on their benches until the ramp has shut (the rules keep it down until the last one sits). EXIT: the passengers sit on
-    /// the benches nearest the doorway while the ramp drops, then stand up one after the other (each leaves its seat
-    /// ShuttleRampOutSec before the moment the rules give for it to step off the foot), walk down the ramp and on to their own robot
-    /// standing on its back slot. Every figure that steps onto or off the ramp's foot gives a small metal step (the crew clank bank,
-    /// quiet). Destroyed with the squad aboard: their bodies tumble out with the pieces (<see cref="ShuttleCrewLost"/>). View only.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                           
+                                                                                                                                         
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                           
+                                                                                                                     
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                    
+                  
     public partial class BoardingView
     {
-        /// <summary>Proof: ramp step clanks, figures flung at a break-up, seated waiting figures put on the benches for an exit.</summary>
+                                                                                                                                           
         public static int ShuttleSteps, ShuttleBodies, ShuttleWaiting, ShuttleFootLate;
         /// <summary>Per robot type: full height (m) and the fit scale in the shuttle's bay.</summary>
         public static readonly Dictionary<string, Vector2> ShuttleFitLog = new Dictionary<string, Vector2>();
@@ -42,7 +42,7 @@ namespace OpenZ
 
         static float Sum(List<Key> keys, int from, int to) { float t = 0f; for (int i = Mathf.Max(1, from); i <= to && i < keys.Count; i++) t += keys[i].dur; return t; }
 
-        /// <summary>BuildEnter, the shuttle: the walk to the ramp foot, up the ramp, the doorway, the aisle, the bench.</summary>
+                                                                                                                                  
         void BuildShuttleEnter(Ghost g, Func<Vector3> S, ShuttleRearDoor d)
         {
             var r = g.rig; var keys = g.keys;
@@ -90,8 +90,8 @@ namespace OpenZ
             float d0 = g.footT; g.footT *= s; g.total -= d0 - g.footT; g.scaleT0 -= d0 - g.footT; g.delay = 0f;
         }
 
-        /// <summary>BuildExit, the shuttle: up from the bench, the aisle, the doorway, down the ramp (ShuttleRampOutSec from the seat to the
-        /// foot, the rules' time), then on to its own robot.</summary>
+                                                                                                                                             
+                                                                       
         void BuildShuttleExit(Ghost g, Func<Vector3> to, ShuttleRearDoor d, int fitK0)
         {
             var r = g.rig; var keys = g.keys; int k = Mathf.Max(0, g.seatK);
@@ -133,8 +133,8 @@ namespace OpenZ
             if (waitingSeats.TryGetValue(g.seatK, out var wait)) { if (wait) { waitingHips.Remove(wait); Destroy(wait); } waitingSeats.Remove(g.seatK); }   // the waiting figure on that seat becomes this ghost
         }
 
-        /// <summary>StepGhost hook (before the ghost's time moves on): the ramp foot's step clank as a figure steps onto it (boarding) or
-        /// off it (exit), and the shuttle's walking figures this frame (for <see cref="ShuttleCrewLost"/>).</summary>
+                                                                                                                                          
+                                                                                                                      
         void ShuttleGhostStep(Ghost g, Rig r)
         {
             if (r == null || r.obj == null || !r.obj.IsShuttle || g.seatK < 0) return;
@@ -144,7 +144,7 @@ namespace OpenZ
             if (g.footT > 0f && last < g.footT && g.time >= g.footT && r.view && sounds && CombatAudio.I)
             {
                 var at = g.go ? g.go.transform.position : r.root.position;
-                CombatAudio.I.PlayPitched("crew_step", at, 0.35f, 0.12f, r.obj.Id, 1.3f, OzSoundV3.BankCrewIn); ShuttleSteps++;   // K256e (review M6e): 0.15 -> 0.35, heard at 7 m (>= 0.12 in the sound log)
+                CombatAudio.I.PlayPitched("crew_step", at, 0.35f, 0.12f, r.obj.Id, 1.3f, OzSoundV3.BankCrewIn); ShuttleSteps++;                                                                               
             }
             ghostLast[g] = g.time;
             if (ghostLast.Count > 64) { var dead = new List<Ghost>(); foreach (var kv in ghostLast) if (kv.Key.done) dead.Add(kv.Key); foreach (var x in dead) ghostLast.Remove(x); }

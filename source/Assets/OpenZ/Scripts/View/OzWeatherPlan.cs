@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// weather_l17_v1: the storm plan of one night, VIEW ONLY. Pure C# (no UnityEngine) so the offline harness runs exactly this
-    /// code. Its own SplitMix64 generator seeded per (match, night): never UnityEngine.Random, never the sim RNG, never ZWorld
-    /// state; the storm has no effect on gameplay.
-    /// <list type="bullet">
-    /// <item>chance per night (default 20 %); the shower starts in the moonlit night window (DayNight 0.47 .. 0.84) so it
-    /// fades in and out inside the night</item>
-    /// <item>total length 60-120 s game time incl. ~10 s fade in and ~10 s fade out; intensity swells slowly (0.8-1.0) in between</item>
-    /// <item>2-5 lightning flashes spread over the shower (one per slot, jittered, never two within 40 % of a slot), at most
-    /// one close strike (the only one that may draw a bolt), one mid, the rest far; plus 1-2 far rumbles with a faint glow</item>
-    /// <item>thunder delay = distance / 343 m/s, clamped to 0.8-4 s</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                               
+                                                   
+                            
+                                                                                                                          
+                                                
+                                                                                                                                         
+                                                                                                                             
+                                                                                                                                  
+                                                                           
+               
+                  
     public sealed class OzStormPlan
     {
         public const int Far = 0, Mid = 1, Close = 2, Rumble = 3;
@@ -43,10 +43,10 @@ namespace OpenZ
     public static class OzWeatherPlan
     {
         public const float NightFrom = 0.47f, NightTo = 0.84f;        // storm window inside NightGrade's full night (0.52-0.84 +- fades)
-        public const float NightStart = 0.46f, NightEnd = 0.86f;      // a new "night" (plan) begins when the clock enters 0.46
+        public const float NightStart = 0.46f, NightEnd = 0.86f;                                                               
         public const float SoundSpeed = 343f;
 
-        /// <summary>SplitMix64 (Steele, Lea, Flood 2014): tiny, portable, identical on Mono and .NET.</summary>
+                                                                                                                
         public struct Rng
         {
             ulong s;
@@ -78,7 +78,7 @@ namespace OpenZ
             return p;
         }
 
-        /// <summary>A storm right now (ForceStorm, Play proofs): same rules, chosen length.</summary>
+                                                                                                      
         public static OzStormPlan Forced(ulong seed, float total, float fade = 10f)
         {
             var r = new Rng(seed);

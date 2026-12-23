@@ -5,27 +5,28 @@ namespace OpenZ.Sim
     /// <summary>DV45 tesla gatling state (ZObject.ElPhase): charged (ready), winding up to a bolt, recharging after one.</summary>
     public enum ElectroPhase { Charged = 0, Windup = 1, Recharging = 2 }
 
-    /// <summary>
-    /// Z had six robot types and no weapon that stuns (zobject.cpp:2102-2213 only removes health). The Electrobot is a
-    /// seventh robot: squad of 1, the Tough's health (3378 HP), the Sniper's range (144 px), move 12 px/s (the Tough's), built after
-    /// the Laser with the Laser's 179 s. Its tesla gatling is a direct hit (no missile, no splash, no hit roll: lightning never misses,
-    /// but it needs Zod's engage rules and a clear line, DV23) of the Tough rocket's 1666 HP, on a tick-exact cycle: a 0.35 s windup,
-    /// the bolt, a 3.65 s recharge (4.00 s = 400 ticks bolt to bolt). A bolt that does not kill stuns a robot or a vehicle for 15.00 s
-    /// (1500 ticks): it cannot move (its orders wait) but it still fires at enemies in range. Cannons, the DV41 fort defender and other
-    /// Electrobots (D4) are never stunned. He never picks up grenades, never snipes drivers, never damages buildings, rocks or bridges
-    /// (no explosives, like the Laser) and never auto-enters a vehicle or cannon (D7).
-    /// <para>Determinism (multiplayer rule): sim ticks only (<see cref="ZWorld.TickIndex"/>, never float time), no Zod rand() draw by the
-    /// weapon or the stun, the view never writes any of it. The stun is an END TICK (not a countdown), so the tick a unit moves again
-    /// does not depend on object order. A stunned unit draws nothing new either: no dodge, no scuffle nudge, no idle auto-grab.</para>
-    /// <para>Events for the view (appended to ZEventType, existing ordinals unchanged): ElectroCharge (windup start), ElectroBolt
-    /// (value = HP removed, radius = recharge ticks, flag = stunned, flag2 = killed), ElectroFizzle, ElectroReady, StunStart,
-    /// StunRefresh, StunPulse (value = whole seconds left), StunEnd (flag = ended early). Per-frame state: ElPhase, ElectroCharge01,
-    /// Stunned, StunTicksLeft, LastZapHit.</para>
-    /// Switches (static like the other deviations; ZGame sets them at every start): ZWorld.ElectrobotDeviation (build lists, PlayerPrefs
-    /// oz_electrobot), ZWorld.ElectrobotBotDeviation (DV46 CPU, ZBot.Electrobot.cs, oz_electrobot_cpu), both off in 'Zod exact'
-    /// (oz_zod_exact = 1) and in every Zod row of the parity report. With both off no Electrobot can exist and the sim is the previous
-    /// build bit for bit.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                       
+                                                                                       
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                              
+                                                                                                                                     
+                                                  
+                                                                                                                                         
+                                                                                                                                
+                                                                                                                                       
+                          
+                  
     public static class ZElectro
     {
         public const string Type = "electrobot";
@@ -68,7 +69,7 @@ namespace OpenZ.Sim
         /// weapon, vapc.cpp:266-342; D13).</summary>
         public bool IsElectroWeapon => IsElectrobot || (Kind == ZKind.Vehicle && Type == "apc" && Drivers.Count > 0 && CrewWeaponType == ZElectro.Type);
         /// <summary>D7: he enters vehicles and cannons only on a direct order (no idle auto-grab, the CPU never sends him).</summary>
-        public bool NoAutoEnter => (ZWorld.ElectrobotNoAutoEnter && IsElectrobot) || HeroNoAutoBoard;   // KH (item 186): the heroes board only on the player's order too (Sim/ZHeroSquad.Kh.cs)
+        public bool NoAutoEnter => (ZWorld.ElectrobotNoAutoEnter && IsElectrobot) || HeroNoAutoBoard || IsEvilZod;   // KH (item 186): the heroes board only on the player's order too (Sim/ZHeroSquad.Kh.cs)
 
         /// <summary>View: 0..1 over the recharge (1 = charged, also during the windup).</summary>
         public double ElectroCharge01
@@ -108,6 +109,7 @@ namespace OpenZ.Sim
             {
                 if (!CanAttackObject(t)) { Disengage(); return; }
                 if (LosHoldShot(t)) return;                                                   // DV23: no line, no windup (disengages)
+                if (pointInputSide != Team.Neutral && YieldPointRound(t)) return;
                 elPhase = ElectroPhase.Windup; elRelease = now + Math.Max(0, ZElectro.WindupTicks); elTarget = t.Id;
                 World.Emit(ZEventType.ElectroCharge, this, t, t.CenterX, t.CenterY, (float)ZElectro.Seconds(elRelease - now), (int)(elRelease - now));
                 if (now < elRelease) return;
@@ -194,7 +196,7 @@ namespace OpenZ.Sim
         {
             if (stunEnd < 0) return false;
             if (World.TickIndex >= stunEnd) { EndStun(false); return false; }
-            if (Owner == Team.Neutral || KillAt >= 0 || PathInBuildingStage) { EndStun(true); return false; }
+            if (Owner == Team.Neutral || KillAt >= 0 || PathInBuildingStage) { EndStun(true); return false; }                                                      
             StopMove(); IsRunning = false; fortRush = false;
             PS.wait = ZPathWait.None; PS.heldTicks = 0;
             ProcessServerLid(time);
@@ -208,19 +210,25 @@ namespace OpenZ.Sim
             ProcessAttackDamage(time, LastAttackPlayerGiven);
             CraneGunStep(time);
             DriverFireStep(time);                                                             // DV87: the hatch driver of a stunned tank fires too
+            MechHandGunStep(time);                                                            // DV146: the stunned mech's hand gun too (ZObject.MechHandGun.cs)
             long left = stunEnd - World.TickIndex;
             if (left % 100 == 0) World.Emit(ZEventType.StunPulse, this, null, CenterX, CenterY, left / 100);
             return true;
         }
 
-        /// <summary>The stun ends (its tick, or early: owner change, deleted). The unit resumes its orders as a fresh start of the same
-        /// waypoint from where it stands (Zod's new-waypoint path, zobject.cpp:2709-2733), and the pathing layer's stuck clocks restart,
-        /// so 15 s of standing never count as stuck, frozen or jammed.</summary>
+                                                                                                                                        
+                                                                                                                                         
+                                                                                 
         void EndStun(bool early)
         {
             if (stunEnd < 0) return;
             stunEnd = -1; stunLastEnd = World.TickIndex; stunBy = -1; stunChainStart = -1;
             World.Emit(ZEventType.StunEnd, this, null, CenterX, CenterY, 0, 0, early);
+            RejoinRoute();
+        }
+
+        void RejoinRoute()
+        {
             var s = PS; double now = World.Time;
             s.lastProgress = now; s.stillX = double.NaN; s.rebase = true; s.trafficSince = -1; s.heldTicks = 0; s.wait = ZPathWait.None;
             s.sideSince = -1; s.bridge.jamSince = now; s.bridge.jamX = CenterX; s.bridge.jamY = CenterY;
@@ -230,33 +238,39 @@ namespace OpenZ.Sim
         /// <summary>ZWorld.ResetObjectTeam (driver sniped, crew ejected, capture): a unit that changes hands is no longer stunned.</summary>
         internal void ClearStun(bool early) => EndStun(early);
 
-        bool stunWait;
-        /// <summary>ProcessMoveWP, before the DV24 V (and DV44's trail): a minion whose squad leader is stunned waits where it stands
-        /// while it holds the leader's own cloned MOVE (Zod's CloneMinionWayPoints), so the squad never walks on without him. Without it
-        /// a minion that was not in the V (lagging, or the V not formed yet) walked its own path to the goal alone and took the leader's
-        /// spot there (the harness: a pyro squad's leader then ended its order 22 px short). An attack-move still engages first
-        /// (CheckAttackTo runs before). The wait counts as progress for the stuck guard (no give-up); when the leader moves again the
-        /// minion re-plans from where it stands (like the leader, EndStun) and the V / trail takes over. Only with a stunned leader,
-        /// so with DV45 off it never acts; no rand() draw.</summary>
-        bool StunWaitForLeader()
+        // A ground click near the source of the bolt is a push. Keep the actual order.
+        // Fire from legal range and carry on when the contact ends. No chase, path
+        // replacement, attack while walking, or interception of retreats/other orders.
+        bool coveringStun;
+        bool CoverStunnedLeader(ZWaypoint wp, bool isNew)
         {
-            var l = Leader;
-            bool wait = IsMinion && l != null && !l.Destroyed && l.KillAt < 0 && l.Stunned && Kind == ZKind.Robot && Waypoints.Count > 0
-                        && l.Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Move && l.Waypoints[0].Equals(Waypoints[0]);
-            var s = PS;
-            if (wait)
+            if (isNew) coveringStun = false;
+            if (Leader != null && Leader.Stunned && !Leader.Destroyed && Leader.KillAt < 0 &&
+                wp.playerGiven && !wp.attackTo && !HoldPosition && Leader.Waypoints.Count != 0 &&
+                wp.Equals(Leader.Waypoints[0]))
             {
-                StopMove(); IsRunning = false;
-                s.lastProgress = World.Time; s.stillX = double.NaN; s.heldTicks = 0; s.wait = ZPathWait.None;
-                stunWait = true;
-                return true;
+                var t = World.Get(Leader.StunById);
+                if (t != null && t.Owner != Team.Neutral && t.KillAt < 0 && t.IsElectroWeapon && CanAttackObject(t)
+                    && Within(wp.x, wp.y, t.CenterX, t.CenterY, 80)
+                    && Dist(wp.x,wp.y,t.CenterX,t.CenterY) < Dist(Leader.CenterX,Leader.CenterY,t.CenterX,t.CenterY)
+                    && (wp.refId < 0 || World.Get(wp.refId)?.Type == "flag"))
+                {
+                    if (WithinAttackRadius(t))
+                    {
+                        StopMove(); IsRunning = false; Engage(t);
+                        PS.lastProgress = World.Time; PS.stillX = double.NaN;
+                        coveringStun = true;
+                        return true;
+                    }
+                    if (!coveringStun && Stamina >= 1 && !ShowDamaged) IsRunning = true;
+                }
             }
-            if (!stunWait) return false;
-            stunWait = false;                                                                 // the leader moves again (or the order changed): re-plan from here
-            s.lastProgress = World.Time; s.rebase = true;
-            if (Waypoints.Count > 0) PathReissue();
+            if (!coveringStun) return false;
+            coveringStun = false;
+            PathReissue();
             return true;
         }
+
     }
 
     public sealed partial class ZWorld
@@ -265,25 +279,25 @@ namespace OpenZ.Sim
         /// (no float drift, the same index for every object within a tick).</summary>
         public long TickIndex { get; private set; }
 
-        /// <summary>DV45 (electrobot_v1): the Electrobot is in the fort / robot factory build lists (levels 4-5, after the Laser). OFF =
-        /// Zod's build lists (ZBuildLists), no Electrobot. PlayerPrefs oz_electrobot; off in 'Zod exact' and in the parity Zod rows.</summary>
+                                                                                                                                         
+                                                                                                                                               
         public static bool ElectrobotDeviation = true;
-        /// <summary>DV46 (electrobot_v1): the CPU builds one Electrobot at a time (ZBot.Electrobot.cs). Needs DV45. PlayerPrefs
-        /// oz_electrobot_cpu; off in 'Zod exact'.</summary>
+                                                                                                                                
+                                                            
         public static bool ElectrobotBotDeviation = true;
         /// <summary>DV72: the CPU's Electrobot leaves with another unit of his team (ZBot.Electrobot.cs, ElectrobotEscort). Needs DV46.
         /// ZGame turns it on at every start (off in 'Zod exact'); headless checks keep the previous rounds unless they switch it on.</summary>
         public static bool ElectrobotEscortDeviation = false;
-        /// <summary>
-        /// in the ROBOT FACTORY lists at every level (after the Laser at 4-5, after the last robot below), so he can be built on L02
-        /// (whose producers are levels 0-1) on every difficulty; forts keep levels 4-5. Needs DV45. PlayerPrefs oz_electrobot_all_levels;
-        /// off in 'Zod exact' and in the parity Zod rows (DV45 off there = Zod's lists whatever this says).</summary>
+                                                                                                                                         
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                                      
         public static bool ElectrobotAllLevels = false;
-        /// <summary>
-        /// false = stunnable like everyone (checked by the harness).</summary>
+                                                                                                                                
+                                                                               
         public static bool ElectrobotImmune = true;
-        /// <summary>
-        /// false = Zod's idle auto-grab and the CPU's enter orders apply to him too (checked by the harness).</summary>
+                                                                                                                                        
+                                                                                                                        
         public static bool ElectrobotNoAutoEnter = true;
 
         /// <summary>DV45 statistics of this world (checks, harness, probe).</summary>

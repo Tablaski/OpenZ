@@ -3,22 +3,23 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: the gravel paths from the doors (every factory, the repair bays, the radars, both forts' gates) to the nearest
-    /// main road. They are drawn by the ground shader (Shaders/JungleGround.shader, OZJLayers, after the height blend): a gravel
-    /// picture of its own (grey pebbles of mixed sizes on pale earth, 160 points per metre like the ground's layers) is laid over
-    /// the grass and the verge where the path picture says so, softly (the grass shows through a little), in loose drifts with
-    /// pale bare-earth lanes between them, ragged overgrown edges with a brownish bare-earth margin, pebbles thinning out one by
-    /// one into the grass and a few grass tufts inside. No wheel ruts, no specks. No road tile,
-    /// no studs, no kerb, no rule: units, paths and the map are untouched.
-    /// This sets the shader's globals on level 16 and takes them away on every other level:
-    ///   the path picture (Resources/OpenZ/Ground/L16_gravel_tracks.png, 8 points per metre over the map's tiles: R the path,
-    ///   G the pebble density, B the bare-earth margin), the gravel pictures (L16_gravel_stones.png: pebble colour, A = each pebble's rank;
-    ///   L16_gravel_stones_aux.png: pebble cover, contact shadow, earth detail), the strength, the earth and verge colours (stored
-    ///   values, as the ground's own tints) and the fade with distance (full under 0.075, none over 0.1 ground metres per screen
-    ///   point, as the road wear: the standard zoom is fully in, nothing pops).
-    /// Statics: Play can tune them (Apply() after a change).
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                 
+                                                                                                
+                                                                           
+                                                                                            
+                                                                                                                              
+                                                                                                                                            
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                       
+                                                             
+                  
     public static class OzL16GravelTracks
     {
         public const string PictureRes = "OpenZ/Ground/L16_gravel_tracks";
@@ -27,7 +28,7 @@ namespace OpenZ
         /// <summary>Amount (0 = none), the path's strength in its middle (the rest is the grass showing through), the pebbles'
         /// strength, their contact shadow.</summary>
         public static float Amount = 1f, Strength = 0.72f, Pebbles = 0.80f, Shadow = 0.50f;
-        public static Vector2 Far = new Vector2(0.075f, 0.1f);
+        public static Vector2 Far = new Vector2(1000f, 1001f);   // 1.5 FAILS A7 (kit factory_path_zoom_r3): never fades (was 0.075 / 0.1 m per screen point: the paths went when zoomed out)
         /// <summary>The path's edge: sharpness of the picture's soft ramp, how far the ground's own height moves it (leafy, not a line).</summary>
         public static Vector2 Edge = new Vector2(1.45f, 0.90f);
         /// <summary>Stored colours (the ground's own tint numbers, sRGB): the pale earth, the darker earth patches, the brownish bare-earth margin

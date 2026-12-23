@@ -6,25 +6,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The gun zone's tiles look: the area where a stored gun may stand (GunCover, the placement rule asked spot by spot, as before)
-    /// is drawn as the game's real gun cells (GunCells: one cell = one 2 x 2 tile spot the rule allows, the gun's own footprint;
-    /// the faint "+" in a cell is where the gun's centre stands when it is put there), under a soft deep-green tint, the cells a
-    /// shade lighter than the darker olive channels between them, with thin faint cell borders whose corners are cut at 45 degrees
-    /// with rounded joins, a barely visible "+" where cells meet (a gun may stand centred there too), a thin zone outline with
-    /// L-shaped brackets on its outer corners (and a second, inner L on the corner cell's own corner), and thin frames round
-    /// objects inside the zone. The area's edge is eased (a one-tile stair becomes a soft step, straight edges stay where they
-    /// are) and the outline and the brackets fade out next to the objects the placement rule tests (trees, rocks, huts,
-    /// buildings, guns), so they never run over trunks and roots. One mesh laid on the DRAWN ground (the ground's
-    /// half-metre height lattice that the track marks and the crater patches use, TrackSurface.RenderY, plus the crater bowls,
-    /// CraterField.DentRender), folded exactly as that lattice is folded, lifted <see cref="tileLift"/>, refined to
-    /// <see cref="craterStep"/> where a crater bowl lies; all marks are drawn per pixel by the shader OpenZ/GunZoneTiles from three small tile textures,
-    /// so every line lies on slopes, hills and in craters. It is rebuilt when the rule's answer changes (as before) and when a
-    /// crater appears, eases in or goes inside the zone; the objects' texture is filled again when those objects change. A slow
-    /// sheen runs over the lines and the cells come in from the building (both off in calm mode). Without the shader or the
-    /// drawn heights the plain look (wash and outline) is drawn as before.
-    /// View only: the placement rule and the snapping of the gun are untouched.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                             
+                                                                                                                               
+                                                                                                                        
+                                                                                                                  
+                                                                                                                               
+                                                                                                                    
+                                                                                                                                                         
+                                                                                                                               
+                                                                                                                                
+                                                                                                                            
+                                                                           
+                                                                                
+                  
     public partial class OzGunZone
     {
         [Header("Tiles look")]
@@ -60,8 +60,8 @@ namespace OpenZ
         public GunCells Cells => cells;
         /// <summary>The tiles look draws (its shader is there and it is on).</summary>
         public bool TilesActive => TilesOn;
-        /// <summary>Last build: vertices, triangles, tiles of area, tiles of the outline's strip, tiles refined round a crater, whether
-        /// the heights came from the drawn ground.</summary>
+                                                                                                                                        
+                                                             
         public int TileVertices => tv.Count;
         public int TileTriangles => ti.Count / 3;
         public int TileAreaTiles { get; private set; }
@@ -148,7 +148,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ build
-        /// <summary>Build hook: the tiles look's mesh, cells and textures (false = the plain look builds).</summary>
+                                                                                                                     
         bool BuildTiles(float w)
         {
             if (!TilesOn) return false;
@@ -343,10 +343,10 @@ namespace OpenZ
             return true;
         }
 
-        // ------------------------------------------------------------------ audit
-        /// <summary>Audit hook (Play mode, after the zone was built): the cells against the rule, the mesh against the drawn ground
-        /// at every vertex and at every edge middle and triangle centre (wanted 2 to 6 cm above it, never under it), the shader.
-        /// Appends one line; returns the violations.</summary>
+                                                                                   
+                                                                                                                                    
+                                                                                                                                 
+                                                               
         int TilesAudit(StringBuilder sb, ZWorld w, ZObject b, GunCover c)
         {
             if (!tilesLook) { sb.Append("NOTE tiles look switched off on the component: the plain look is drawn\n"); return 0; }

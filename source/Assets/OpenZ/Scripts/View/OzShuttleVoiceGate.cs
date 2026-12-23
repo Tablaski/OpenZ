@@ -4,18 +4,18 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The rule (FIX_LIST M13, the owner's "Alan's lines are still overlapped by Rachel"):
-    /// <list type="bullet">
-    /// <item>Every Rachel line (every ann_*, whatever its rank) waits while one of Alan's shuttle lines (vo_shuttle_*: "Nice landing!",
-    /// "Touchdown!", "Hot landing!", "Can't land here!", "All aboard!", "Everybody out!") plays, and <see cref="GapSec"/> after it; at most
-    /// <see cref="RachelWaitMaxSec"/> (then she speaks: her queue's own rules drop what is too old).</item>
-    /// <item>A shuttle line asked while Rachel speaks ANY line (or within <see cref="GapSec"/> after her) is HELD, never played under her and
-    /// never ducked: it is said once she has finished (+ <see cref="GapSec"/>), or dropped when it waited longer than
-    /// <see cref="ShuttleHoldMaxSec"/> (no longer to the point). Only the latest held line is kept.</item>
-    /// </list>
-    /// Times are real seconds (the voices' own clock). Nothing changes for any other line.
-    /// </summary>
+                 
+                                                                                           
+                            
+                                                                                                                                        
+                                                                                                                                            
+                                                                                                            
+                                                                                                                                              
+                                                                                                                      
+                                                                                                           
+               
+                                                                                           
+                  
     public sealed class OzShuttleVoiceGate
     {
         public const string ShuttlePrefix = "vo_shuttle_";
@@ -24,10 +24,20 @@ namespace OpenZ
         public static bool IsShuttleLine(string id) => id != null && id.StartsWith(ShuttlePrefix, StringComparison.Ordinal);
 
         bool shuttleOn, rachelOn; float shuttleEnd = -100f, rachelEnd = -100f, holdFrom = -1f;
-        /// <summary>The held shuttle line (null = none), its line filter and the time it was asked.</summary>
+                                                                                                              
         public string HeldId { get; private set; }
         public string HeldFilter { get; private set; }
         public float HeldAt { get; private set; }
+                                                                                                                          
+                                                                                                                                           
+                                                                                                                                          
+                                                      
+        public float HoldExtraSec { get; private set; }
+        public void ExtendHold(float sec) { if (HeldId != null && sec > 0f) HoldExtraSec += sec; }
+                                                                                                                                          
+                                                                                                                                         
+                                                                                 
+        public bool RachelNextFirst;
         /// <summary>Counts: Rachel's frames held back behind a shuttle line, her lines let go by the cap, shuttle lines held, said after her,
         /// dropped (waited too long).</summary>
         public int RachelHeldFrames, RachelCapped, Held, HeldPlayed, HeldDropped;
@@ -55,24 +65,24 @@ namespace OpenZ
             return false;
         }
 
-        /// <summary>Must a shuttle line asked now wait for Rachel (she speaks, or finished less than GapSec ago)?</summary>
+                                                                                                                            
         public bool ShuttleMustWait(float now) => rachelOn || now - rachelEnd < GapSec;
 
         /// <summary>Holds a shuttle line (the latest one replaces an older held one, which is then dropped).</summary>
         public void Hold(string id, string filter, float now)
         {
             if (HeldId != null) HeldDropped++;
-            HeldId = id; HeldFilter = filter; HeldAt = now; Held++;
+            HeldId = id; HeldFilter = filter; HeldAt = now; Held++; HoldExtraSec = 0f;                // 1.4 radar_voice_fix: a new hold, no gaps added yet
         }
 
-        /// <summary>Once a frame after Tick: 0 = nothing to do, 1 = say the held line now (id, filter handed out, the slot emptied), 2 = it
-        /// waited too long and is dropped (id handed out for the log).</summary>
+                                                                                                                                            
+                                                                                 
         public int Poll(float now, out string id, out string filter)
         {
             id = HeldId; filter = HeldFilter;
             if (HeldId == null) return 0;
-            if (now - HeldAt > ShuttleHoldMaxSec) { HeldId = null; HeldFilter = null; HeldDropped++; return 2; }
-            if (ShuttleMustWait(now)) return 0;
+            if (now - HeldAt > ShuttleHoldMaxSec + HoldExtraSec) { HeldId = null; HeldFilter = null; HeldDropped++; return 2; }   // 1.4 radar_voice_fix: + the time the floor's gap held Rachel's lines back (HoldExtraSec)
+            if (ShuttleMustWait(now) || RachelNextFirst) return 0;                                       // 1.4 radar_voice_fix: her waiting line goes first
             HeldId = null; HeldFilter = null; HeldPlayed++;
             return 1;
         }

@@ -3,29 +3,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// component of its own on the shuttle's prefab root (a later unit version keeps it and only raises <see cref="strength"/>).
-    /// From each engine mouth (the model's markers MK_Exhaust_L, MK_Exhaust_R: the middle of the mouth, 7 cm outside its lip) and
-    /// from the two small vents on the roof's rear shoulders (MK_Vent_L, MK_Vent_R) one pale puff every
-    /// <see cref="every"/> seconds: slow, sparse, never a column. A puff leaves along the mouth (away from the ship's middle),
-    /// rises a little and drifts with the level's wind (the air's own wind _FogWind, the wind the flags and the plants take;
-    /// calm: OzJungleAir.CalmWind).
-    /// THE GAME'S OWN PARTICLES AND THEIR QUALITY RULES: the puffs are particles of the game's soft smoke channel
-    /// (OpenZFxPlayer channel "leg_smoke": the smoke picture sheet of every smoke of the game, its soft edges against the
-    /// ground, its sorting, its one shared pool of 640 particles; nothing is made here, no particle system, no material). As the
-    /// base props' chimneys do, nothing is emitted while the ship is off screen, while the game is paused or while the effects
-    /// player is off.
-    /// THE WISP'S SHAPE (round 3: the single pale puffs at the pod tips read as stray grey balls): each point now lets go a thin wisp,
-    /// a short upright string of small soft beads (3 at a mouth, 2 at a vent) born together, a little apart in time and rising at
-    /// different speeds, so they draw out into one upward-stretched streak about twice as tall as it is wide; the beads are
-    /// <see cref="BeadSizeK"/> of the set width, the first at most <see cref="AlphaMax"/> opaque and the ones above fainter; they
-    /// leave the mouth slowly (<see cref="PushK"/> of the set push) and rise at least <see cref="WispRise"/> m/s. The set numbers on
-    /// the prefab (every, life, sizes, alpha, push, rise) still steer it; these code numbers only make the shape. About 10 beads a
-    /// second are born and each lives under 3 s: 30 particles of the pool or fewer.
-    /// <see cref="Mode"/>: 0 all four points, 1 damaged (the left engine and the left vent only: the right engine is dead),
-    /// 2 none (a destroyed ship has the wreck's own smoke).
-    /// View only. Play check: Emitted, Alive, LastWind.
-    /// </summary>
+                 
+                                                                                                                         
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                        
+                                                                                                                               
+                                                                                                                             
+                                    
+                                                                                                                  
+                                                                                                                          
+                                                                                                                                 
+                                                                                                                               
+                      
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                            
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                                   
+                                                                                    
+                                                                                                                            
+                                                            
+                                                        
+                  
     public sealed class OzShuttleExhaust : MonoBehaviour
     {
         [Header("set by the menu OpenZ/L16 Jungle/14 (the model's markers)")]
@@ -49,7 +50,7 @@ namespace OpenZ
         /// (m/s), the share of the set push, the share of the set life.</summary>
         public static int MouthBeads = 3, VentBeads = 2;
         public static float BeadSizeK = 0.42f, AlphaMax = 0.18f, AlphaShare = 0.75f, BeadFade = 0.72f, BeadGapSec = 0.15f, RiseFirst = 1.3f, RiseLast = 0.75f, WispRise = 0.55f, PushK = 0.3f, LifeK = 0.85f;
-        /// <summary>Proof: beads born, the most opacity a bead was given, the wisp's height over its width at the end of its life (estimate).</summary>
+                                                                                                                                                        
         public static int Beads;
         public static float AlphaUsedMax, StretchEst;
 
@@ -60,7 +61,7 @@ namespace OpenZ
         public int Alive { get { Trim(); return alive.Count; } }
         /// <summary>The wind the last puff took (m/s, before the share).</summary>
         public Vector3 LastWind { get; private set; }
-        /// <summary>Why nothing was born in the last frame it could have been ("" = it was).</summary>
+                                                                                                       
         public string Held { get; private set; } = "";
 
         static readonly int FogWindId = Shader.PropertyToID("_FogWind");

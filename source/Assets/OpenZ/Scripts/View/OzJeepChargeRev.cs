@@ -16,7 +16,7 @@ namespace OpenZ
         static OzJeepChargeRev inst;
         readonly HashSet<int> charging = new HashSet<int>(), seen = new HashSet<int>();
         readonly List<ZObject> one = new List<ZObject>(1);
-        /// <summary>Charges that asked for a rev since the start (the checks in Play compare it with EngineRev.Played).</summary>
+                                                                                                                                  
         public static int Revs { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

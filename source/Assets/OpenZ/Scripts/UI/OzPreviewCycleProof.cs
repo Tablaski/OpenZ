@@ -5,13 +5,14 @@ using UnityEngine.Video;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// menu flyby decodes. Start the exe with <c>-oz-preview-cycle</c> (add <c>-oz-preview-cycle-quit</c> to close it when done):
-    /// in the main menu every Resources clip of every level (<c>OpenZ/Menu/&lt;id&gt;_preview</c>, <c>_preview_2</c> .. <c>_9</c>) is
-    /// prepared on its own VideoPlayer, one at a time, played for 3 s, and logged to Player.log:
-    /// <c>[OpenZ PreviewCycle] L17 #2 L17_preview_2 2560x1600 60 fps 17.0 s: LIVE 176 frames in 3.0 s (prepare 0.42 s)</c>
-    /// or STILL with the reason (error text, prepare timeout, no frame). Ends with a summary line. Nothing runs without the argument.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                 
+                                                                                                                           
+                                                                                                                                      
+                  
     public sealed class OzPreviewCycleProof : MonoBehaviour
     {
         static bool Arg(string a) { foreach (var s in System.Environment.GetCommandLineArgs()) if (s.Equals(a, System.StringComparison.OrdinalIgnoreCase)) return true; return false; }
@@ -23,7 +24,7 @@ namespace OpenZ
             var go = new GameObject("OzPreviewCycleProof"); DontDestroyOnLoad(go); go.AddComponent<OzPreviewCycleProof>();
         }
 
-        /// <summary></summary>
+        /// <summary>Also callable in the editor's Play mode: StartCoroutine-free entry for a menu item / execute_code.</summary>
         public static void Run() { var go = new GameObject("OzPreviewCycleProof"); DontDestroyOnLoad(go); go.AddComponent<OzPreviewCycleProof>(); }
 
         IEnumerator Start()

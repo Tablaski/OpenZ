@@ -5,12 +5,13 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// One badge per destroyed bridge that is waiting for its auto repair
-    /// (OpenZ rule: 120 s), screen-space so it stays crisp at any zoom, fading out when the rebuild starts. Drawn with the UI
-    /// kit (guide 9.9 world overlays): the small production ring (track + segmented fill + cap), the kit wrench glyph in INK
-    /// and a GM_950 time chip (m:ss, tabular); no amber in world space.
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                           
+                                                                                                                              
+                                                                                                                             
+                                                                        
+                  
     [DefaultExecutionOrder(200)]   // world-linked badges reproject after the camera moved (RtsCamera, Update)
     public class BridgeRepairBadges : MonoBehaviour
     {
@@ -19,7 +20,7 @@ namespace OpenZ
         Canvas canvas; Sprite ringSprite; CanvasScaler scaler;                               // endgame_ui_v1: the canvas follows the UI SCALE
         static Vector2 RefRes => new Vector2(1920f, 1080f) / Mathf.Clamp(OzText.UiScale, OzText.ScaleMin, OzText.ScaleMax);
         const int Segments = 12;
-        /// <summary>ZF23 proof counter: repair-station countdown badges shown.</summary>
+                                                                                         
         public static int RepairCountdowns;
 
         void Start()
@@ -55,7 +56,7 @@ namespace OpenZ
                 b.cg.alpha = b.alpha * 0.9f;
                 if (b.alpha <= 0.001f) { b.rt.gameObject.SetActive(false); if (!down) { Destroy(b.rt.gameObject); badges.Remove(o.Id); } continue; }
                 b.rt.gameObject.SetActive(true);
-                var c = g.CenterWorld(o); c.y = station ? g.GroundY(c.x, c.z) + 7.4f : (g.level == "L17" ? 0.3f : 1.2f) + 3.2f;   // ZF23: over the gantry
+                var c = g.CenterWorld(o); c.y = station ? g.GroundY(c.x, c.z) + 7.4f : (OzCity.Is(g.level) ? 0.3f : 1.2f) + 3.2f;   // ZF23: over the gantry
                 var sp = cam.WorldToScreenPoint(c);
                 if (sp.z < 0) { b.rt.gameObject.SetActive(false); continue; }
                 RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)canvas.transform, new Vector2(Mathf.Round(sp.x), Mathf.Round(sp.y)), null, out var lp);   // ui_quality_v1: whole pixels

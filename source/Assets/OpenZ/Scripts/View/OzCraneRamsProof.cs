@@ -6,24 +6,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K342 Play proof (menu OpenZ/V1.1/Station: K342 Crane Rams Proof (Level 16, Play), Editor/OzCraneRamsMenu.cs): the repair station's
-    /// crane carried by its two hydraulic rams while the playable shuttle lands on the station. Counted PASS / FAIL lines and full-screen
-    /// pictures from the normal RTS camera, the camera held on the station:
-    ///  * k342_rest_h70 / k342_rest_close: the rams at rest (pin to pin 4.84 m);
-    ///  * cycle 1 at the standard 70 m: the shuttle sent to repair, k342_rams_away_f00..05_h70 (6 frames every 0.4 s over the crane's
-    ///    2 s move, + a sheet), the ship on the deck (k342_parked_h70 / k342_parked_close), k342_rams_back_f00..05_h70 after it left;
-    ///  * cycle 2 at 32 m: the same strips close (k342_rams_away_f00..05_close, k342_rams_back_f00..05_close);
-    ///  * counted: the rams built on the station, their length at rest and parked, the smallest stage overlap (>= 0.35 m), the top
-    ///    mounts in step with the gantry (<= 1 mm), the station's / gantry's / hoist's / ship's vertices inside a ram part (0) at every
-    ///    strip frame and on the deck, the hiss at each start and the release at each stop (the sound log).
-    /// K342b adds: the clean cut used at each split with nothing left open (OzStationCrane.CleanLog), the rams as 7 merged meshes (7 casting
-    /// shadows), and with the ship on the deck at 32 m the close pictures of what stays and what left: k342b_tower_top_close (the west
-    /// tower's whole cream top with the beam's seat), k342b_post_socket_close (the deck closed in its own colour where the east post
-    /// stood), k342b_beam_end_close (the parked beam's end and its west ram mount), k342b_parked_night_close (the same at night 0.55), and
-    /// the frame time (mean and worst over 1.5 s, no pictures taken meanwhile) at rest and with the crane parked.
-    /// Test only (CPU removed, morning held).
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                          
+                                                                            
+                                                                                 
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                               
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                            
+                                                                                                                                             
+                                                                                                                                       
+                                                                                                                                     
+                                                                                                                                           
+                                                                                                                  
+                                              
+                  
     public sealed class OzCraneRamsProof : MonoBehaviour
     {
         public static string Report = "idle";

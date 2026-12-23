@@ -6,27 +6,27 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// fort_defender_v1, the view of deviation DV41 (Sim/ZObject.FortDefender.cs): the four round roof hatches of every fort, one in
-    /// the centre of each flower-shaped sandbag nest of the fort_v2 roof (fort-local ZWorld.FortDefenderRingLocal, measured bag by bag
-    /// on the live FortBase mesh: free deck 0.50 m round each centre, deck 6.29-6.36 m), their lids and lift plates, the sounds, the
-    /// defender's pop-up line, and the fort's roof as a physics surface for his ragdoll. View only: it reads the fort's
-    /// FortDefenderState / PhaseAt / Ring / Man and never writes sim state.
-    ///
-    /// Timeline (sim seconds from the phase start, so it keeps pace with the sim at any game speed):
-    ///  * Rising (ZWorld.FortDefenderPop = 1.2): the lid swings open (0.35 s, veh_lid_open), he climbs up out of the well on the
-    ///    rising lift plate from 0.30 s (climb_ladder clip, brd_ladder), feet on the plate at the collar top at 1.2 s;
-    ///  * Up: he stands in the ring centre, the lid open behind him on the fort-centre side (the nest's opening), the man is an
-    ///    ordinary UnitView grunt: UnitAim turns him onto his targets, WeaponsV2 draws the grunt bolt, recoil, voice, deaths;
-    ///  * Lowering (ZWorld.FortDefenderLower = 1.0): he sinks down the well by 0.70 s (brd_ladder), the lid closes (veh_lid_close);
-    ///  * killed: a ragdoll thrown off by the hit (UnitView.Die: never the pop / knockdown on the roof); the lid closes 0.8 s later.
-    /// Heights: collar 6.25..6.43 (7 cm over the highest deck point in the nest, never co-planar), lid 5 cm, well 3.2 m deep (inside
-    /// the fort's hull); the man stands at full ground-grunt size (ManScale 1): his head at ~8.8 m stays under the fort gun's barrel
-    /// (>= 9.30 m over the rings at its idle and lob elevations, tools/fd_gun.py) and the tower guns (10 m+).
-    /// Roof collider: a MeshCollider of FortBase's own mesh on layer 2 (Ignore Raycast: invisible to every default / walk-layer ray
-    /// and to GroundY) so ragdolls and debris land on the real roof, walls and bags; switched off the frame the fort is destroyed
-    /// (before CombatView breaks it). RoofPoint / SurfaceY lift shells and corpses onto it.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                     
+                                                                                                                        
+                                                                            
+       
+                                                                                                     
+                                                                                                                                 
+                                                                                                                       
+                                                                                                                                
+                                                                                                                              
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                              
+                                                                                                                                    
+                                                                                                                                  
+                                                                                            
+                  
     [DefaultExecutionOrder(56)]   // after ZGame's sim tick (-50), before UnitView (60) places the man and CombatView (50) is irrelevant here
     public class FortDefenderView : MonoBehaviour
     {
@@ -42,7 +42,7 @@ namespace OpenZ
         public const float LidR = 0.365f, LidT = 0.05f, LidOpenDeg = 100f, LidSwing = 0.35f;
         /// <summary>Where the man's soles are when he is up: the lift plate, 1.2 cm under the collar top (never co-planar).</summary>
         public const float PlateTop = CollarTop - 0.012f;
-        /// <summary>
+        /// <summary>task_fort_defender_los: his soles on the roof deck away from a hatch (the deck frame tops 6.29-6.40 m; the grille slots
         /// between them, 5.95-6.25 m, are spanned by a boot).</summary>
         public const float DeckTop = 6.37f;
         /// <summary>Rising timeline: the climb starts at ClimbFrom s and ends with the phase (ZWorld.FortDefenderPop).</summary>
@@ -106,7 +106,7 @@ namespace OpenZ
             feet = RingWorld(fv.transform, ring, PlateTop, out outwardYaw);
             if (fort.FortDefenderMan != man) return true;                                                    // his fort no longer lists him: stand
             if (ZWorld.FortDefenderWalkDeviation && fort.FortDefenderState == FortDefenderPhase.Up)
-            {
+            {   // task_fort_defender_los: he walks the deck (the sim's fort-local spot, lerped over the tick), soles on the deck frame, on
                 // the lift plate while he is in a nest's centre
                 float a = Mathf.Clamp01(g.TickAlpha);
                 float lx = Mathf.Lerp((float)man.FortDefenderPrevLocalX, (float)man.FortDefenderLocalX, a), lz = Mathf.Lerp((float)man.FortDefenderPrevLocalZ, (float)man.FortDefenderLocalZ, a);
@@ -275,7 +275,7 @@ namespace OpenZ
             float dt = Time.deltaTime * Mathf.Max(0.05f, game.gameSpeed);
             foreach (var r in rigs)
             {
-                bool alive = !r.fort.Destroyed && r.view && r.view.gameObject.activeInHierarchy;
+                bool alive = !FortFallAtGameOver.Fallen(r.fort) && r.view && r.view.gameObject.activeInHierarchy;   // open_fixes_3nov row 77: also a fort the game-over rule drops
                 if (r.root.activeSelf != alive) r.root.SetActive(alive);
                 if (r.roof && r.roof.enabled != alive) r.roof.enabled = alive;                              // off before CombatView breaks the fort
                 if (!alive) continue;
@@ -302,7 +302,7 @@ namespace OpenZ
                 r.seenPhase = ph; r.seenAt = f.FortDefenderPhaseAt;
             }
             if (man != null)
-            {
+            {   // task_fort_defender_los: he walked to another nest to go down there: that hatch opens (the one he left closes: its clang below)
                 if (r.seenRing >= 0 && ring >= 0 && ring != r.seenRing) Sfx("veh_lid_open", r.hatch[ring].centreW, r);
                 r.lastMan = man; r.seenRing = ring;
             }
@@ -338,7 +338,7 @@ namespace OpenZ
             // his own line: the player's defender, on screen, not too often (Alan, existing lines only)
             if (man == null || man.Owner != game.player || Time.unscaledTime - lastVoice < VoiceGap || !OnScreen(p)) return;
             lastVoice = Time.unscaledTime; LinesSaid++;
-            if (Random.value < 0.5f) AudioDirector.Say("vo_taunt");                                         // "Come on, tin cans!", "Is that all you've got?" ...
+            if (Random.value < 0.5f) AudioDirector.Say("vo_taunt");                                                                                               
             else AudioDirector.Say("vo_order_attack", Random.value < 0.5f ? "=Open fire!" : Random.value < 0.5f ? "=Light 'em up!" : "=Eat this!");
         }
 

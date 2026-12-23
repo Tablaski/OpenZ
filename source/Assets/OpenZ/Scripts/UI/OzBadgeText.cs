@@ -4,12 +4,13 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The look of the digits on the world timer badges (OpenZUnitOverlay factory / fort timers,
-    /// BridgeRepairBadges). TextMeshPro: one shared material made from the label's own Inter Tight SDF material: face dilate
-    /// (heavier strokes), a dark GM_950 outline and a soft drop underlay, plus TMP bold. Legacy uGUI Text: bold + a 1.5 px outline.
-    /// The sizes themselves come from the badge (reference px); the overlay canvases scale with the UI SCALE (OzText.UiScale).
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                           
+                                                                                                                             
+                                                                                                                                    
+                                                                                                                               
+                  
     public static class OzBadgeText
     {
         public static float FaceDilate = 0.2f, OutlineWidth = 0.22f, UnderlayAlpha = 0.55f, UnderlayOffset = 0.55f, UnderlaySoftness = 0.3f;

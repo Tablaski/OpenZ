@@ -1,44 +1,50 @@
-// (every material property in UnityPerMaterial), no textures: every shape is procedural, so no authored sprite sheet is
-// needed and no shader_feature variant can be stripped from a build (shapes are a uniform branch on _Shape).
-//
-// Why a custom shader (checked against the URP source, see README_IMPORT.md):
-//  - URP Particles/Unlit takes its shape only from _BaseMap (ParticlesUnlitForwardPass.hlsl:57): without authored textures
-//    every particle is a hard square.
-//  - Soft particles in URP are a shader_feature (_SOFTPARTICLES_ON, ParticlesUnlit.shader:103): set from C# at run time
-//    only, the variant is stripped from player builds.
-//  - the ring is a 32-sided annulus painted on the terrain, its ground light a Gaussian, its scorch a multiplicative
-//    darkening: none exist in URP's particle shaders.
-//
-// One blend state for everything: premultiplied alpha, Blend One OneMinusSrcAlpha.
-//   rgb = colour * coverage, alpha = coverage * _Opaqueness
-//   _Opaqueness 1 -> normal "over" (smoke, dust, fireball bodies, the M12 ring, water ripples)
-//   rgb 0 + alpha a -> multiplicative darkening dst * (1 - a) (scorch: diffuse *= 1 - burn * .58)
-//
-// _Shape: 0 Glow (LEG point sprite core + halo)   1 Streak (M12 spark "squares", droplets, tracers)
-//         2 Puff (lit smoke / dust sphere impostor) 3 Fireball (M12 fireball / core sphere, hot heart, cooler rim)
-//         4 Band (ground-conforming shock ring, world-space centre)  5 BandUV (flat ring on a particle quad: water ripple)
-//         6 Gauss (M12 blast ground light)          7 Scorch (vertex-alpha darkening: scorch marks, tread marks)
-//         8 FlameMesh (rocket exhaust cone, N.V hot core)            9 Tracer (shell rear tracer along an object axis)
-//
-// streams UV, AgePercent, StableRandomX). Shape 2 with _NoiseAmt > 0: billowy noise-eroded silhouette, bumped impostor normal,
-// self-shadowed sun + sky + point lights, heat glow at birth, darkening over life. Shape 3 with _FireRamp 1: heat ramp
-// (soot < rim < body < hot < core, linear values tuned through URP ACES + .2 EV) so only the small hot centre blooms.
-// Shape 4 with _BandProfile 1: thin shock front, bright leading edge. Defaults keep the old look (NukeFx etc. unchanged).
-//
-// with _FireOpacity.x >= 0 makes the over / additive mix follow the heat: opacity = lerp(x, y, heat), so the cool sooty shell
-// occludes (saturated orange-red over the sand) while the incandescent heart is ADDITIVE (x .92 -> y .10 for the fireballs,
-// .35 -> 0 for the core flash). The ramp values (C#) sit 2-5x above URP's real linear bloom threshold. x < 0 = old behaviour.
-// _AtlasOn 1 draws every puff from a 4096 lit smoke flipbook (8 variants x 8 time steps of 512 px: normal xy, front height,
-// frame over life, eroded at the edges by a tileable 1024 billow detail texture (2 scales, about 4-5k detail texels across a
-// puff) so big puffs keep crisp, detailed edges; erosion rises at end of life (puffs thin into wisps, no pop); at night the
-// unlit share goes to zero (_OZNight) so smoke is lit by the moon / lamps / fires and never glows in the dark.
-// Spark streaks (MOTION BLUR option): a spark channel is drawn as a stretched billboard along the particle's velocity with
-// _StreakBlur > 0 (shapes 0 and 1): the front half of the sprite stays as it is (a round head), its rear half is drawn out
-// over the tail and fades to nothing at the tail end (FxStreakAlong). _StreakBlur 0 = the plain sprite, as before.
-// Puffs blurred along their path (MOTION BLUR option, shape 2 with _SmearPath > 0): the quad is widened along the particle's
-// velocity so it covers the way the puff travels during the exposure (at most 0.3 of its size), and the puff's coverage is the mean of 6 reads of the
-// puff along that way (FxPuffTap), so its leading and trailing edges go soft while nothing behind it is touched. A puff that
-// hardly moves is drawn exactly as without it. _SmearPath 0 = the stretched quad, as before.
+                                                                                                                             
+                                                                                                                        
+                                                                                                             
+  
+                                                                              
+                                                                                                                           
+                                                                                                                                
+                                                                                                                        
+                                                       
+                                                                                                                             
+                                                                                                                             
+  
+                                                                                   
+                                                            
+                                                                                                                          
+                                                                                               
+                                                                                                  
+  
+                                                                                                    
+                                                                                                                   
+                                                                                                                           
+                                                                                                                 
+                                                                                                                       
+  
+                                                                                                                           
+                                                                                                                               
+                                                                                                                       
+                                                                                                                      
+                                                                                                                          
+  
+                                                                                                                               
+                                                                                                                              
+                                                                                                                            
+                                                                                                                              
+                                                                                                                         
+                                                                                                                            
+                                                                                                                              
+                                                                                                                             
+                                                                                                                            
+                                                                                                               
+                                                                                                                           
+                                                                                                                           
+                                                                                                                   
+                                                                                                                             
+                                                                                                                                                      
+                                                                                                                             
+                                                                                             
 Shader "OpenZ/FxAdditive"
 {
     Properties
@@ -58,6 +64,7 @@ Shader "OpenZ/FxAdditive"
         _RimPower ("Fireball rim power", Float) = 1.2
         _Squareness ("Streak squareness (0 ellipse, 1 box)", Range(0, 1)) = 0.5
         _StreakTaper ("Streak comet taper: 0 = symmetric box, >0 = round HDR head at the front + tapered tail (head gain 1 + x)", Range(0, 2)) = 0
+        [HideInInspector] _LimitTrail ("Limit tracer length to distance travelled", Float) = 0
         _StreakBlur ("Motion smoothing, spark on a stretched billboard: 0 = off, > 0 = the rear half is drawn out as a tail that fades to nothing (the power of the fade)", Float) = 0
         _EdgeSoft ("Puff silhouette softness", Range(0.001, 1)) = 0.25
         _BandInner ("Band inner radius fraction", Range(0, 1)) = 0.88
@@ -98,32 +105,22 @@ Shader "OpenZ/FxAdditive"
         _SmearPath ("Motion smoothing, puffs: 0 = the quad is stretched along the velocity, 1 = the puff is blurred along its own path, 2 = the same without the fade-in at birth (puffs placed by code)", Float) = 0
         _GroundBand ("Ground decal: scene surfaces up to this far in front still receive it (m of eye depth, 0 = depth buffer test)", Float) = 0
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("Depth test (Always with the ground band)", Float) = 4
+        _SmallFade ("Puff: how far a small on-screen puff goes round and soft (1 = as before, 0 = keeps the flipbook's lobes)", Range(0, 1)) = 1
+        _FadeK ("Whole-emitter fade (1 = none; set per renderer)", Range(0, 1)) = 1
+        _HullOn ("Thin this smoke in front of a hull box (_HullX/Y/Z rows: world -> the box's unit space; set per renderer)", Float) = 0
+        _HullKeep ("Share of the smoke kept in front of the hull box", Range(0, 1)) = 0.3
+        _HullX ("Hull box row x (world -> unit)", Vector) = (0, 0, 0, 0)
+        _HullY ("Hull box row y (world -> unit)", Vector) = (0, 0, 0, 0)
+        _HullZ ("Hull box row z (world -> unit)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent" "RenderPipeline"="UniversalPipeline" "IgnoreProjector"="True" "PreviewType"="Plane" }
 
-        Pass
-        {
-            Name "FxForward"
-            Tags { "LightMode"="UniversalForward" }
-
-            Blend One OneMinusSrcAlpha
-            ZWrite Off
-            ZTest [_ZTest]         // LEqual; Always for ground decals with _GroundBand > 0 (manual scene depth test below)
-            Cull Off
-            Offset -1, -1          // ground decals sit 4-7 cm over the terrain; this keeps them clear of it at RTS distance
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex FxVert
-            #pragma fragment FxFrag
-
-            // point / spot lights (explosion and muzzle lights light the smoke from inside), Forward and Forward+
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+        // 1.5 kit smoke_fog_r3: the program below is shared (HLSLINCLUDE) by the forward pass (render states and pragmas as before, after it)
+        // and the OzFxDist pass (this material's cover and eye depth for the fog pass: Shaders/OzFxDist.hlsl, View/OzSmokeFog.cs)
+        HLSLINCLUDE
 
             #define _SURFACE_TYPE_TRANSPARENT 1
 
@@ -148,6 +145,7 @@ Shader "OpenZ/FxAdditive"
                 half _Squareness;
                 half _StreakTaper;
                 float _StreakBlur;
+                float _LimitTrail;
                 half _EdgeSoft;
                 half _BandInner;
                 float _BandSides;
@@ -184,12 +182,36 @@ Shader "OpenZ/FxAdditive"
                 float _SmearPath;
                 float _GroundBand;
                 float _ZTest;
+                half _SmallFade;                                  // 1.5 big_tanks_dust_redo (all default to 'as before': 1, 1, 0)
+                half _FadeK;
+                float _HullOn;
+                half _HullKeep;
+                float4 _HullX;
+                float4 _HullY;
+                float4 _HullZ;
             CBUFFER_END
             TEXTURE2D(_SmokeAtlas); SAMPLER(sampler_SmokeAtlas);
             TEXTURE2D(_SmokeDetail); SAMPLER(sampler_SmokeDetail);
             float4 _OZFxSmearFast;                            // fast particles: x speed (m/s) where a longer stretch starts, y speed of the full one, z the longest stretch then (share of the size)
             float4 _OZFxSmear;                                // motion smoothing global (MOTION BLUR option): x shutter s (0 = off), y longest stretch (share of the size), z smoke fade-in (share of life)
             float _OZNight;                                   // NightGrade global: 0 by day .. 1 at night
+
+            // 1.5 big_tanks_dust_redo: a big tank's dust / smoke thins where the camera sees it in front of the tank's own hull + turret, so the
+            // tank stays readable at the RTS camera. In the box's unit space (rows _HullX/Y/Z: world -> unit) the ray from this fragment away
+            // from the camera passes nearest the box centre at t; there a rounded-box norm (L4) under 0.85 keeps _HullKeep of the smoke, over
+            // 1.2 all of it (soft between). A fragment behind the box (t = 0) is judged where it is (the depth test hides it anyway). _HullOn 0 = 1.
+            half FxHullKeep(float3 positionWS)
+            {
+                if (_HullOn < 0.5) return (half)1.0;
+                float3 dW = -GetWorldSpaceNormalizeViewDir(positionWS);
+                float3 p = float3(dot(_HullX.xyz, positionWS) + _HullX.w, dot(_HullY.xyz, positionWS) + _HullY.w, dot(_HullZ.xyz, positionWS) + _HullZ.w);
+                float3 d = float3(dot(_HullX.xyz, dW), dot(_HullY.xyz, dW), dot(_HullZ.xyz, dW));
+                float t = max(0.0, -dot(p, d) / max(dot(d, d), 1e-6));
+                float3 c = p + d * t;
+                float3 c2 = c * c;
+                float m = sqrt(sqrt(dot(c2, c2)));
+                return (half)lerp((float)_HullKeep, 1.0, smoothstep(0.85, 1.2, m));
+            }
 
             struct FxAttributes
             {
@@ -223,6 +245,16 @@ Shader "OpenZ/FxAdditive"
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                // Only shorten the back vertices until the bolt has travelled its
+                // full streak length. Leave velocity, impact time and width intact.
+                if (_LimitTrail > 0.5 && v.uv.x > 0.5)
+                {
+                    float speed = max(length(v.pvel.xyz), 0.0001);
+                    float3 axis = v.pvel.xyz / speed;
+                    float trail = dot(v.pctr.xyz - o.positionWS, axis);
+                    float travel = speed * v.uv.z / max(v.uv.w, 0.001) + 0.15;
+                    o.positionWS += axis * max(0.0, trail - travel);
+                }
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.color = lerp(half4(1.0, 1.0, 1.0, 1.0), v.color, _UseVertexColor);
@@ -338,10 +370,13 @@ Shader "OpenZ/FxAdditive"
                 }
                 else sceneEye = LinearEyeDepth(rawDepth, _ZBufferParams);
                 float fragEye = -TransformWorldToView(positionWS).z;
-                return (half)(1.0 - smoothstep(_GroundBand * 0.6, _GroundBand, fragEye - sceneEye));
+                // Only the flash footprint needs a feather right at contact.
+                // Keep the established shock-ring profile on uneven ground.
+                float start = _Shape == 6.0 ? -0.02 : _GroundBand * 0.6;
+                return (half)(1.0 - smoothstep(start, _GroundBand, fragEye - sceneEye));
             }
 
-            // M12 terrain ring coverage: 32-sided annulus, antialiased with fwidth of the squared radius
+            // M12 terrain ring coverage (terrain-rings.js): 32-sided annulus, antialiased with fwidth of the squared radius
             // value noise for the foam patch (shape 11)
             float OzFxHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
             float OzFxNoise(float2 p)
@@ -472,7 +507,7 @@ Shader "OpenZ/FxAdditive"
                 half opq = _Opaqueness;                               // fx_v2: shape 3 may make it follow the heat
 
                 if (shape == 0)
-                {
+                {   // LEG additive point sprite (fx-system.ts:294-304): core = 1 - smoothstep(0,.18,r), halo = (1-r)^2.35
                     float rr = r;
                     half sfade = 1.0;
                     if (_StreakBlur > 0.0) rr = length(float2(FxStreakAlong(i.uv.xy, sfade), q.y));   // MOTION BLUR option: a spark, its rear half drawn out as a fading tail
@@ -483,10 +518,10 @@ Shader "OpenZ/FxAdditive"
                     rgb = hot * _Intensity;
                 }
                 else if (shape == 1 && _StreakTaper > 0.0)
-                {
-                    // uv.x = 0 at the FRONT (the particle position, along the velocity) and 1 at the tail; the quad's aspect comes from the
-                    // screen derivatives, so the head is a true round disc one width wide whatever the streak length; the body tapers to
-                    // a point and dims toward the tail; the head is (1 + _StreakTaper) x brighter and white-hot (blooms)
+                {                                                                                                                      
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                         
                     float2 gu = float2(ddx(i.uv.x), ddy(i.uv.x));
                     float2 gv = float2(ddx(i.uv.y), ddy(i.uv.y));
                     float aspect = clamp(length(gv) / max(length(gu), 1e-6), 1.0, 64.0);
@@ -501,13 +536,13 @@ Shader "OpenZ/FxAdditive"
                     half fall = (half)lerp(1.0, 0.2, pow(tt, 0.7));
                     half gain = lerp(fall, (half)(1.0 + _StreakTaper), headDisc);
                     half3 hot = lerp(tint, _CoreColor.rgb, headCore * _CoreMix);
-                    // the body cools along the tail: yellow-white head -> orange body -> red tail at every age (reference E2 / E3)
+                                                                                                                                   
                     half3 bodyCol = tint * lerp(half3(1.0, 1.0, 1.0), half3(1.0, 0.3, 0.15), (half)smoothstep(0.0, 0.7, tt));
                     rgb = lerp(bodyCol, hot, headDisc) * _Intensity * gain;
                     cover = vc.a * max(headDisc, bodyC);
                 }
                 else if (shape == 1)
-                {   // M12 spark / droplet / tracer streak: a rounded box ("square") with a white-hot core, axis-agnostic
+                {                                                                                                        
                     float p = lerp(2.0, 8.0, _Squareness);
                     float2 qs = q;
                     half sfade = 1.0;
@@ -564,7 +599,7 @@ Shader "OpenZ/FxAdditive"
                     half detShade = 1.0;
                     half wrapE = _Wrap, ssE = _SelfShadow;
                     if (_AtlasOn > 0.5)
-                    {
+                    {   // task_smoke_quality: flipbook puff (variant row, mirrored, rotated, two frames blended over life) + detail erosion
                         float rnd = i.uv.w;
                         float ang = rnd * 6.2831853 + age * _Spin;
                         float2 cs = float2(cos(ang), sin(ang));
@@ -592,11 +627,12 @@ Shader "OpenZ/FxAdditive"
                         qn = float2(cs.x * nxy.x + cs.y * nxy.y, -cs.y * nxy.x + cs.x * nxy.y) * (1.0 + _Bump * 0.5) * lerp(0.35, 1.0, body);   // flat at thin edges: no dark rim rings
                         z = sqrt(saturate(1.0 - dot(qn, qn)));
                         hz = sm.b * body * (0.55 + 0.45 * det);         // birth heat glow follows the billows (no flat orange discs)
-                        detShade = 0.84 + 0.16 * det;                 // fine crevices inside big puffs
-                        // round normal and read as separate hard lit balls. Below ~260 px radius the puff fades out radially like a
-                        // soft blob, its normal flattens and the sun wraps further, so neighbouring puffs fuse into one translucent cloud.
+                        detShade = 0.84 + 0.16 * det;                                                  
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                           
                         float rpx = 1.0 / max(length(ddx(q)), 1e-5);                     // puff radius in screen px
-                        half small = (half)(1.0 - smoothstep(60.0, 260.0, rpx));
+                        half small = (half)(1.0 - smoothstep(60.0, 260.0, rpx)) * (half)_SmallFade;   // 1.5 big_tanks_dust_redo: _SmallFade 1 = as before
                         half soft = saturate(small + (half)0.2) * saturate((half)0.55 + _EdgeSoft);
                         half rs = (half)saturate(1.0 - dot(qr, qr) / 0.72);
                         cover *= lerp((half)1.0, rs * rs * (3.0 - 2.0 * rs), soft);
@@ -647,6 +683,9 @@ Shader "OpenZ/FxAdditive"
                     }
                     float3 frameWS = i.smearA.w > 0.5 ? i.smearA.xyz : positionWS;      // the frame of the puff as it stands, not of the widened quad (its light stays its own)
                     half3 n = FxImpostorNormal(frameWS, i.uv.xy, qn, z);
+                    // Preserve derivatives and all motion coverage taps. Zero alpha
+                    // contributes zero to both premultiplied passes, including fog.
+                    UNITY_BRANCH if (cover == 0.0h) return half4(0.0h, 0.0h, 0.0h, 0.0h);
                     half3 light = FxLightingSS(positionWS, n, screenUV, wrapE, ssE);
                     half3 albedo = tint * lerp(half3(1.0, 1.0, 1.0), _AgeColor.rgb, (half)smoothstep(0.08, 1.0, age)) * detShade;
                     half heat = (half)((1.0 - smoothstep(0.0, max(_HeatTime, 1e-3), age)) * hz * hz);
@@ -726,13 +765,13 @@ Shader "OpenZ/FxAdditive"
                     rgb = lit * _Intensity + _EmissionColor.rgb;
                 }
                 else if (shape == 6)
-                {   // M12 blast ground light: colour * exp(-5 (d/r)^2) * w, added as emission
+                {   // M12 blast ground light (blast-ground-light.js): colour * exp(-5 (d/r)^2) * w, added as emission
                     float2 d = (positionWS.xz - _RingCenter.xz) / max(_RingRadius, 1e-3);
                     cover = exp(-dot(d, d) * 5.0) * _RingAlpha * vc.a;
                     rgb = tint * _Intensity;
                 }
                 else if (shape == 7)
-                {   // M12 scorch / tread mark: burn baked in vertex alpha; dst * (1 - .58 burn)
+                {   // M12 scorch / tread mark: burn baked in vertex alpha; dst * (1 - .58 burn) (scorch-marks.js)
                     cover = vc.a * _RingAlpha;
                     rgb = half3(0.0, 0.0, 0.0);
                 }
@@ -745,7 +784,7 @@ Shader "OpenZ/FxAdditive"
                     cover = vc.a * smoothstep(0.0, 0.35, ndv) * _RingAlpha;
                 }
                 else
-                {   // shell rear tracer: emissive (5,.95,.12) on the rear 22% -> 5% of the length
+                {   // shell rear tracer (projectile-style.js): emissive (5,.95,.12) on the rear 22% -> 5% of the length
                     half tail = 1.0 - smoothstep(_AxisRange.x, _AxisRange.y, i.axisT);
                     cover = tail * _RingAlpha;
                     rgb = tint * _Intensity;
@@ -753,6 +792,7 @@ Shader "OpenZ/FxAdditive"
 
                 cover *= FxSoftParticle(positionWS, screenUV);
                 cover *= FxGroundBand(positionWS, screenUV);
+                cover *= FxHullKeep(positionWS) * _FadeK;                // 1.5 big_tanks_dust_redo: 1 for every material without it (_HullOn 0, _FadeK 1)
                 cover = saturate(cover);
 
                 // fog: MixFog(1) - MixFog(0) = how much of this surface survives the fog (1 when fog is off)
@@ -762,6 +802,46 @@ Shader "OpenZ/FxAdditive"
                 half3 outRgb = rgb * cover * fogVis + unity_FogColor.rgb * ((1.0 - fogVis) * alpha);
                 return half4(outRgb, alpha);
             }
+            ENDHLSL
+
+        Pass
+        {
+            Name "FxForward"
+            Tags { "LightMode"="UniversalForward" }
+
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest [_ZTest]         // LEqual; Always for ground decals with _GroundBand > 0 (manual scene depth test below)
+            Cull Off
+            Offset -1, -1          // ground decals sit 4-7 cm over the terrain; this keeps them clear of it at RTS distance
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex FxVert
+            #pragma fragment FxFrag
+
+            // point / spot lights (explosion and muzzle lights light the smoke from inside), Forward and Forward+
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {   // 1.5 kit smoke_fog_r3: cover + eye depth for the fog pass (no colour of the picture is written here)
+            Name "OzFxDist"
+            Tags { "LightMode"="OzFxDist" }
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest Always           // the scene depth test is in OzFxDistOut (the target has no depth buffer)
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex FxVert
+            #pragma fragment OzFxDistFrag
+            #include "Assets/OpenZ/Shaders/OzFxDist.hlsl"
+            half4 OzFxDistFrag(FxVaryings i) : SV_Target { return OzFxDistOut(FxFrag(i), i.positionCS, 0.35); }
             ENDHLSL
         }
     }

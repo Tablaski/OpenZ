@@ -5,36 +5,38 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// A figure's walk out of a carrier is never cut short by its robot's fight.
-    /// Before: StepGhost squeezed whatever was left of an exit walk into <see cref="catchUp"/> (0.2 s) the moment its robot fired or was shot
-    /// at (Acted: every Hitscan / MissileFired by or at it sets hurry) or moved (IsMoving). Under fire that is at once: the shuttle's figures
-    /// (bench, aisle, doorway, ramp, the walk to the back slot: 2.5 s + the walk) crossed the bay and the ramp in 0.2 s, the APC's file
-    /// (up to 3.2 s each), a tank crew climbing out of its hatch (1.1 s), a gunner off his seat (0.6-1.1 s) the same. Same code for every
-    /// carrier and robot type, the heroes too.
-    /// Now (switch <see cref="ExitWalkKeepOn"/>, on):
-    ///  * the walk plays at its own pace to its end, whatever its robot does (no squeeze). The shuttle and the APC: rule DV132
-    ///    (Sim/ZObject.ExitWalk.cs) keeps the robot out of the fight until its figure stands on its spot (no shot, no step, not a target);
-    ///    a walk that would end after the rules' out moment (the APC's walk round its hull) plays the rest of its way evenly faster
-    ///    (at most <see cref="ExitDuePaceMax"/> x), so the figure is there first;
-    ///  * the last stretch, the walk on to the robot, arrives on time but follows the robot if it moved meanwhile (Zod's own crews may), at
-    ///    most <see cref="ExitChaseMps"/> (the running clip at the pace drawn), and ends ON it: the robot's own model takes over with no gap;
-    ///    over the walk's last <see cref="ExitFaceBlendSec"/> the figure turns to the facing that model has (its heading or its aim), so the
-    ///    hand-over has no turn either, and the fight's own pose follows from there;
-    ///  * a shot its robot fires while the figure still walks (Zod's own crews: the rules let them fire at once; a few hundredths at the end
-    ///    of a DV132 walk; a figure saved off a destroyed shuttle's ramp walking on to its robot, K418) is held and drawn from the robot's own model once the walk is over (at most <see cref="ExitHeldMax"/>,
-    ///    <see cref="ExitReleaseGapSec"/> apart, with its sound; the rules dealt the damage at the time, as for a knocked-down robot's held
-    ///    shots); a killing shot is drawn at once (its target's death plays now).
-    /// The ramp foot's step clank, the doorway timing (K418), the ramp's speeds (K422) and the boarding walks are unchanged.
-    /// the robots acted in the rules 0.6-1.3 s before their figures stood there): the shuttle's walk from the ramp foot to the robot was
-    /// measured when the squad is let out, in BoardingView.Update (order 70), where the ship's transform still holds UnitView.Sync's own
-    /// vehicle pose (order 60, the hull's steering yaw); OzPlayableShuttle (order 200) then draws the ship at the rules' heading, and the walk
-    /// is drawn on that ship (LateUpdate). After a landing turn the two differ (about 105 deg in that proof): the foot was measured 7.3 m from
-    /// where it is drawn and every walk on was keyed 2.0-2.2 s too long. Now (switch <see cref="ExitReplanOn"/>, on) that walk is planned
-    /// again on the ship as drawn, as the figure steps off the ramp's tip (<see cref="ExitWalkReplan"/>), at rule DV132's own pace
-    /// (ZWorld.ExitWalkMps, the last leg at least ZWorld.ExitWalkMinSec): the walk the rule counts. The pace-up lead is the rule's hand-over
-    /// (<see cref="ExitDueLeadSec"/> = ZWorld.ExitHandSec): each figure stands on its spot at least that long before its robot may act.
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                               
+                                                                                                                                              
+                                                                                                                                              
+                                                                                                                                        
+                                                                                                                                          
+                                               
+                                                      
+                                                                                                                               
+                                                                                                                                           
+                                                                                                                                    
+                                                                                  
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                             
+                                                                                     
+                                                                                                                                             
+                                                                                                                                                                                                               
+                                                                                                                                            
+                                                                                  
+                                                                                                                             
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                               
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                                                   
+                                                                                                                                             
+                                                                                                                                        
+                  
     public partial class BoardingView
     {
         /// <summary>On: exit walks play out (off: squeezed into catchUp when the robot acts, as before).</summary>
@@ -51,22 +53,22 @@ namespace OpenZ
         /// <summary>Held shots per robot while its figure walks out, and the gap between them when they are drawn (s, game time).</summary>
         public static int ExitHeldMax = 3;
         public static float ExitReleaseGapSec = 0.12f;
-        /// <summary>Rule DV132 holds the robot until a moment the rules fix (ZObject.ExitOutAt). A walk that would end later than that (the APC's
-        /// walk round its hull may take up to detourTime more than the rules' 3.2 s; a shuttle slot off the back line) plays the rest of its
-        /// way evenly faster, at most this many times its own pace, so the figure stands on its robot <see cref="ExitDueLeadSec"/> before the
-        /// robot may act (K441b: the rule's own hand-over, ZWorld.ExitHandSec, was 0.05 s). The shuttle's walk is paced only from its ramp foot
-        /// on (the bay, the doorway and the ramp keep the rules' moments).</summary>
+                                                                                                                                                  
+                                                                                                                                             
+                                                                                                                                              
+                                                                                                                                                
+                                                                                     
         public static float ExitDuePaceMax = 1.4f, ExitDueLeadSec = (float)ZWorld.ExitHandSec;
 
-        /// <summary>Proof counters (all walks): squeezes the old rule would have made, walks that followed a robot past their own end, walks
-        /// ended on their robot; shots held / drawn after the walk / dropped (over the cap, or the walk aborted) / killing shots drawn at once;
-        /// walks paced up to be out by the rules' moment.</summary>
+                                                                                                                                             
+                                                                                                                                                
+                                                                    
         public static int ExitSqueezesSkipped, ExitChased, ExitWalksEnded, ExitShotsHeld, ExitShotsReleased, ExitShotsDropped, ExitShotsNotHeld, ExitPacedUp;
-        /// <summary>Proof: the largest step of an exit figure in one frame (m, flat) and as a pace (m/s of game time); the gap and the turn
-        /// between the figure and its robot's model at the last hand-over and the worst so far; the highest pace factor given to be out on time.</summary>
+                                                                                                                                            
+                                                                                                                                                           
         public static float ExitMaxStepM, ExitMaxMps, ExitLastHandGapM, ExitLastHandTurnDeg, ExitWorstHandGapM, ExitWorstHandTurnDeg, ExitPaceMaxSeen;
-        /// <summary>K441b proof: shuttle walks from the ramp foot planned again on the ship as drawn, the most time that took off such a walk
-        /// (s, as keyed at the let-out less as walked) and the most it added, and one line per walk (newest last, at most 32).</summary>
+                                                                                                                                              
+                                                                                                                                         
         public static int ExitReplanned;
         public static float ExitReplanCutMaxS, ExitReplanAddMaxS;
         public static readonly List<string> ExitReplanLog = new List<string>();
@@ -77,7 +79,7 @@ namespace OpenZ
         readonly Dictionary<int, GameObject> exitDoorWalkers = new Dictionary<int, GameObject>();
         CombatView exitCombat;
 
-        /// <summary>Proof: every K441 / K441b counter back to 0.</summary>
+                                                                           
         public static void ExitWalkStatsReset()
         {
             ExitSqueezesSkipped = ExitChased = ExitWalksEnded = ExitShotsHeld = ExitShotsReleased = ExitShotsDropped = ExitShotsNotHeld = ExitPacedUp = 0;
@@ -159,6 +161,7 @@ namespace OpenZ
         {
             if (!ExitWalkKeepOn || g.enter || g.demo || g.done || !g.go || !g.live || g.keys.Count < 2) return;
             var tr = g.go.transform;
+            var placedRot = tr.rotation;                                                                    // 1.5 N2: as Place drew it this frame
             var last = g.keys[g.keys.Count - 1];
             float left = g.total - g.time, leftT = left / Mathf.Max(1f, g.speedMul);                      // walk time left; the same in game time (paced up: ExitWalkDuePace)
             if (dt > 0f && left <= last.dur)
@@ -176,9 +179,11 @@ namespace OpenZ
                 float vKey = (last.at() - g.keys[g.keys.Count - 2].at()).magnitude / Mathf.Max(0.05f, last.dur);
                 bool run = vKey > 2.4f;
                 float spd = Mathf.Clamp(v / (run ? RunClipSpeed : WalkClipSpeed), 0.6f, 2.5f);
-                string now = g.clipNow; Play(g.anim, ref now, run ? "run_forward" : "walking", spd * SimRate); g.clipNow = now;
+                bool pivot = HatchTurnInPlace(g);                                                           // 1.5 N2: on his spot, still turning to his robot's facing: he pivots on the idle stance (no walk steps crossing his legs)
+                string now = g.clipNow; Play(g.anim, ref now, pivot ? "idle" : run ? "run_forward" : "walking", pivot ? SimRate : spd * SimRate); g.clipNow = now;
                 Band(g.skin, tr, g.hips, tr.localScale.x);
             }
+            HatchTurnEase(g, tr, placedRot, dt);                                                            // 1.5 N2: after a hatch leap he turns at a human rate, never in one frame (View/BoardingView.ExitTurn.cs)
             if (dt > 0f && g.go.activeInHierarchy)
             {
                 var mv = tr.position - from; mv.y = 0f; float m = mv.magnitude;
@@ -192,6 +197,7 @@ namespace OpenZ
         {
             if (!ExitWalkKeepOn || g.enter || g.demo || !g.go || !g.live) return true;
             var a = g.go.transform.position; var b = g.live.transform.position; a.y = 0f; b.y = 0f;
+            if (HatchTurnHolds(g)) return false;                                                          // 1.5 N2: still turning to his robot's facing (View/BoardingView.ExitTurn.cs)
             return OzExitWalkPace.Reached(Vector3.Distance(a, b), g.time - g.total, ExitChaseMaxSec);
         }
 
@@ -262,8 +268,8 @@ namespace OpenZ
             if (v && !v.Dying && list.Count > 0) StartCoroutine(ExitRelease(list)); else ExitShotsDropped += list.Count;
         }
 
-        /// <summary>Proof: 0 = no exit walk for that robot, 1 = its walk waits with the figure not drawn (a hatch / seat / door figure
-        /// waiting its turn), 2 = its figure is drawn at pos / rot.</summary>
+                                                                                                                                       
+                                                                              
         public static int ExitWalkFigure(int robotId, out Vector3 pos, out Quaternion rot)
         {
             pos = Vector3.zero; rot = Quaternion.identity; var bv = I; if (!bv) return 0;
@@ -276,7 +282,7 @@ namespace OpenZ
             return 0;
         }
 
-        /// <summary>Proof: the robots that have an exit walk now.</summary>
+                                                                            
         public void ExitWalkIds(List<int> into)
         {
             into.Clear();

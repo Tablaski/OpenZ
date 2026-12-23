@@ -5,32 +5,41 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary></summary>
+                                                                                                                                                        
     public enum ScorchKind { Contact = 0, Explosion = 1, Wreck = 2 }
 
-    /// <summary>
-    /// Replaces FxManager's flat 24-gon disc, which sat at the ground
-    /// height of its centre and half sank into every slope.
-    ///
-    /// Why a mesh decal and not a URP DecalProjector: URP 17.3 has DecalProjector, but PC_Renderer.asset has no Decal renderer
-    /// feature (only SSAO + the inactive Atmosphere pass) and OpenZ's own ground / unit shaders (Sand, TeamLit) have no DBuffer
-    /// support, so a DBuffer decal would not show and a screen-space decal would also paint the units standing in it. This
-    /// conforms to the real walk surface instead: a grid (7-21 vertices a side, <= ~0.4 m cells) sampled with ZGame.GroundY
-    /// (terrain + bridge decks), lifted 3.5 cm + a depth Offset, vertices fading out over open water (bridge decks keep their
-    /// marks), at the grid rim and where the ground drops or rises .9-1.6 m from the centre (cliff edges, deck ends): nothing
-    ///
-    /// there, OpenZ/ScorchDecal here), radial soot with a wobbly edge and 5-16 streaks, 4 procedural variants (atlas built
-    /// once at start), random rotation, random size x0.7-1.4, soft edges; opacity = 1 - smoothstep(age, fadeAt, life):
-    /// explosions 45-65 s (fade from 20 %), wrecks / buildings 90-130 s (30 %), contacts 18-26 s; a mark is skipped when a
-    /// stronger one lies within max(.7, r x .42) and is younger than 1 s (contacts 20 s); max 40 marks (10 contacts), the
-    /// oldest / faintest of the lowest priority is recycled first; air bursts (> 3.5 m above the ground) leave none.
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                                           
+                                                            
+       
+                                                                                                                               
+                                                                                                                                
+                                                                                                                           
+                                                                                                                            
+                                                                                                                              
+                                                                                                                              
+                                                                                                                               
+       
+                                                                                                                                            
+                                                                                                                           
+                                                                                                                       
+                                                                                                                           
+                                                                                                                          
+                                                                                                                     
+                  
     [DefaultExecutionOrder(105)]
     public class ScorchDecals : MonoBehaviour
     {
         public const int MaxMarks = 40, MaxContacts = 10;
         public const float Lift = 0.035f;                                                   // the project rules: decals >= 2-3 cm above their surface
         const int Tile = 256;
+                                                                                                                                                   
+                                                                                                                                                   
+                                                                                                                                                  
+                                                                                                                                                      
+                                                                                                                                                           
+        public static bool SoftCentre = true;
 
         public static ScorchDecals I { get; private set; }
 
@@ -58,9 +67,9 @@ namespace OpenZ
         /// <summary>Leave a scorch mark of about `radius` metres (x random 0.7-1.4) at `at` (x, z; the height is resampled).</summary>
         public static bool Add(Vector3 at, float radius, ScorchKind kind = ScorchKind.Explosion) => Ensure() && I.AddMark(at, radius, kind);
 
-        /// <summary>A lasting soot mark of the atlas laid flat at a place that is not the ground (a fort's roof): an object of its
-        /// own under parent, so it goes when its owner goes; it does not fade and is not one of the ground marks. variant = the
-        /// atlas tile (0 .. 8), opacity 0 .. 1. The caller frees the mesh (named "ScorchFlat") with the object.</summary>
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                          
         public static GameObject Flat(Transform parent, Vector3 at, float radius, int variant, float rotDeg, float opacity)
         {
             if (!Ensure() || !I.mat) return null;
@@ -87,8 +96,8 @@ namespace OpenZ
             return go;
         }
 
-        /// <summary>
-        /// `strength` (0..1) of a scorch's darkening, for `life` s (fades over the last 65 %).</summary>
+                                                                                                                                      
+                                                                                                         
         public static bool AddSand(Vector3 at, float radius, float life, float strength)
         {
             if (!Ensure() || !I.AddMark(at, radius, ScorchKind.Contact)) return false;
@@ -96,10 +105,18 @@ namespace OpenZ
             SandMarks++;
             return true;
         }
-        /// <summary>Proof: disturbed-sand marks laid.</summary>
+                                                                
         public static int SandMarks;
 
-        /// <summary>
+                                                                                                                                                            
+        public static void Rebake()
+        {
+            if (!I || !I.mat) return;
+            var old = I.atlas; I.atlas = BuildAtlas(); I.mat.mainTexture = I.atlas;
+            if (old) Destroy(old);
+        }
+
+        /// <summary>True when this system can draw (shader found). The shooter project's FX port routes OpenZFxPlayer.Scorch here while it is
         /// (combatview patch OpenZFxPlayer.patch), so there is ONE scorch system; otherwise it keeps its own marks.</summary>
         public static bool Available => Ensure() && I.enabled && I.mat;
 
@@ -128,6 +145,7 @@ namespace OpenZ
         /// mark on a bridge (the fx import found the same, OpenZFxPlayer.WetAt).</summary>
         static bool IsWater(float x, float z, float h)
         {
+            if (OzLava.SurfaceAt(new Vector3(x, 0f, z), out float lavaY) && h < lavaY + 0.1f) return true;   // 1.3 level 7: no mark on lava
             var g = ZGame.I; if (g == null || g.World == null) return false;
             var p = ZGame.WorldToPx(new Vector3(x, 0, z));
             var c = g.World.Map.ClassAt(p.x >> 4, p.y >> 4);
@@ -148,13 +166,13 @@ namespace OpenZ
             return waterY;
         }
 
-        /// <summary>
-        /// banks and dune rims, so part of the grid sat under the visible surface. The rendered TER_ height (TrackSurface, exact
-        /// per half-metre cell) where known; bridge decks and the rest from the walk surface as before.</summary>
+                                                                                                                                  
+                                                                                                                                 
+                                                                                                                  
         static float Ground(float x, float z)
         {
             var s = TrackMarks.I ? TrackMarks.I.Surface : null;
-            if (s != null && s.Sample(x, z, out float y, out bool deck)) return y + (deck ? 0f : CraterField.FinalMissing(x, z));
+            if (s != null && s.Sample(x, z, out float y, out bool deck)) return y + (deck ? 0f : CraterField.FinalMissing(x, z));   // task_deformable_terrain: on the final bowl
             return (ZGame.I ? ZGame.I.GroundY(x, z) : 0f) + CraterField.FinalMissing(x, z);
         }
 
@@ -162,18 +180,18 @@ namespace OpenZ
         {
             if (!enabled || !mat || !(radius > 0.05f) || float.IsNaN(at.x) || float.IsNaN(at.z)) return false;
             float ground = Ground(at.x, at.z);
-            if (at.y - ground > 3.5f) return false;                                          // air bursts
+            if (at.y - ground > 3.5f) return false;                                          // scorch-marks.js:39: air bursts
             if (IsWater(at.x, at.z, ground)) return false;
             float now = Time.time; int pri = (int)kind;
             foreach (var m in marks)
-            {   // an equal or stronger fresh mark already covers this spot
+            {   // scorch-marks.js:40-41: an equal or stronger fresh mark already covers this spot
                 if ((int)m.kind < pri) continue;
                 float dx = m.at.x - at.x, dz = m.at.z - at.z;
                 if (dx * dx + dz * dz < Sq(Mathf.Max(0.7f, m.radius * 0.42f)) && now - m.born < (pri == 0 ? 20f : 1f)) return false;
             }
             int contacts = 0; foreach (var m in marks) if (m.kind == ScorchKind.Contact) contacts++;
             if (marks.Count >= MaxMarks || (kind == ScorchKind.Contact && contacts >= MaxContacts))
-            {   // recycle the lowest priority, then the faintest (= oldest)
+            {   // scorch-marks.js:42-46: recycle the lowest priority, then the faintest (= oldest)
                 int best = -1; float bestOp = float.MaxValue;
                 for (int i = 0; i < marks.Count; i++)
                 {
@@ -188,7 +206,7 @@ namespace OpenZ
             float rnd = Random.value;
             var mk = spare.Count > 0 ? spare.Pop() : new Mark();
             mk.at = new Vector3(at.x, ground, at.z); mk.kind = kind; mk.born = now; mk.strength = 1f;
-            mk.radius = radius * Random.Range(0.7f, 1.4f);
+            mk.radius = radius * Random.Range(0.7f, 1.4f);                                                               
             mk.life = kind == ScorchKind.Wreck ? 90f + rnd * 40f : kind == ScorchKind.Explosion ? 45f + rnd * 20f : 18f + rnd * 8f;
             mk.fadeAt = mk.life * (kind == ScorchKind.Wreck ? 0.3f : 0.2f);
             if (!mk.mesh) { mk.mesh = new Mesh { name = "ScorchDecal" }; mk.mesh.MarkDynamic(); }
@@ -202,9 +220,9 @@ namespace OpenZ
 
         static float Sq(float v) => v * v;
 
-        /// <summary>
-        /// variants; small marks (contacts, grenades, robots) get the soot splashes, medium blasts any soot shape plus the small
-        /// crater and the burnt ring, big blasts (heavy shells, vehicles, buildings) the craters with ejecta.</summary>
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                        
         static readonly int[] SmallPool = { 0, 1, 3, 5, 6 }, MidPool = { 0, 1, 2, 3, 4, 6, 7 }, BigPool = { 2, 4, 7, 8, 4, 8 };
         static int PickVariant(ScorchKind kind, float r)
         {
@@ -213,13 +231,13 @@ namespace OpenZ
             Variants[v]++;
             return v;
         }
-        /// <summary>Proof: marks laid per variant.</summary>
+                                                             
         public static readonly int[] Variants = new int[Kinds];
         const int Kinds = 9, Cols = 3;
 
         void Recycle(int i) { spare.Push(marks[i]); marks.RemoveAt(i); }
 
-        /// <summary></summary>
+        /// <summary>task_deformable_terrain: a crater was removed (off screen): the marks laid in its bowl go with it.</summary>
         public static int ClearIn(Vector3 c, float r)
         {
             if (!I) return 0;
@@ -232,10 +250,10 @@ namespace OpenZ
             return k;
         }
 
-        /// <summary>
-        /// Every mark inside the world rect [min, max] (x / z) that sits on a deck over water
-        /// (a water tile, more than 0.3 m above the water surface) fades out over 0.4 s, under the bridge's own blast. Returns the
-        /// marks cleared. CombatView calls it when a bridge dies.</summary>
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                   
+                                                                            
         public static int ClearDeck(Vector3 min, Vector3 max)
         {
             if (!I) return 0;
@@ -257,7 +275,26 @@ namespace OpenZ
         }
         public static int DeckCleared;
 
-        /// <summary>scorchOpacity + a .15 s fade-in under the fireball.</summary>
+        /// <summary>1.3, the Unit editor's ramp platforms (View/OzUePlatformView.cs, nothing else calls it): a platform left the field: every mark whose drawn
+        /// square reaches the world rect [min, max] (x / z) goes at once, on any ground: ClearDeck is for water tiles only, and a mark laid on the ground
+        /// beside the ramp's foot climbs the slope. Returns the marks cleared.</summary>
+        public static int ClearOver(Vector3 min, Vector3 max)
+        {
+            if (!I) return 0;
+            float x0 = Mathf.Min(min.x, max.x), x1 = Mathf.Max(min.x, max.x), z0 = Mathf.Min(min.z, max.z), z1 = Mathf.Max(min.z, max.z); int k = 0;
+            for (int i = I.marks.Count - 1; i >= 0; i--)
+            {
+                var m = I.marks[i]; float r = m.radius * 1.6f;                                 // Build: half = radius x 1.3, stretched up to x 1.22
+                if (m.at.x + r < x0 || m.at.x - r > x1 || m.at.z + r < z0 || m.at.z - r > z1) continue;
+                I.Recycle(i); k++;
+            }
+            OverCleared += k;
+            return k;
+        }
+        /// <summary>Checks: marks taken with a platform.</summary>
+        public static int OverCleared;
+
+        /// <summary>scorch-marks.js scorchOpacity + a .15 s fade-in under the fireball.</summary>
         static float Opacity(Mark m, float now)
         {
             float age = now - m.born;
@@ -342,6 +379,7 @@ namespace OpenZ
         static float Fbm(float x, float y, int s) => Noise(x, y, s) * 0.55f + Noise(x * 2.1f, y * 2.1f, s + 7) * 0.3f + Noise(x * 4.3f, y * 4.3f, s + 13) * 0.15f;
 
         /// <summary>Burn amount (0..1) of variant `k` at mark-space point (px, py): a charcoal core, a charred ring that
+        /// fades out softly at a wobbly edge (the shooter project's radial soot, made darker and wider to read from the RTS camera),
         /// streaks thrown out of the blast, a few char specks and mottling; per variant another outline / streak pattern.</summary>
         static float Burn(int k, float px, float py)
         {
@@ -362,7 +400,7 @@ namespace OpenZ
             int streaks = k == 0 ? 7 : k == 1 ? 11 : k == 2 ? 6 : 16;
             float sw = k == 3 ? 0.06f : 0.1f;
             for (int j = 0; j < streaks; j++)
-            {   // 7 small streaks; here soft rays thrown past the edge
+            {   // scorch-marks.js: 7 small streaks; here soft rays thrown past the edge
                 float a = j * 2.399f + seed * 0.37f, len = 1.05f + 0.3f * Hash(j, 3, seed);
                 float dx = Mathf.Cos(a), dy = Mathf.Sin(a), along = px * dx + py * dy;
                 if (along < 0.3f || along > len) continue;
@@ -378,7 +416,16 @@ namespace OpenZ
                 g = Mathf.Max(g, (1f - PopOut.Smooth(Mathf.Sqrt(qx * qx + qy * qy), size * 0.4f, size)) * 0.6f);
             }
             g *= 0.8f + 0.3f * Fbm(px * 3.1f + seed, py * 3.1f - seed, seed);                            // mottled soot, not a flat stamp
+            if (SoftCentre) g = Mathf.Min(g, Envelope(k, rn));                                             // 1.5 pass 6b: fades out smoothly at the edge
             return Mathf.Clamp01(g);
+        }
+
+        /// <summary>1.5 pass 6b: the soft radial cap of a mark (1 in its middle, smoothly down to 0 at its edge; rn = the radius over the mark's
+        /// wobbly outline): variant 4 a tighter core, 7 a broad soft blot, 8 a big core, the rest as their old soot discs.</summary>
+        static float Envelope(int k, float rn)
+        {
+            float lo = k == 4 ? 0.25f : k == 7 ? 0.45f : k == 8 ? 0.35f : 0.4f, hi = 1f;   // try 3: ends where the old marks ended (rn 1: past it the tile's square border showed); try 1 cut the rays
+            return 1f - PopOut.Smooth(rn, lo, hi);
         }
 
         /// <summary>ZF14 variants 4-8: 4 small crater (dark pit, pale ejecta ring, charred skirt, rays), 5 spotty cluster, 6 directional
@@ -397,10 +444,14 @@ namespace OpenZ
                 case 8:
                 {
                     float pit = k == 8 ? 0.26f : 0.22f;
+                    if (SoftCentre) g = 0.9f + 0.1f * Fbm(px * 5f, py * 5f, seed);                                // 1.5 pass 6b: a solid dark core (no pale ejecta ring, no second rim); Envelope fades it
+                    else
+                    {
                     g = rn < pit ? 1f : rn < pit + 0.08f ? Mathf.Lerp(1f, 0.35f, (rn - pit) / 0.08f)            // the pit
                       : rn < pit + 0.2f ? 0.35f + 0.1f * Fbm(px * 6f, py * 6f, seed)                          // pale ejecta ring
                       : 0.75f * (1f - PopOut.Smooth(rn, pit + 0.2f, 1f));                                       // charred skirt
                     if (k == 8) g = Mathf.Max(g, 0.62f * (1f - PopOut.Smooth(Mathf.Abs(rn - 0.62f), 0f, 0.07f)));   // second rim
+                    }
                     rays = k == 8 ? 18 : 12; specks = k == 8 ? 34 : 20; rayW = 0.07f; rayLen = k == 8 ? 1.25f : 1.1f;
                     break;
                 }
@@ -418,9 +469,13 @@ namespace OpenZ
                     rays = 9; rayW = 0.12f; rayLen = 1.35f;
                     break;
                 default:   // 7
+                    if (SoftCentre) { g = 0.86f + 0.14f * Fbm(px * 4f, py * 4f, seed); }                          // 1.5 pass 6b: a soft mottled blot, darkest inside (was a burnt RING, paler centre)
+                    else
+                    {
                     g = 0.42f + 0.1f * Fbm(px * 4f, py * 4f, seed);
                     g = Mathf.Lerp(g, 0.95f, 1f - PopOut.Smooth(Mathf.Abs(rn - 0.6f), 0f, 0.22f));
                     g *= 1f - PopOut.Smooth(rn, 0.78f, 1f);
+                    }
                     rays = 6; specks = 18;
                     break;
             }
@@ -439,6 +494,7 @@ namespace OpenZ
                 g = Mathf.Max(g, (1f - PopOut.Smooth(Mathf.Sqrt(qx * qx + qy * qy), sz * 0.4f, sz)) * 0.62f);
             }
             g *= 0.8f + 0.3f * Fbm(px * 3.1f + seed, py * 3.1f - seed, seed);
+            if (SoftCentre) g = Mathf.Min(g, Envelope(k, rn));                                             // 1.5 pass 6b: fades out smoothly at the edge
             return Mathf.Clamp01(g);
         }
 

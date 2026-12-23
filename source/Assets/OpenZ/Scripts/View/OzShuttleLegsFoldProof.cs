@@ -5,28 +5,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K388 Play proof: the shuttle's landing legs fold in under the belly in flight and come down for the landing (rule DV118, view only), on level 16 in Play
-    /// (menu OpenZ/V1.1/Shuttle: K388 Legs Fold Proof, Editor/OzShuttleLegsFoldMenu.cs). Counted PASS / FAIL lines and full-screen pictures
-    /// from the normal RTS camera, uncropped. Set-up: the CPU teams removed, morning (day clock 0.10, held), 60 fps. Orders through the rules
-    /// (SendWaypoints), no desktop input. Stages:
-    ///  F0 the rig: the suspension's rig, every strut cut at its red pod's underside on all four legs (the whole visible leg a part of its
-    ///     own, the pod closed by its cap and inner sleeve, the leg's cut capped) and at the ankle (the rod's tip, both cuts capped);
-    ///  F1 TAKE-OFF at 70 m (a 10-frame strip): the fold starts once the pads are 1.5 m up, folded 1.0 .. 2.3 s after the lift-off, the whine
-    ///     and the clunk heard; folded = every hinge at its full swing and every ankle at its full tuck, the pads <see cref="PadInMin"/> ..
-    ///     <see cref="PadInMax"/> m nearer the belly's centre than parked, lying flat (tilt at most <see cref="PadTiltMax"/> deg), the
-    ///     pistons closed;
-    ///  F2 CRUISE: folded all the way (sampled 3 s), a 35 m picture in F3b's flight;
-    ///  F3 DESCENT + TOUCHDOWN at 70 m (a 10-frame strip) and F3b at 35 m: the unfold starts in the descent, down and locked 0.3 s or more
-    ///     before the touchdown, the fold 0 at the touchdown (the suspension's exact landing pose: its pistons out 0.30 .. 0.48 m), the whine
-    ///  F4 HOVER (the orders set to ANYWHERE, over water: it cannot land): folded all the way (sampled 3 s);
-    ///  F5 a CRASH landing (the rules' proof switch): the legs come down at once and fast, locked 0.8 s or more before the slam.
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_legs_fold_k388, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                                                
+                                                                                                                                            
+                                                                                                                                              
+                                                  
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                                                       
+                           
+                                                                                     
+                                                                                                                                           
+                                                                                                                                              
+                                                                                                 
+                                                                                                             
+                                                                                                                                 
+                                                                                                                                       
+                  
     public sealed class OzShuttleLegsFoldProof : MonoBehaviour
     {
         public static string Report = "idle";
-        /// <summary>F1's limits for the folded pads (the twin's numbers with a margin: tools/penetration.py, out/penetration.txt).</summary>
+                                                                                                                                             
         public const float PadInMin = 1.55f, PadInMax = 2.10f, PadTiltMax = 12f;
         public static string Folder()
         {
@@ -67,8 +68,8 @@ namespace OpenZ
         static int Played(float t0, string key) { int n = 0; foreach (var e in OzSoundLog.Since(t0)) if (e.key == key && e.outcome != null && (e.outcome.StartsWith("PLAY") || e.outcome.StartsWith("LOOP"))) n++; return n; }
         float Tau => (float)s.ShuttleLift * (float)ZWorld.ShuttleDescendSec;
 
-        /// <summary>A tile middle between minR and maxR px from (cx, cy), the nearest first: free to land on (why ""), or one it never lands
-        /// on for that reason (why "water").</summary>
+                                                                                                                                             
+                                                       
         int[] Place(string why, int cx, int cy, int minR, int maxR)
         {
             long best = long.MaxValue; int[] r = null; int e = ZWorld.ShuttleEdgeTiles;
@@ -148,7 +149,7 @@ namespace OpenZ
                 clock = -Tau; Shot($"{tag}_07_descent_starts_folded");
                 bool sU = false, sH = false, sL = false; float phTouch = -1f, waited = 0f;
                 while (OzPlayableShuttle.SuspLandings == l0 && waited < 20f)
-                {   // the touchdown, or give up after 20 s (no landing drawn on the rig: the checks below fail, the proof goes on)
+                {                                                                                                                  
                     clock = -Tau; waited += Time.deltaTime;
                     if (!sU && ship.LegsFoldDir < 0) { sU = true; Shot($"{tag}_08_unfold_starts"); }
                     if (sU && !sH && ship.LegsFoldNow <= 0.5f) { sH = true; Shot($"{tag}_09_unfold_half"); }

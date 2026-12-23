@@ -25,9 +25,20 @@ namespace OpenZ
         public float AnticIdleFor => anticIdleSince < 0f ? 0f : Time.time - anticIdleSince;
         public float AnticCooldownUntil { get; private set; }
         public void AnticResetIdle() => anticIdleSince = Time.time;
+
+        // A hop owns the base layer until EndCheerPose. Release a live prop
+        // at the actual takeover, since AnticAnim cannot tick during the hop.
+        internal void BeginCheerPose()
+        {
+            if (antic != null) AnticCancel("cheer", true);
+            AnticResetIdle();
+            ozCheerPose = true;
+        }
         /// <summary>The robot's front (the view yaw), world space.</summary>
         public Vector3 AnticFront => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         public float AnticYaw => yaw;
+        /// <summary>Under a level-start flyover's hold a robot in its antic keeps its drawn place: the view's spacing drift does not walk it back (UnitView.Sync), so no robot glides or turns while it drinks or phones; the overlap push still parts two robots that touch.</summary>
+        public bool AnticHoldsPlace => antic != null && AnticDirector.SimHeldForFlyover;
 
         /// <summary>A humanoid robot whose controller has the antic states (grunt + the V3 types; never the Generic laser).</summary>
         public bool CanAntic
@@ -47,10 +58,13 @@ namespace OpenZ
         {
             if (Obj == null || Obj.Destroyed || Dying) return "dead";
             if (game == null || game.World == null || game.World.GameOver) return "game over";
-            if (Obj.Waypoints.Count > 0) return "order";
-            if (Obj.Leader != null && (Obj.Leader.Waypoints.Count > 0 || Obj.Leader.IsMoving)) return "squad order";
-            if (Obj.IsMoving || walkShown) return "moving";
+            bool held = AnticDirector.SimHeldForFlyover;                                             // k75c3: under a level-start flyover's hold the sim does not tick: an order or a sim velocity is no motion the player sees; the drawn body (walkShown) decides
+            if (!held && Obj.Waypoints.Count > 0) return "order";
+            if (!held && Obj.Leader != null && (Obj.Leader.Waypoints.Count > 0 || Obj.Leader.IsMoving)) return "squad order";
+            if (!held && (Obj.IsMoving || walkShown)) return "moving";                               // under the hold the drawn step does not count either (a view-side spacing nudge of a standing squad; the antic's clip takes the legs over)
             if (Obj.AttackObject != null) return "enemy (engaged)";
+            if (Obj.DragonAiming) return "dragon (engaged)";
+            if (ozCheerPose) return "cheer";
             if (Obj.Stunned) return "stunned";
             if (anticHp >= 0f && Obj.Health < anticHp) return "hit";
             if (reactKind != 0) return "knocked";
@@ -59,11 +73,11 @@ namespace OpenZ
             if (stance && stance.Busy) return "stance";
             if (fdMan) return "fort defender";
             if (OpenZEnding.Holds(Obj.Id)) return "ending";
-            if (AnticDirector.IsSelected(Obj)) return "selected";
+            if (!held && AnticDirector.IsSelected(Obj)) return "selected";                           // no click can come under the hold; the drive ends every antic before the hand-back
             return null;
         }
 
-        /// <summary>UnitView's animation step (first owner): true while the antic owns the base layer.</summary>
+                                                                                                                 
         bool AnticAnim(float dt)
         {
             if (Obj == null || Obj.Kind != ZKind.Robot) return false;
@@ -75,7 +89,7 @@ namespace OpenZ
                 if (AnticsEnabled && AnticDirector.Enabled && !AnticDirector.I && CanAntic) AnticDirector.Ensure();
                 return false;
             }
-            if (busy == null) busy = AnticDirector.ThreatReason(this);
+            if (busy == null && !(AnticDirector.SimHeldForFlyover && AnticDirector.FlyoverIgnoresThreats)) busy = AnticDirector.ThreatReason(this);   // under the hold an enemy in the distance cannot shoot: no cancel for it (the drive does not refuse for it either)
             if (busy != null) { AnticCancel(busy, false); return false; }
             if (!antic.Tick(anim, dt)) { AnticStop(false, "done"); return false; }
             anim.speed = 1f;
@@ -92,6 +106,14 @@ namespace OpenZ
             return true;
         }
 
+        // The compulsory flyover prop is presentation only. Keep the same random
+        // draw, then let normal play enforce its own idle, safety and spacing gates.
+        static float AnticNextTime(AnticRun run, float fraction)
+        {
+            float wait = Random.Range(AnticDirector.CooldownMin, AnticDirector.CooldownMax);
+            return run.Flyover ? Time.time : Time.time + wait * fraction;
+        }
+
         /// <summary>Cancels a running antic now (an order, a threat, a hit, death). `instant`: no pops (death / removal).</summary>
         public void AnticCancel(string reason, bool instant)
         {
@@ -99,7 +121,7 @@ namespace OpenZ
             var r = antic;
             r.Finish(true, instant, reason);
             antic = null; state = null; anticIdleSince = Time.time;
-            AnticCooldownUntil = Time.time + Random.Range(AnticDirector.CooldownMin, AnticDirector.CooldownMax) * 0.5f;
+            AnticCooldownUntil = AnticNextTime(r, 0.5f);
             if (hold && !Dying) hold.Suspended = false;
             if (AnticDirector.I) AnticDirector.I.Stopped(r, true, reason);
         }
@@ -109,12 +131,12 @@ namespace OpenZ
             var r = antic; if (r == null) return;
             r.Finish(cancelled, false, reason);
             antic = null; state = null; anticIdleSince = Time.time;
-            AnticCooldownUntil = Time.time + Random.Range(AnticDirector.CooldownMin, AnticDirector.CooldownMax);
+            AnticCooldownUntil = AnticNextTime(r, 1f);
             if (hold) hold.Suspended = false;
             if (AnticDirector.I) AnticDirector.I.Stopped(r, cancelled, reason);
         }
 
-        /// <summary>AnticRun: turns the standing robot toward `want` (fishing faces the water, the lounger's spot) at the robot turn rate.</summary>
+                                                                                                                                                     
         public void AnticFace(float want, float dt)
         {
             if (Mathf.Abs(Mathf.DeltaAngle(yaw, want)) < 0.5f) return;

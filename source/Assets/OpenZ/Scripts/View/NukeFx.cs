@@ -4,37 +4,40 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// FX_NukeCap + FX_NukeStem from combat_fx.glb with OpenZ/Nuke, 8.5 s timeline (rise (1-(1-p)^2) x 18 m, expand
-    /// 1-(1-p)^4, base 13.5, cap flatten lerp(1, .45, min(4p, 1)), cap spin .2 rad/s, stem after .15 s at half the rise with
-    /// radius .3 x cap, opacity (cap .96 / stem .9) x (1 - smoothstep(.68, 1, p))), scaled x1.4 for our 20 m fort.
-    /// Around it: a white flash, the big ground shockwave, a large scorch, heavy shake, the fort charring with Zod's
-    /// 12-17 side explosions and debris (bfort.cpp:419-481). Visual only: Zod's fort death deals no extra damage.
-    /// <para>
-    /// per-pixel TEMPERATURE (OpenZ/Nuke v3: white-hot centre -> hot -> orange -> deep orange -> ember -> smoke) at an HDR gain
-    /// that stays 2-4x above the bloom threshold for the whole mushroom (Gain(t): 7 at the blast, ~3 while it rises, 1.9 at
-    /// the end), not only for the first 1.6-3.2 s; hot fire is emissive and unlit (no clay shading), the white-hot core is
-    /// additive; a glow envelope, a sustained fire light that lights the ground, a heat-shimmer quad, a bloom sustain
-    /// (OpenZBloomDirector.Sustain) and the fort shockwave (OpenZFortShockwave). Colours are LINEAR SetVector values picked
-    /// through URP ACES (tools/nuke_model.py). Materials are built here at run time (no asset for a bulk pass to repaint).
-    /// The Play check OpenZ/Checks/Nuke Glow (NukeGlowCheck) measures the rendered result day and night.</para>
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                    
+                                                                                                                             
+                                                                                                                   
+                                                                                                                     
+                                                                                                                  
+                                                                                                                             
+                                                                                                                            
+                                                                                                                                
+                                                                                                                            
+                                                                                                                           
+                                                                                                                      
+                                                                                                                            
+                                                                                                                           
+                                                                                                                
+                  
     public class NukeFx : MonoBehaviour
     {
         public const float Duration = 8.5f, Scale = 1.4f;
         /// <summary>fx_v2: set by OpenZNukeStrike just before Trigger at the impact: the descent whistle already played while the
         /// bomb fell, so the blast does not play it again.</summary>
         public static bool StrikeDelivered;
+                                                                                                                                                 
         // cap was 38 m wide and hid the stem from above), gentler displacement, rolling bands in the shader, a dust skirt
         const float CapBase = 10f, RiseMax = 27f, StemRadius = 0.24f;
 
-        // ============================================================================================ nuke_fx_v3 glow contract
-        // The fireball's brightness and its colour are separate knobs. A "too white" complaint is fixed by the RAMP / the heat
-        // (HeatTau, HeatEnd, the white band), NEVER by lowering the gain: every earlier fix lowered one shared gain (fx_v2:
-        // .45 -> .8 with a 1.6-3.2 s surge) and the mushroom went back to matte clay. MinHoldGain is the floor: Build() logs an
-        // error below it and the Nuke Glow gate measures the frame.
-        /// <summary>HDR gain on the fire ramp (linear): Start at the blast, easing (GainTau s) to Hold while the mushroom rises,
-        /// End at the fade-out (from 60 % of the timeline). Night x NightGainMul (the night bloom threshold is lower).</summary>
+                                                                                                                                
+                                                                                                                               
+                                                                                                                            
+                                                                                                                                
+                                                                    
+                                                                                                                                 
+                                                                                                                                 
         public static float GainStart = 7f, GainHold = 3.0f, GainEnd = 1.9f, GainTau = 0.9f, NightGainMul = 0.62f;   // v3d: .62 (v3c .68: L17 night 3 s white blob 52 % > 45 %; was .8: 69 %)
         public const float MinHoldGain = 2.4f;
         /// <summary>Timeline heat (shader _Heat): 1 at the blast -> HeatEnd with HeatTau: the white-hot centre shrinks, orange grows.</summary>
@@ -49,7 +52,7 @@ namespace OpenZ
         public static float ShimmerStrength = 0.009f;
         /// <summary>Glow envelope (additive shell 1.12 x the cap) gain as a fraction of the fire gain.</summary>
         public static float EnvelopeGain = 0.22f;
-        /// <summary>
+        /// <summary>v3d (task_nuke_rim_orange): the envelope eases to EnvelopeLate x between EnvelopeEaseFrom and EnvelopeEaseTo s. The
         /// additive shell pushed the cooling rim into the ACES shoulder + bloom (Play A/B at 5 s, L02 day: rim orange 4 % -> 24 % without it).</summary>
         public static float EnvelopeLate = 0.35f, EnvelopeEaseFrom = 2f, EnvelopeEaseTo = 5f;
         public static float EnvelopeK(float t) => Mathf.Lerp(1f, EnvelopeLate, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(EnvelopeEaseFrom, EnvelopeEaseTo, t)));
@@ -61,7 +64,7 @@ namespace OpenZ
         /// a deep-orange rim around the white core; without it the bloom washed the rim to peach (gate: rim orange 1 % at 5 s).</summary>
         public static float LimbCool = 0.2f, LimbDim = 0.5f;
         public static float CoreRadius(float t) => CoreEnd + (CoreStart - CoreEnd) * Mathf.Exp(-t / CoreTau);
-        // temperature ramp (linear, OpenZ/Nuke v3; v3c deeper), chosen through URP ACES + the real gate HDR crops
+                                                                                                                  
         static readonly Vector4 CWhite = new Vector4(1f, 0.88f, 0.7f, 1f), CHot = new Vector4(1f, 0.13f, 0.014f, 1f), CFire = new Vector4(1f, 0.05f, 0.004f, 1f),
             CDeep = new Vector4(1f, 0.025f, 0.002f, 1f), CEmber = new Vector4(0.6f, 0.018f, 0.002f, 1f),
             CSmoke = new Vector4(0.10f, 0.085f, 0.07f, 1f),   // v3c: G x .5, B x .3 below white (gate HDR crops: the body's G/B + the bloom whitened it under ACES)
@@ -103,13 +106,14 @@ namespace OpenZ
         }
 
         Transform cap, stem; Material capMat, stemMat; bool mushroom;
-        /// <summary></summary>
-        public static float MeshLate = 0.3f, StemLate = 0.18f, MeshLateFrom = 1.0f, MeshLateTo = 3.2f, ShellWithMushroom = 0.45f;
-        /// <summary>
-        /// </summary>
+        /// <summary>task_nuke_zod_polish: cap / stem mesh opacity late in the mushroom (x) while OpenZNukeMushroom draws the detail.</summary>
+        public static float MeshLate = 0.3f, StemLate = 0.18f, MeshLateFrom = 1.0f, MeshLateTo = 3.2f, ShellWithMushroom = 0.45f;   // task_nuke_mushroom_rest: the puffs carry the look from ~1 s
+                                                                                                                                                                                 
+                                                                                                                                          
         public static float BallLate = 0.25f, ShellLate = 0.55f, BloomLate = 0.5f;
         static float LateK(float age) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MeshLateFrom, MeshLateTo, age));
         float age, gain, heat, smokeLight = 0.9f, nextSmokeLight; bool active, loggedContract;
+        // additive glow layers (shooter-project map 12 major-effects: white-hot core, fireball, shock ring) and the area light
         Transform core, ball, ring; Material coreMat, ballMat, ringMat; Light flashLight; float groundY;
         // nuke_fx_v3: glow envelope around the cap, sustained fire light, heat shimmer quad
         Transform shell, shimmer; Material shellMat, shimmerMat; Light fireLight;
@@ -139,7 +143,7 @@ namespace OpenZ
             stem = Part(lib, "FX_NukeStem", shader, 1, out stemMat);
             stem.gameObject.SetActive(false);
             BuildGlow();
-            mushroom = OpenZNukeMushroom.Spawn(transform.position, groundY) != null;
+            mushroom = OpenZNukeMushroom.Spawn(transform.position, groundY) != null;          // task_nuke_zod_polish: the detailed puff mushroom around the meshes
             active = true; age = 0;
         }
 
@@ -156,12 +160,12 @@ namespace OpenZ
             m.bounds = new Bounds(m.bounds.center, m.bounds.size * 2f);               // displaced vertices must not be culled
             go.AddComponent<MeshFilter>().sharedMesh = m;
             mat = new Material(shader) { name = "NukeFx_" + name + " (runtime)" };
-            // nuke_fx_v3: temperature ramp in LINEAR HDR (SetVector: SetColor would gamma-decode, the fx_v2 "pale white ball" bug)
+                                                                                                                                   
             mat.SetVector("_ColorWhite", CWhite); mat.SetVector("_ColorHot", CHot); mat.SetVector("_ColorFire", CFire);
             mat.SetVector("_ColorDeep", CDeep); mat.SetVector("_ColorEmber", CEmber); mat.SetVector("_ColorSmoke", CSmoke);
             mat.SetFloat("_NoiseTemp", 1.6f); mat.SetFloat("_CentreTemp", shape == 0 ? 0.9f : 0.8f);
             mat.SetFloat("_OccCool", 0.95f); mat.SetFloat("_OccHot", 0.3f); mat.SetFloat("_RimGlow", 0.9f);
-            mat.SetFloat("_NoiseScale", shape == 0 ? 1.25f : 1.1f); mat.SetFloat("_Distortion", 0.26f); mat.SetFloat("_ShapeId", shape);
+            mat.SetFloat("_NoiseScale", shape == 0 ? 1.25f : 1.1f); mat.SetFloat("_Distortion", 0.26f); mat.SetFloat("_ShapeId", shape);   // The shooter project's 1.8 / 0.5 = faceted crumples on this 625-vertex cap
             mat.SetFloat("_GlowGain", gain); mat.SetFloat("_Heat", 1f); mat.SetFloat("_SmokeLight", smokeLight);
             mat.SetFloat("_WhiteGain", WhiteGain); mat.SetFloat("_CoreBoost", CoreBoost); mat.SetFloat("_CoreRadius", CoreRadius(0f));   // v3b
             mat.SetFloat("_LimbCool", shape == 0 ? LimbCool : 0f); mat.SetFloat("_LimbDim", shape == 0 ? LimbDim : 1f);                   // v3c: cap only
@@ -187,6 +191,7 @@ namespace OpenZ
             float night = NightGrade.NightK;
             heat = Heat(age); gain = Gain(age, night);
             if (Time.unscaledTime >= nextSmokeLight) { nextSmokeLight = Time.unscaledTime + 0.5f; smokeLight = SceneLight(); }
+            // task_nuke_zod_polish: with the puff mushroom on, the smooth meshes thin to MeshLate x (1.5 -> 4.5 s): the puffs carry the
             // silhouette and the detail, the meshes stay as the glowing interior
             float lateK = LateK(age);
             float meshK = mushroom ? Mathf.Lerp(1f, MeshLate, lateK) : 1f, stemK = mushroom ? Mathf.Lerp(1f, StemLate, lateK) : 1f;   // stem mesh lower still (no thin white-hot line)
@@ -234,6 +239,8 @@ namespace OpenZ
             return Mathf.Clamp(0.2f + amb * 0.8f + s * 0.35f, 0.12f, 1f);
         }
 
+        /// <summary>Unit editor only: the long nuke clip's own time where it starts to fade and where it is silent (s).</summary>
+        public const float UeNukeFadeFrom = 7f, UeNukeFadeTo = 10.5f;
         IEnumerator Sequence(Vector3 at)
         {
             var fx = FxManager.I; var au = CombatAudio.I;
@@ -241,13 +248,14 @@ namespace OpenZ
             if (!StrikeDelivered) au?.PlayWide("nuke", at, 1.2f, "nuke-descent-20260909");   // fx_v2: the strike played it during the fall
             StrikeDelivered = false;
             Flash(1f);
-            au?.PlayWide("nuke", at, 1.4f, "legacy-nuke-long");
+            au?.PlayWide("nuke", at, 1.4f, "legacy-nuke-long");                                                                                        
+            if (OzUeHooks.Active) au?.FadeLastByClipTime(UeNukeFadeFrom, UeNukeFadeTo);         // the Unit editor has no fort to carry the long tail: it ends sooner there, levels are unchanged
             // nuke_fx_v3 (fort-fall hitch: the impact frame was 102 ms, NukeFx.Sequence 27 ms + Mono JIT 21 ms, qc/fort_fall_profile_sim.txt):
             // the heavy first-frame work is spread over the next frames (the fireball is on screen from Build; OpenZNukePrewarm JITs it all at load)
             yield return null;
             fx?.NukeBlast(at);
             yield return null;
-            OpenZFxPlayer.I?.Blast(at + Vector3.up * 2f, 0f, FxBlastKind.Nuke);
+            OpenZFxPlayer.I?.Blast(at + Vector3.up * 2f, 0f, FxBlastKind.Nuke);                 // The shooter project's major-effects nuke tier
             yield return null;
             OpenZFortShockwave.Fire(at, born);                                                  // nuke_fx_v3: ground ring, refraction wave, dust wall, shove, shake, boom (timed from the blast)
             StartCoroutine(Rumble(at));
@@ -324,6 +332,7 @@ namespace OpenZ
             float t = age;
             var white = new Color(1f, 0.88f, 0.55f); var orange = new Color(1f, 0.45f, 0.12f);          // ACES clips pure white to a flat plate
             // fx_v2: the glow layers take LINEAR colours (SetVector). SetColor gamma-decoded Hdr(white, 2.2) into (5.7, 4.3, 1.5): the 22 m
+                                                                                                                                       
             // bright warm shock ring that blooms, and a flash light strong enough to light the whole base.
             var heartHot = new Vector4(1f, 0.85f, 0.62f, 1f); var heartCool = new Vector4(1f, 0.2f, 0.02f, 1f);   // v3c: white-hot heart (the gate's 0.6 s dip)
             if (core)
@@ -349,7 +358,7 @@ namespace OpenZ
             {   // nuke_fx_v3: additive glow envelope hugging the cap (built-in sphere radius .5 -> x2), orange, the whole life
                 shell.localPosition = cap.localPosition; shell.localRotation = cap.localRotation;
                 shell.localScale = cap.localScale * (2f * 1.12f);
-                float g = gain * EnvelopeGain * EnvelopeK(t) * fadeAll * (mushroom ? ShellWithMushroom * Mathf.Lerp(1f, ShellLate, LateK(t)) : 1f);
+                float g = gain * EnvelopeGain * EnvelopeK(t) * fadeAll * (mushroom ? ShellWithMushroom * Mathf.Lerp(1f, ShellLate, LateK(t)) : 1f);   // v3d: eases down as the fire cools; task_nuke_zod_polish: the shell washed the puffs salmon
                 shellMat.SetVector("_Color", CFire * g); shell.gameObject.SetActive(g > 0.03f && cap.localScale.x > 0.3f);
             }
             if (ring && OpenZFortShockwave.Enabled) ring.gameObject.SetActive(false);         // nuke_fx_v3: the shockwave draws a ground-hugging ring
@@ -367,7 +376,7 @@ namespace OpenZ
                 // (Play A/B 3.6 s L17 night: the fire light adds only ~5 % to the ground ring 1.6-3 R, the flash from 14 m lights it best)
                 float peak = t < 0.06f ? t / 0.06f : Mathf.Exp(-(t - 0.06f) * 1.5f * (1f - FlashNightSlow * NightGrade.NightK));
                 float flick = 1f + 0.18f * Mathf.Sin(t * 37f) * Mathf.Sin(t * 23f + 1.3f);
-                if (OzMotion.Reduced) { peak = 0.55f * (t < 0.7f ? Mathf.SmoothStep(0f, 1f, t / 0.7f) : Mathf.Exp(-(t - 0.7f) * 0.9f)); flick = 1f; }
+                if (OzMotion.Reduced) { peak = 0.55f * (t < 0.7f ? Mathf.SmoothStep(0f, 1f, t / 0.7f) : Mathf.Exp(-(t - 0.7f) * 0.9f)); flick = 1f; }   // bundle_exe2_fx CALM SCREEN
                 flashLight.intensity = 380f * peak * flick;                                           // fx_v2: 380 (was 70: E = 70 / 14^2 under it)
                 flashLight.color = Color.Lerp(new Color(1f, 0.58f, 0.3f), white, Mathf.Clamp01(1.2f - t));
                 flashLight.enabled = flashLight.intensity > 0.05f;
@@ -452,10 +461,12 @@ namespace OpenZ
                 var cgo = new GameObject("NukeFlash"); var c = cgo.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 500;
                 var ig = new GameObject("White"); ig.transform.SetParent(cgo.transform, false);
                 flash = ig.AddComponent<Image>(); flash.raycastTarget = false;
+                flash.color = new Color(1f, 0.9f, 0.72f, 0f);                                                                                                                                                        
                 var rt = flash.rectTransform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
                 cgo.AddComponent<FlashFader>();
             }
-            if (OzMotion.Reduced) { calmTarget = Mathf.Max(calmTarget, 0.14f * strength); OzCalm.Note("nuke white-out"); return; }
+            if (strength <= 0f) return;                                                                         // run 9: the level-load prewarm only builds the overlay: it never draws, nor notes a calm white-out
+            if (OzMotion.Reduced) { calmTarget = Mathf.Max(calmTarget, 0.14f * strength); OzCalm.Note("nuke white-out"); return; }   // bundle_exe2_fx CALM SCREEN: a slow soft fade
             flash.color = new Color(1f, 0.9f, 0.72f, 0.38f * strength);  // fx_v2: warmer, lighter (OpenZBloomDirector's exposure flash carries the blinding part)
         }
         static float calmTarget;
@@ -466,7 +477,7 @@ namespace OpenZ
             {
                 if (!flash) return; var c = flash.color;
                 if (calmTarget > 0f) { c = new Color(1f, 0.9f, 0.72f, Mathf.MoveTowards(c.a, calmTarget, Time.unscaledDeltaTime * 0.25f)); if (c.a >= calmTarget - 0.001f) calmTarget = 0f; flash.color = c; return; }   // calm: ~0.6 s rise
-                c.a = Mathf.Max(0, c.a - (OzMotion.Reduced ? Time.deltaTime * 0.12f : Time.unscaledDeltaTime * 1.9f)); flash.color = c;
+                c.a = Mathf.Max(0, c.a - (OzMotion.Reduced ? Time.unscaledDeltaTime * 0.12f : Time.unscaledDeltaTime * 1.9f)); flash.color = c;   // task_endings_fix_v3 (9): real time, 0.38 -> 0 in 0.2 s (the impact slow motion stretched the game-time fade to ~1.3 s); run 9: the calm fade in real time too (a slow PC or a pause never stretches it)
             }
         }
     }

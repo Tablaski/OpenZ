@@ -5,46 +5,56 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    ///
-    ///   applyPopEffect / updatePopEffects, POP_EFFECT_CONFIG { duration .4, peakScale 1.15, startScale 0 }:
-    ///     first half start -> peak, ease-out cubic 1 - (1 - t)^3; second half peak -> 1, ease-in quad t^2 (scale x the original).
-    ///   createRedTurret / createBoltTurret / createGatling run applyPopEffect(group) and, for a turret
-    ///     built from the GUI, playSound('turretbuilt', .6) (+ 50 % "turret ready" by the woman announcer 3 s later; OpenZ keeps
-    ///     Rachel's own "gun" lines). turretbuilt.mp3 = the mechanical clank-and-lock placement sound (1.0 s) -> atom-turret-placed.
-    ///   killJeepDriver: the jeep's driver is killed, the jeep goes neutral, playSound('popWebm', .4, jeep pos).
-    ///     The vehicle capture pop uses the same sound + applyPopEffect(mesh, 0, .25). pop.webm -> atom-pop.wav
-    ///     (Opus decoded to 48 kHz PCM, the 170 ms of leading silence cut so the pop lands on the snipe frame).
-    /// (OpenZFxPlayer.DrawHalo: the colour is linearised before the gain, like every OpenZ HDR effect).
-    ///
-    /// View only: it reacts to the sim's CannonPlaced / Sniped events (RulesView / CombatView) and never writes sim state, so the
-    /// sim stays deterministic. CannonPlaced is only emitted by ZWorld.PlaceCannon (a stored cannon placed from a building), so
-    /// map-load cannons and robots leaving a cannon never pop. Both teams get it (the event carries no team rule); note that the
-    /// Zod CPU (and OpenZ's ZBot, ported from it) never places stored cannons.
-    ///
-    /// The scale pop is applied only while the cameras render (beginCameraRendering -> endCameraRendering, like OpenZFxShake):
-    /// game logic always sees the model's real scale, so UnitView's tower sizing (localScale x .72 on a fort pad), BoardingView's
-    /// crew scale (lossyScale on the first frame) and picking are untouched. The scale is taken about the gun's base-plate centre
-    /// (TowerMounts.FootprintCentreLocal), so a gun grows out of its own footprint.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                        
+                                                                                                                                             
+                                                                                              
+       
+                                                                                                      
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                         
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                
+                                                                                                                                               
+                                                                                                                                               
+                                                                                                                                         
+                                                                                                        
+       
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                                 
+                                                                               
+       
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                                  
+                                                                                    
+                  
     [DefaultExecutionOrder(97)]   // after UnitView (60), BoardingView (70), PopOut (95); before FxManager (100) / OpenZFxPlayer (110)
     public partial class PlacementPop : MonoBehaviour
     {
-        /// <summary>POP_EFFECT_CONFIG: .4 s, 0 -> 1.15 -> 1.</summary>
+        // ------------------------------------------------------------------ the earlier project's numbers
+        /// <summary>POP_EFFECT_CONFIG (main.js:13620): .4 s, 0 -> 1.15 -> 1.</summary>
         public const float Duration = 0.4f, PeakScale = 1.15f, StartScale = 0f;
-        /// <summary>The small bounce: after the peak the scale dips to .95 and settles on 1 (still .4 s in all). Atom
-        /// Assault's own second half (1.15 -> 1, ease-in quad) with AtomExact = true.</summary>
+                                                                                                                                
+                                                                                                
         public const float Undershoot = 0.95f;
         public static bool AtomExact = false;
         /// <summary>Snipe jolt of the emptied vehicle: the same .4 s curve from .92 up to 1.08, dip .98, settle (Atom's capture pop
-        /// starts at .25, far too much for a tank that stays on the map).</summary>
+        /// starts at .25, main.js:69716: far too much for a tank that stays on the map).</summary>
         public const float JoltStart = 0.92f, JoltPeak = 1.08f, JoltUnder = 0.98f, JoltDuration = 0.4f;
         public const string PlacedClip = "atom-turret-placed", PopClip = "atom-pop";
         public const string PlacedKey = "placed", PopKey = "snipe_pop";
-        /// <summary>
+        /// <summary>earlier-project volumes: turretbuilt .6 (main.js:104078), popWebm .4 at the jeep (:43759) / .65 on a capture
         /// (:69698); OpenZ: .5 so the pop reads over the snipe ricochet + death it plays with.</summary>
         public const float PlacedGain = 0.6f, SnipePopGain = 0.5f;
 
+        // ------------------------------------------------------------------ OpenZ FX (shooter-project map 12 pieces)
         [Header("Placement dust ring (m12_dust)")]
         public int ringPuffs = 16;
         public float ringRadius = 1.5f, ringSpeed = 3.2f, ringUp = 0.45f, ringLife = 0.85f, ringSize = 1.25f, ringAlpha = 0.42f;
@@ -55,7 +65,7 @@ namespace OpenZ
         public float snipeHaloSize = 1.6f, snipeHaloGain = 1.5f, snipeLightPower = 3f, snipeLightRange = 5f, snipeDust = 0.7f;
 
         static readonly Color FlashColor = new Color(1f, 0.87f, 0.64f);           // warm white (the pop is not a blast: no orange)
-        static readonly Color SnipeFlashColor = new Color(0.78f, 0.87f, 1f);
+        static readonly Color SnipeFlashColor = new Color(0.78f, 0.87f, 1f);      // the cool shooter-project pop tint (#83c4ff family)
         static readonly Color DustDesert = new Color(0.784f, 0.604f, 0.4f);       // #c89a66, the M12 dust (OpenZFxCatalog.M12Dust)
         static readonly Color DustCity = new Color(0.62f, 0.57f, 0.5f);           // L17: grey-brown concrete / rust dirt dust
 
@@ -108,7 +118,7 @@ namespace OpenZ
         void OnDestroy() { if (inst == this) inst = null; }
 
         // ------------------------------------------------------------------ the curve
-        /// <summary>
+        /// <summary>Scale factor at t in 0..1. First half = earlier-project (start -> peak, ease-out cubic); second half = Atom's
         /// ease-in quad down to 1 (AtomExact) or peak -> under (smoothstep, .3) -> 1 (ease-out quad, .2).</summary>
         public static float Curve(float t, float start, float peak, float under)
         {
@@ -166,7 +176,7 @@ namespace OpenZ
 
         // ------------------------------------------------------------------ entry points (RulesView / CombatView)
         /// <summary>CannonPlaced: the gun pops out of its footprint (held at 0 until its view stands where it belongs: a fort pad is
-        /// </summary>
+        /// resolved by UnitView a frame or two later), then the dust ring, sparks, flash and the earlier project's placement sound.</summary>
         public static void Placed(ZGame game, ZObject c)
         {
             if (game == null || c == null) return;
@@ -178,6 +188,7 @@ namespace OpenZ
         }
 
         /// <summary>Sniped: the emptied vehicle / cannon jolts (a small .92 -> 1.08 pop), a cool flash and a dust puff at its base,
+        /// and the earlier project's pop at the moment the driver flies out. On top of CombatView's ricochet, death sound, sparks, voice
         /// line and BoardingView's thrown driver.</summary>
         public static void Sniped(ZGame game, ZObject v, Vector3 seat)
         {
@@ -243,10 +254,10 @@ namespace OpenZ
             }
         }
 
-        /// <summary>A ring of m12_dust puffs on the gun's footprint edge rolling outward over the ground (the gun "lands").</summary>
+                                                                                                                                      
         void DustRing(OpenZFxPlayer z, ZGame game, Vector3 at, float s)
         {
-            var col = game != null && game.level == "L17" ? DustCity : DustDesert;
+            var col = game != null && OzCity.Is(game.level) ? DustCity : OzVolcanic.Dust(DustDesert);
             int n = Mathf.Max(6, Mathf.RoundToInt(ringPuffs * Mathf.Lerp(0.7f, 1f, s)));
             float phase = Random.value * Mathf.PI * 2f;
             for (int i = 0; i < n; i++)

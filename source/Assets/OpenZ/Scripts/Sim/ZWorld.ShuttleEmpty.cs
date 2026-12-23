@@ -3,29 +3,29 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV118, the EMPTY shuttle and EXIT in the air (deterministic: positions, sim time, fixed lists; no random draw, no frame time). Every
-    /// rule here is per ship; a match without an empty shuttle and without an EXIT given in the air plays exactly as before.
-    ///  * An empty shuttle: no pilot, nobody aboard, the null team, like the game's other empty vehicles (the testing panel's EMPTY row,
-    ///    <see cref="ZWorld.SpawnShuttle"/> with the neutral team; a map's entry "vehicle:shuttle" with the owner "null",
-    ///    <see cref="ZWorld.ShuttleFromMap"/>). It never flies and takes no order (SendWaypoints refuses the null team), its ramp stays shut.
-    ///  * Nobody walks into it by himself: it is never "an empty vehicle anyone can enter" (<see cref="ZObject.CanBeEntered"/> is false for
-    ///    every shuttle), so the idle auto-grab, the closest-grabber pick (DV55), the certain grab, the CPU's target lists and its car park
-    ///    leave it alone; an ENTER waypoint on it that was not ordered is dropped at once (<see cref="ZObject.ShuttleEmptyAutoRefused"/>).
-    ///  * Only an order puts robots in: a human team's squad ordered into it (the same ENTER order, ZObject.CanTakePassengers) walks to its
-    ///    back slots as into a crewed shuttle; the ramp comes down when one of them is near (<see cref="ZObject.ShuttleEmptyRampCalled"/>);
-    ///    at the ramp foot the squad boards (<see cref="ZWorld.ShuttleTakeEmpty"/>): the LEADER becomes its pilot (Drivers[0], never gets
-    ///    out, cannot be ordered out, lost with the ship), his living minions its passengers (the APC's passenger squad: they get out on
-    ///    EXIT), and the ship turns to the squad's team. A lone robot is only its pilot (no passengers: EXIT is refused). A CPU team's order
-    ///    on it is refused (the CPU never uses a shuttle). A second squad ordered in meanwhile walks on to the spot next to it (DV59) unless
-    ///    the first was a lone pilot: then it boards as the passengers.
-    ///  * EXIT in the air: EXIT (the button, the right-click on the ship, the cursor) is offered only where the ship may land and let them
-    ///    out: flying, the spot where braking would end (the STOP rule), hovering or coming down, the spot under it, must pass the landing
-    ///    spot rule (ZWorld.ShuttlePadFree, the cursor's "can I land here"); never while it climbs out of a take-off, never on a repair trip.
-    ///    Given: it stops and lands there (<see cref="ZObject.ShuttleExitOnLanding"/>), and the moment it stands on the ground the EXIT is
-    ///    the ground's (the ramp down once it stands level, the squad out on its back slots). Called off by any new order to the ship and
-    ///    when it cannot land after all (it hovers there; nobody gets out by himself). On the ground EXIT is unchanged.
-    /// </summary>
+                 
+                                                                                                                                            
+                                                                                                                             
+                                                                                                                                         
+                                                                                                                          
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                             
+                                                                                                                                             
+                                                                        
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                              
+                                                                                                                                           
+                                                                                                                                          
+                                                                                                                        
+                  
     public partial class ZObject
     {
         /// <summary>DV118: a shuttle with nobody aboard and no pilot (the null team).</summary>
@@ -34,7 +34,7 @@ namespace OpenZ.Sim
         /// <summary>DV118 (ZObject.CanTakePassengers): this empty shuttle takes a squad of `team` now: a human team, the ship standing level
         /// on the ground. The squad's leader will be its pilot.</summary>
         internal bool ShuttleEmptyTakes(Team team) =>
-            ShuttleIsEmpty && !Destroyed && KillAt < 0 && World != null && World.IsHumanTeam(team) && ShuttleState == ZShuttleState.Landed && ShuttleLift <= 0
+            ShuttleIsEmpty && !Destroyed && KillAt < 0 && World != null && World.ShuttleTeamCanUse(team) && ShuttleState == ZShuttleState.Landed && ShuttleLift <= 0   // DV138: or with the rule on a computer's ordered squad (Sim/ZBot.CpuShuttle.cs)
             && World.Time >= ShuttleLevelledAt;
 
         /// <summary>ZObject.ShuttleRampStep: an empty ship's ramp is called by a human team's robot ordered into it within
@@ -81,9 +81,9 @@ namespace OpenZ.Sim
             return World != null ? World.ShuttleClamp(bx, by) : (bx, by);
         }
 
-        /// <summary>EXIT may be given now in the air (ZObject.CanEjectCrew, besides passengers aboard): a human team's ship that flies,
-        /// hovers or comes down, not climbing out of a take-off, not on a repair trip, and the spot it would come down on is a landing spot
-        /// (ZWorld.ShuttlePadFree: the cursor's "can I land here"; coming down or turning onto its landing heading: that spot was found free).</summary>
+                                                                                                                                        
+                                                                                                                                            
+                                                                                                                                                         
         public bool ShuttleAirExitOk()
         {
             if (!IsShuttle || !ShuttleAirborne || Destroyed || KillAt >= 0 || World == null || !World.IsHumanTeam(Owner) || Drivers.Count == 0) return false;
@@ -175,11 +175,11 @@ namespace OpenZ.Sim
         public int ShuttleMapMade { get; private set; }
         public int ShuttleMapSkipped { get; private set; }
 
-        /// <summary>ZWorld.CreateFromMap, first: a map's entry {"kind": "vehicle:shuttle", "owner": "null" | "red" | "blue", "x", "y"} (x, y
-        /// the top-left tile of its 2 x 2 tiles, as every vehicle's) is a playable shuttle with its middle there: "null" = an EMPTY one, a team
-        /// = crewed by its pilot (the CPU never flies one). It faces north (ZWorld.ShuttleDropHeadingDeg), turned to a free side by the
-        /// landing spot rule when north does not fit. It never becomes level 16's own ship (ZWorld.PlayableShuttle). The shuttle rule off
-        /// ('Zod exact') or the option SHUTTLE off: the entry makes nothing. True = the entry was a shuttle's (made or skipped).</summary>
+                                                                                                                                             
+                                                                                                                                                
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                           
         internal bool ShuttleFromMap(ZMapData.Obj o, Team owner)
         {
             if (o == null || string.IsNullOrEmpty(o.kind) || o.Category != "vehicle" || o.kind.IndexOf(':') < 0 || o.Type != ShuttleType) return false;

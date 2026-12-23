@@ -6,18 +6,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K431 Play proof (item 430): the rings, frame and health bar of robots getting out of a carrier follow their drawn figures
-    /// (View/BoardingView.ExitRings.cs), on level 16 in Play (menu OpenZ/V1.1/Boarding: K431 Exit Rings Proof, Editor/OzExitRingsMenu.cs).
-    /// Set-up: the CPU teams removed, morning (day clock 0.10, held). Stages:
-    ///  S the shuttle: a red grunt squad of 4 boards (selected while it walks in), the ship flies to a free spot, EXIT on the touchdown
-    ///    frame (the game's own PlayerInput.EjectUnit); the squad getting out is kept selected;
-    ///  A an APC beside it: a red grunt squad boards (selected), EXIT; the squad getting out is kept selected.
-    /// Every frame of each exit, for each robot with an exit walk: inside the hull = not marked and its own model hidden on its spot; out =
-    /// marked at its figure; the walk over = marked at its own model, shown. All through the proof (the boardings too): no selected robot
-    /// near the carrier is marked while nothing is drawn where it is marked. Counted PASS / FAIL lines and full-screen pictures from the
-    /// normal RTS camera. Output: <see cref="Folder"/> (the work tree's records, milestones/exit_rings_k431, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                           
+                                                                              
+                                                                                                                                        
+                                                                                                
+                                                                                                               
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                                   
+                  
     public sealed class OzExitRingsProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -76,8 +76,8 @@ namespace OpenZ
             return false;
         }
 
-        /// <summary>All through the proof: a selected robot (or a member of a selected squad) near the watched carrier that the overlays
-        /// mark (FigureAt true) where nothing is drawn: its own model hidden and no figure marked in its place.</summary>
+                                                                                                                                         
+                                                                                                                          
         IEnumerator Invariant()
         {
             var list = new List<ZObject>();

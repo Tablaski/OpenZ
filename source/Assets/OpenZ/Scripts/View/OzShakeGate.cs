@@ -3,19 +3,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// ONE gate for both shake paths (RtsCamera.Shake and OpenZFxShake.Impact /
-    /// Rumble). An event kicks only when its centre is in the camera frustum and no kick happened in the last Cooldown s, unless it
-    /// is clearly stronger (OverrideRatio x the last peak). Peaks are in screen px at a 1080 px reference height. Counts every
-    /// request (kick / cooldown / off screen) for the shake log; LogToConsole prints one line per request.
-    /// </summary>
-    /// <summary>
-    /// The CALM SCREEN setting (OzMotion.Reduced,
-    /// PlayerPrefs oz_reduced_motion, default 0 = OFF). When ON: no camera shake anywhere (RtsCamera, OpenZFxShake impacts / rumbles,
-    /// the flyby kick), lightning = a soft slow glow without the bolt, the nuke's white-out and exposure flash a slow soft fade, no hit
-    /// flash, steady neon / lamps / loose headlights (no stutter), FX flash lights softer and never shorter than 0.15 s (no strobing),
-    /// transmission static and the Zod HQ kicks toned down (ZodComms / ZodStage / OpenZHud). OFF = everything as before.
-    /// Every suppressed effect is counted per kind (Log) for the proof.</summary>
+                 
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                                    
+                                                                                                                               
+                                                                                                           
+                  
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                         
+                                                                                  
     public static class OzCalm
     {
         public static bool On => OzMotion.Reduced;
@@ -42,8 +43,8 @@ namespace OpenZ
             return vp.z > c.nearClipPlane && vp.z < c.farClipPlane && vp.x > 0f && vp.x < 1f && vp.y > 0f && vp.y < 1f;
         }
 
-        /// <summary>May this event shake the camera? px = its peak (1080 px reference). always = not held back by the cooldown
-        /// (a building or a bridge blowing up); the two switches and the on-screen test still apply.</summary>
+                                                                                                                               
+                                                                                                               
         public static bool Allow(string src, Vector3 at, float px, bool checkScreen = true, bool always = false)
         {
             float now = Time.unscaledTime;

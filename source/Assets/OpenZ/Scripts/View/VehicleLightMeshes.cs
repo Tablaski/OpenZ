@@ -49,6 +49,16 @@ namespace OpenZ
             {
                 case "head":
                 case "eye":
+                    if (s.lensNormal != null && s.lensNormal.Length == 3)
+                    {
+                        // Surface emission, no forward offset or floating hot core.
+                        // Both layers use lens depth. Only faint scatter faces the camera.
+                        var n = new Vector3(s.lensNormal[0], s.lensNormal[1], s.lensNormal[2]).normalized;
+                        Add(l, 1, pos, n, size, rgb * .92f, ch);
+                        Add(l, 1, pos, n, size * .72f, rgb * .40f, ch);
+                        Add(l, 0, pos, n, halo, rgb * .055f, ch);
+                        break;
+                    }
                     Add(l, 1, pos, nrm, size, rgb, ch);                                          // lens glass
                     Add(l, 2, pos + nrm * (0.02f * unit), dirN, size * 1.5f, rgb, ch);          // hot bulb
                     Add(l, 0, pos + nrm * (0.05f * unit), dirN, halo, rgb * 0.35f, ch);         // halo

@@ -7,22 +7,22 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K426 Play proof: EXIT sooner after a landing (rule DV118, Sim/ZWorld.ShuttleExitSooner.cs), on level 16 in Play (menu OpenZ/V1.1/Shuttle:
-    /// K426 Exit Sooner Proof, Editor/OzShuttleExitSoonerMenu.cs). Counted PASS / FAIL lines, a table of the times and full-screen pictures from
-    /// the normal RTS camera at 70 m. Set-up: the CPU teams removed, morning (day clock 0.10, held), a red grunt squad of 4 boards the ship.
-    /// The game's pointer is moved by queued input events inside the game only (no desktop input); EXIT is the game's own command
-    /// (PlayerInput.EjectUnit, the right-click / button path). Stages (each a flight to a free spot):
-    ///  N a NORMAL landing, EXIT clicked on the touchdown frame: the EXIT cursor on the ship, the order taken, the ramp down at once, the squad
-    ///    out a ramp's swing later, the door's sound;
-    ///  C a CRASH landing, EXIT clicked on the touchdown frame (the ship still tilted): the EXIT cursor, taken, the ramp shut while it crashes,
-    ///    rests and rights itself, down the moment it stands level, the squad out a ramp's swing later (less with a kit that lets them out on the way down);
-    ///  L a normal landing, EXIT clicked while it comes down the last 3 m: refused (K430b: no EXIT in the sky, UI/OzShuttleAirOffers.cs), clicked
-    ///    again on the touchdown frame: taken, the squad out as in N;
-    ///  O today's rules for comparison (the switch ZWorld.ShuttleExitSoonerOn off for this one flight): a crash landing, EXIT clicked the
-    ///    moment the game offers it (refused until level, 3.6 s); then the switch back on.
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_exit_sooner_k426, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                                 
+                                                                                                                                                 
+                                                                                                                                             
+                                                                                                                                  
+                                                                                                      
+                                                                                                                                                
+                                                      
+                                                                                                                                                
+                                                                                                                                                             
+                                                                                                                                                  
+                                                                      
+                                                                                                                                          
+                                                                                           
+                                                                                                                                         
+                  
     public sealed class OzShuttleExitSoonerProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -152,7 +152,7 @@ namespace OpenZ
             Finish();
         }
 
-        /// <summary>One flight to a free spot and its landing; mode "touchdown" | "last3m" | "asap".</summary>
+                                                                                                               
         IEnumerator Fly(Stage st, bool rough, string mode)
         {
             Log($"{st.tag} a {(rough ? "CRASH" : "normal")} landing, EXIT {(mode == "touchdown" ? "clicked on the touchdown frame" : mode == "last3m" ? "clicked while it comes down the last 3 m" : "clicked the moment it is offered")} (switch {ZWorld.ShuttleExitSoonerOn})");

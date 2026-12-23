@@ -36,11 +36,17 @@ float OZWNoise(float2 p)
 // puddle mask 0..1 at world xz: low noise spots fill first; none before wetness 0.3, cover ~ params.y at wetness 1; flat ground only
 half OZWPuddle(float2 xz, half ny)
 {
-    float4 P = OZWParams();
-    float n = OZWNoise(xz * 0.22) * 0.70 + OZWNoise(xz * 0.71 + 7.3) * 0.26 + OZWNoise(xz * 2.3 + 1.7) * 0.04;
     half grow = (half)saturate((_OzWetness - 0.3) / 0.7);
-    float thr = lerp(0.86, 0.5 + (0.5 - P.y) * 0.33, grow);                          // noise ~ mean .5, sd ~.13: cover ~ params.y at wetness 1
-    half m = (half)smoothstep(thr, thr + 0.09, n) * grow;
+    // Before any puddles form, skip all three noise fields.
+    half m = 0.0h;
+    UNITY_BRANCH if (grow > 0.0h)
+    {
+        float4 P = OZWParams();
+        // 28 Sep Play tune: larger, calmer puddles (the 3.1 octave + a 3.5 % edge made crumpled-paper islands under the lamps)
+        float n = OZWNoise(xz * 0.22) * 0.70 + OZWNoise(xz * 0.71 + 7.3) * 0.26 + OZWNoise(xz * 2.3 + 1.7) * 0.04;
+        float thr = lerp(0.86, 0.5 + (0.5 - P.y) * 0.33, grow);                          // noise ~ mean .5, sd ~.13: cover ~ params.y at wetness 1
+        m = (half)smoothstep(thr, thr + 0.09, n) * grow;
+    }
     return m * (half)smoothstep(0.85, 0.95, ny);
 }
 
@@ -80,23 +86,29 @@ half3 OZWetAlbedo(float2 xz, half3 albedo, half ny, out half puddle)
 // wet sheen added after lighting (the L17 ground has no URP specular / reflections: _OZ_NO_REFL_SPEC): a stylised sky reflection
 // (floor so the RTS camera sees it at 55 deg, + Fresnel), the moon glint and every lamp / headlight / flash as a highlight
 // on the rippled film; damp ground a soft broad sheen, puddles a sharp mirror.
-half3 OZWetSheen(float3 positionWS, half3 nWS, half3 V, float2 screenUV, float4 shadowCoord, half puddle, float pxm)
+half OZWetGloss(half puddle)
+{
+    half w = (half)saturate(_OzWetness);
+    return saturate(w * (half)0.45 + puddle);
+}
+
+half3 OZWetSheenLit(float3 positionWS, half3 nWS, half3 V, float2 screenUV, Light ml, half puddle, float pxm)
 {
     float4 P = OZWParams();
-    half w = (half)saturate(_OzWetness);
-    half gloss = saturate(w * (half)0.45 + puddle);
+    half gloss = OZWetGloss(puddle);
     if (gloss <= 0.001) return half3(0.0, 0.0, 0.0);
     half2 rip = OZWRipples(positionWS.xz, _Time.y, (half)_OzRain, pxm) * lerp((half)0.3, (half)1.0, puddle);
+    // 28 Sep Play tune: the water film hides the ground's normal-map detail (the concrete plates shattered every lamp glint into
     // crumpled shards): damp ground 60 % flattened, puddles 95 % (a mirror); only the rain ripples break the reflection
     half3 nF = normalize(lerp(nWS, half3(0.0, 1.0, 0.0), lerp((half)0.6, (half)0.95, puddle)));
     half3 n = normalize(half3(nF.x + rip.x, nF.y, nF.z + rip.y));
     half ndv = saturate(dot(n, V));
     half fres = (half)0.04 + (half)0.96 * pow(1.0h - ndv, 5.0h);
+    // 28 Sep Play tune: puddles reflecting a pale dawn / day sky at .55 read as snow patches: a dark water film with a faint sky tint
     half3 c = (half3)_OzWetSky.rgb * ((lerp((half)0.05, (half)0.2, puddle) + fres * (half)0.6) * gloss * (half)P.z);
-    Light ml = GetMainLight(shadowCoord);
     half3 H = SafeNormalize(float3(ml.direction) + float3(V));
     half pw = lerp((half)24.0, (half)260.0, puddle);
-    c += ml.color * (pow(saturate(dot(n, H)), pw) * lerp((half)0.25, (half)1.1, puddle) * ml.shadowAttenuation * gloss * (half)P.z);
+    c += ml.color * (pow(saturate(dot(n, H)), pw) * lerp((half)0.25, (half)1.1, puddle) * ml.shadowAttenuation * gloss * (half)P.z);   // 28 Sep: moon glint was pale-blue paint
 #if defined(_ADDITIONAL_LIGHTS) || defined(_CLUSTER_LIGHT_LOOP)
     {
         InputData inputData = (InputData)0;                     // LIGHT_LOOP_BEGIN reads inputData in the Forward+ cluster loop
@@ -105,7 +117,7 @@ half3 OZWetSheen(float3 positionWS, half3 nWS, half3 V, float2 screenUV, float4 
         inputData.viewDirectionWS = V;
         inputData.normalizedScreenSpaceUV = screenUV;
         uint lightCount = GetAdditionalLightsCount();
-        half pwA = lerp((half)40.0, (half)160.0, puddle), gA = lerp((half)0.2, (half)1.1, puddle);
+        half pwA = lerp((half)40.0, (half)160.0, puddle), gA = lerp((half)0.2, (half)1.1, puddle);           // 28 Sep: calmer, tighter lamp glints
         LIGHT_LOOP_BEGIN(lightCount)
             Light light = GetAdditionalLight(lightIndex, positionWS);
             half3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation);
@@ -116,6 +128,14 @@ half3 OZWetSheen(float3 positionWS, half3 nWS, half3 V, float2 screenUV, float4 
     }
 #endif
     return c;
+}
+
+// Jungle ground does not already have an unfaded main shadow.
+// Keep the gloss guard ahead of its lookup, even for residual puddles.
+half3 OZWetSheen(float3 positionWS, half3 nWS, half3 V, float2 screenUV, float4 shadowCoord, half puddle, float pxm)
+{
+    if (OZWetGloss(puddle) <= 0.001) return half3(0.0, 0.0, 0.0);
+    return OZWetSheenLit(positionWS, nWS, V, screenUV, GetMainLight(shadowCoord), puddle, pxm);
 }
 
 // TeamLit environment class (rocks, cliffs, bridges, palette props): wet stone darkens, tops more than the sides

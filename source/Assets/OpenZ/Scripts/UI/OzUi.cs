@@ -20,7 +20,7 @@ namespace OpenZ
             OD700 = new Color32(48, 52, 42, 255), OD600 = new Color32(59, 64, 47, 255), OD500 = new Color32(79, 85, 64, 255), Khaki = new Color32(214, 207, 174, 255),
             Ink = new Color32(244, 242, 234, 255), Ink2 = new Color32(200, 202, 191, 255), Muted = new Color32(141, 146, 134, 255), Dim = new Color32(92, 97, 90, 255),
             AmberLo = new Color32(185, 130, 48, 255), Amber = new Color32(242, 184, 75, 255), AmberHi = new Color32(255, 217, 131, 255), Signal = new Color32(232, 102, 42, 255),
-            Alert = new Color32(255, 90, 60, 255), AlertText = new Color32(255, 180, 163, 255), Go = new Color32(126, 217, 87, 255), GoLo = new Color32(79, 168, 58, 255), HpLost = new Color32(247, 203, 107, 255),
+            Alert = new Color32(255, 90, 60, 255), AlertText = new Color32(255, 180, 163, 255), Go = new Color32(126, 217, 87, 255), HpBar = new Color32(116, 200, 80, 255), GoLo = new Color32(79, 168, 58, 255), HpLost = new Color32(247, 203, 107, 255),
             RedDeep = new Color32(110, 23, 16, 255), Red = new Color32(176, 40, 30, 255), RedHi = new Color32(217, 69, 47, 255), RedText = new Color32(240, 138, 116, 255),
             BlueDeep = new Color32(28, 48, 112, 255), Blue = new Color32(47, 79, 168, 255), BlueHi = new Color32(77, 115, 217, 255), BlueText = new Color32(157, 180, 255, 255),
             NeutralDeep = new Color32(95, 91, 83, 255), Neutral = new Color32(156, 150, 138, 255), NeutralText = new Color32(200, 194, 180, 255), HazardInk = new Color32(20, 22, 24, 255),
@@ -37,7 +37,7 @@ namespace OpenZ
         public static string Hex(Color32 c) => $"#{c.r:X2}{c.g:X2}{c.b:X2}";
     }
 
-    /// <summary>Motion tokens (guide 7.1): unscaled time, "reduced motion" option.</summary>
+                                                                                             
     public static class OzMotion
     {
         public const float Micro = 0.08f, Short = 0.16f, Medium = 0.28f, Long = 0.6f, Stamp = 0.22f, BlinkFast = 0.15f, BlinkSlow = 0.3f;
@@ -76,12 +76,12 @@ namespace OpenZ
     public enum OzH { L, C, R }
     public enum OzStyle { Plain, Underlay, Glow, Outline }
 
-    /// <summary>
-    /// The HUD's one text element: TextMeshPro with Inter Tight (SDF, tracking, fixed-width digits, underlay / glow
-    /// materials: guide 3.2-3.3) when TMP Essential Resources and the font are in the project, else legacy uGUI Text with the
-    /// same Inter Tight file (no tracking, proportional digits) so the HUD never breaks. No OS fonts anywhere.
-    /// Positions follow the guide: "text at y" = cap top at y (At(..., mid: false)) or caps centred on y (mid: true).
-    /// </summary>
+                 
+                                                                                                                    
+                                                                                                                              
+                                                                                                               
+                                                                                                                      
+                  
     public sealed class OzText
     {
         public const string FontAssetPath = OzKit.Root + "Fonts/OZ_InterTight_SDF";
@@ -90,14 +90,14 @@ namespace OpenZ
         readonly TextMeshProUGUI tmp; readonly Text leg;
         string cur = "";
         float size; OzH h = OzH.L;
-        float fitW;
+        float fitW;                                                                                                                       
 
         static int mode = -1;                 // 0 legacy Text, 1 TextMeshPro
         static TMP_FontAsset tmpFont;
         static Font legacyFont;
         static readonly Material[] mats = new Material[4];
         public static float UiScale = 1f;
-        /// <summary></summary>
+                                                                                                                                             
         public const float MinSize = 11f;
         /// <summary>HUD scale presets and the default: 1.35 on screens 1440 px tall or more, else 1.0 (PlayerPrefs oz_ui_scale wins).</summary>
         public static readonly float[] ScalePresets = { 0.9f, 1f, 1.15f, 1.3f, 1.45f, 1.6f };
@@ -167,10 +167,10 @@ namespace OpenZ
 
         OzText(RectTransform rt, MaskableGraphic g, TextMeshProUGUI t, Text l) { rectTransform = rt; graphic = g; tmp = t; leg = l; }
 
-        /// <summary>New label. tracking in em (guide column "Tracking"); style = material preset.</summary>
+                                                                                                            
         public static OzText Make(Transform parent, string name, string text, float size, Color color, float tracking = 0f, OzStyle style = OzStyle.Underlay)
         {
-            size = Mathf.Max(size, MinSize);
+            size = Mathf.Max(size, MinSize);                                                                                                 
             Resolve();
             var go = new GameObject(name, typeof(RectTransform)) { layer = 5 };
             var rt = (RectTransform)go.transform; rt.SetParent(parent, false);
@@ -254,7 +254,7 @@ namespace OpenZ
                                     : (h == OzH.L ? TextAnchor.MiddleLeft : h == OzH.C ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight);
         }
 
-        /// <summary>Assign only when the string changed (both renderers rebuild the mesh on every assignment).</summary>
+                                                                                                                         
         public void Set(string s)
         {
             s ??= "";
@@ -292,6 +292,15 @@ namespace OpenZ
         public float Tracking { set { if (tmp) tmp.characterSpacing = value * 100f; } }
         public OzStyle Material { set { if (tmp) tmp.fontSharedMaterial = mats[(int)value]; } }
         public float preferredWidth => tmp ? tmp.preferredWidth : leg.preferredWidth;
+        /// <summary>1.2 item 2: the width a text would take at the label's own size (before the fit shrinks it), e.g. to pick a shorter
+        /// wording that fits (UI/OpenZHud.ShuttleAboard.cs). Measures only: the label keeps its text.</summary>
+        public float WidthAt(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return 0f;
+            if (tmp) { float w = tmp.GetPreferredValues(s, 99999f, 0f).x; return tmp.fontSize > 0.01f ? w * size / tmp.fontSize : w; }
+            var st = leg.GetGenerationSettings(Vector2.zero); st.fontSize = Mathf.Max(1, Mathf.RoundToInt(size));
+            return leg.cachedTextGeneratorForLayout.GetPreferredWidth(mode == 0 ? StripTmpTags(s) : s, st) / Mathf.Max(0.01f, leg.pixelsPerUnit);
+        }
         public float preferredHeight => tmp ? tmp.GetPreferredValues(cur, rectTransform.rect.width, 0f).y : leg.preferredHeight;
         public void SetActive(bool on) { if (graphic && graphic.gameObject.activeSelf != on) graphic.gameObject.SetActive(on); }
 
@@ -383,14 +392,28 @@ namespace OpenZ
     {
         public static readonly string[] MenuNames = { "MainMenu", "OpenZ_Menu", "Menu", "FrontEnd" };
         public static void Restart() { Time.timeScale = 1f; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); }
-        /// <summary>L02 -> L17 -> main menu (or back to the first level when the front end is not in the build yet).</summary>
+                                                                                                                                                                          
+                                                                                                                                                                                           
+        public static void RestartAfterLoss() { RetryAfterLoss = true; Restart(); }
+        public static bool RetryAfterLoss { get; private set; }
+        /// <summary>ZGame.Awake: this start's flag, cleared at once (every start takes it, so it never reaches a later one).</summary>
+        public static bool TakeRetryAfterLoss() { bool r = RetryAfterLoss; RetryAfterLoss = false; return r; }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetRetry() => RetryAfterLoss = false;
+        /// <summary>Follow the same ordered campaign list used by the level cards, skipping unavailable scenes.</summary>
         public static void Next()
         {
             Time.timeScale = 1f;
-            int i = SceneManager.GetActiveScene().buildIndex, n = SceneManager.sceneCountInBuildSettings;
+            var campaign = OzLevelDef.All;
+            int i = System.Array.FindIndex(campaign, d => d.Scene == SceneManager.GetActiveScene().name);
             string next = null;
-            for (int k = i + 1; k < n; k++) { var p = SceneUtilityPath(k); if (p.Contains("L17") || p.Contains("L16") || p.Contains("L02")) { next = p; break; } }
-            if (next != null) SceneManager.LoadScene(next);
+            for (int k = i + 1; k < campaign.Length; k++)
+                if (Application.CanStreamedLevelBeLoaded(campaign[k].Scene)) { next = campaign[k].Scene; break; }
+            if (next != null)
+            {
+                var target=System.Array.Find(campaign,d=>d.Scene==next);
+                if(target!=null)OpenZMainMenu.RecordLaunch(target.Id);
+                SceneManager.LoadScene(next);
+            }
             else { PlayerPrefs.SetInt("oz_menu_open_select", 1); MainMenu(); }   // after the last level: back to the level select (guide 9.13)
         }
         public static bool HasMenu { get { foreach (var m in MenuNames) if (Application.CanStreamedLevelBeLoaded(m)) return true; return false; } }
@@ -401,6 +424,5 @@ namespace OpenZ
             Debug.Log("[OpenZ] no main menu scene in the build yet: loading the first level");
             SceneManager.LoadScene(0);
         }
-        static string SceneUtilityPath(int i) => UnityEngine.SceneManagement.SceneUtility.GetScenePathByBuildIndex(i) ?? "";
     }
 }

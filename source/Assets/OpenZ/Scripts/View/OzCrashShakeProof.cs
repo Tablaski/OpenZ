@@ -5,21 +5,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K402 Play proof: the shuttle's crash landing shakes the camera when it is on screen (View/OzCrashLandingShake.cs), on level 16 in
-    /// Play (menu OpenZ/V1.1/Shuttle: K402 Crash Landing Shake Proof, Editor/OzCrashShakeMenu.cs). Counted PASS / FAIL lines, the shake's
-    /// own log lines with their strength and the measured camera shake (OpenZFxShake.AmountPx, screen px at the 1080 px reference) every
-    /// frame from 0.3 s before the touch to 1.5 s after it (a CSV per stage). Set-up: the CPU teams removed, morning (day clock 0.10,
-    /// held), 60 fps, the normal RTS camera at 70 m. Orders through the rules (SendWaypoints; the rules' proof switch for a crash landing),
-    /// no desktop input. Stages:
-    ///  C1 a crash landing ON SCREEN (the camera on the ship): the slam kicks (strength logged), the bounce kicks smaller, the camera
-    ///  C2 a crash landing OFF SCREEN (the camera 150 m away before the touch): no kick, both requests counted off-screen, no shake;
-    ///  C3 a crash landing on screen with CAMERA SHAKE ON EXPLOSIONS off: no kick (refused "shake off"), no shake;
-    ///  C4 a crash landing on screen with CALM MODE on: no kick (refused "calm mode"), no shake;
-    ///  C5 a NORMAL landing on screen: no request at all.
-    /// The two switches are put back as they were. Output: <see cref="Folder"/> (the work tree's records, milestones/crash_landing_shake_k402,
-    /// found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                            
+                                 
+                                                                                                                                      
+                                                                                                                    
+                                                                                                                                     
+                                                                                                                   
+                                                                                                 
+                                                          
+                                                                                                                                               
+                                             
+                  
     public sealed class OzCrashShakeProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -103,7 +104,7 @@ namespace OpenZ
             Finish();
         }
 
-        /// <summary>One crash landing (the rules' proof switch), the camera on the ship at 70 m, or 150 m away just before the touch.</summary>
+                                                                                                                                                
         IEnumerator Crash(string S, string tag, bool away)
         {
             Log($"{S} a crash landing, {(away ? "OFF screen (the camera 150 m away before the touch)" : "ON screen (the camera on the ship, 70 m)")}, shake option {(PlayerPrefs.GetInt("oz_shake", 1) == 1 ? "on" : "OFF")}, calm mode {(OzMotion.Reduced ? "ON" : "off")} ({tag})");

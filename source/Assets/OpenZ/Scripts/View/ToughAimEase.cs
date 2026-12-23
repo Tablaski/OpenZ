@@ -3,14 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// (ToughKick reads the tube's heading), no longer jump from target to target in one frame. VIEW ONLY: the simulation, the rockets'
-    /// timing, damage and targets are untouched. The rules are in <see cref="ToughAimEaseCore"/> (plain C#, run as they are by the
-    /// off-engine replay); this component feeds it once a frame from WeaponHold (its Tough shoulder hold, after weapons_v2's ballistic
-    /// line and before the carry pitch and the fire climb, which stay as they were) and gives UnitAim the fire gate
-    /// (<see cref="HoldsFire"/>, through UnitView.StanceHoldsFire): a rocket waits, within UnitAim's own cap, until the drawn tube is on it.
-    /// Added to a Tough by WeaponHold on its first frame. <see cref="On"/> = false: exactly the drawing of before.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                    
+                                                                                                                                             
+                                                                                                                   
+                  
     [DisallowMultipleComponent]
     public sealed class ToughAimEase : MonoBehaviour
     {
@@ -50,7 +51,7 @@ namespace OpenZ
             if (Time.frameCount == lastFrame) return Dir(core.Yaw, core.Elev) * after.magnitude;
             if (Time.frameCount - lastFrame > 2) core.Reset();                                       // first frame, not drawn, knocked down: from the raw aim
             lastFrame = Time.frameCount;
-            bool onTarget = (ua && ua.TryAimDirection(out _)) || Vector3.Angle(before, after) > 0.01f;   // UnitAim's target, or the bazooka's ballistic line on one
+            bool onTarget = (ua && ua.BeginAimPose()) || Vector3.Angle(before, after) > 0.01f;   // UnitAim's target, or the bazooka's ballistic line on one
             var f = -transform.forward;                                                                // robot models face -z
             float bodyYaw = f.x * f.x + f.z * f.z > 1e-8f ? Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg : 0f;
             float rawYaw = Mathf.Atan2(after.x, after.z) * Mathf.Rad2Deg;

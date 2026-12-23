@@ -4,40 +4,42 @@ using System.Linq;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    ///
-    /// Zod (kept when <see cref="ZWorld.ApcCrewDeviation"/> is off, and in 'Zod exact'): the APC's crew is ONE list of drivers of
-    /// one driver_type (zobject.h:209-213): an owned APC carries its one grunt (zvehicle.cpp:155-168); only a NEUTRAL APC can be
-    /// entered, and then the leader and every minion become drivers (zserver.cpp:1375-1421); it fires the crew robot's weapon with
-    /// damage x crew size (vapc.cpp:266-342); EJECT pops the whole crew out as one squad and the APC turns neutral
-    /// (zserver_events.cpp:631-731); robots never auto-enter an APC (zobject.cpp:1679); the APC is never snipable (no
-    /// can_be_sniped flag in vapc.cpp; SnipeParityTests "crewed apc never snipable").
-    ///
-    /// DV15 (on):
-    ///  - Crew = ONE driver (Drivers[0], DriverType) + ONE passenger squad (Passengers = per-robot HP in squad order, PassengerType,
-    ///    PassengerGrenades = the squad's grenade pool). The driver never leaves on an order.
-    ///  - An owned, crewed APC with no passengers takes a same-team squad that is ordered to enter it (the same ENTER waypoint and
-    ///    the same SendWaypoints command path the player and the bot use); the leader and all its minions board, like Zod's APC.
-    ///  - A second squad is refused while passengers are aboard (Zod keeps one driver_type per vehicle, so a mixed crew has no weapon
-    ///    to fire; merging two squads would give back one oversized squad on exit, which Zod's squads never are (group_amount);
-    ///    and it caps the firepower at one squad). The refused order is dropped at validation (CheckWaypoint), and a squad already
-    ///    walking there when another one got in first stops next to the APC (its ENTER waypoint ends).
-    ///  - A neutral APC (never crewed, or emptied in 'Zod exact' games) is boarded as in Zod; then the leader becomes the driver and
-    ///    its minions the passengers (a lone robot only drives).
-    ///  - Firing (ResetDamageInfo, Zod's VAPC rules): the weapon is the passengers' robot type when passengers are aboard, else the
-    ///    driver's; damage x every robot aboard carrying that weapon (the passengers, plus the driver if he is of the same type).
-    ///    A single squad that boards a neutral APC therefore fires exactly as in Zod (same type, x squad size); the default grunt
-    ///    driver alone fires as Zod's one-grunt crew.
-    ///  - EXIT (ZWorld.Eject, the same command): the passenger squad pops out next to the APC with its stored health and grenades,
-    ///    the driver stays, the APC stays owned and keeps its orders. With no passengers Eject is refused (CanEjectCrew() = false:
-    ///    the HUD greys its EXIT button, the cursor shows no EXIT).
-    ///  - The APC turns neutral only when its driver dies (a driver snipe; Zod's APC is never snipable, so this only happens if a
-    ///    later change makes it snipable): the driver is lost (Zod: a sniped crew is cleared) and the passengers pop out alive for
-    ///    the team that owned the APC. A destroyed APC kills everyone aboard (Zod: the crew dies with the vehicle).
-    ///  - A repair station keeps the passengers with the drivers while the APC is inside.
-    /// Deterministic: no random draw, no frame time, object creation order fixed; every change goes through the existing
-    /// commands (SEND_WAYPOINTS ENTER, EJECT_VEHICLE).
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                     
+       
+                                                                                                                                  
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                   
+                                                                                                                      
+                                                                                      
+       
+                  
+                                                                                                                                     
+                                                                                              
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                      
+                                                                                                                                
+                                                                                                                                   
+                                                                                                       
+                                                                                                                                     
+                                                                 
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                  
+                                                      
+                                                                                                                                   
+                                                                                                                                   
+                                                                    
+                                                                                                                                   
+                                                                                                                                                                
+                                                                                                                    
+                                                                                          
+                                                                                                                         
+                                                       
+                  
     public partial class ZObject
     {
         // ---- DV15 passengers (APC only)
@@ -54,7 +56,7 @@ namespace OpenZ.Sim
             || ShuttleEmptyTakes(team);                                                                   // DV118 (K256f): an EMPTY shuttle takes a human team's ordered squad, its leader the pilot (Sim/ZWorld.ShuttleEmpty.cs)
 
         /// <summary>DV15: robot `r` (a squad leader or one of its minions) may board this APC as a passenger.</summary>
-        public bool CanTakePassengers(ZObject r) => r != null && r.IsRobot && !r.Destroyed && CanTakePassengers(r.Owner);
+        public bool CanTakePassengers(ZObject r) => r != null && r.IsRobot && !r.Destroyed && CanTakePassengers(r.Owner) && r.EvilMayEnter(this);
 
         /// <summary>The EXIT command would do something now (HUD button, cursor, right-click): DV15 APC = passengers aboard; Zod rule
         /// otherwise (APC / ejectable cannon with a crew, vapc.cpp:261, zcannon.cpp:51).</summary>
@@ -74,12 +76,12 @@ namespace OpenZ.Sim
             get
             {
                 if (!ApcCrewRules) return Drivers.Count;
-                if (Passengers.Count == 0) return Drivers.Count * ZWorld.CrewRifleMul;
+                if (Passengers.Count == 0) return Drivers.Count * ZWorld.CrewRifleMul;     // bundle_exe2_gameplay (9): the lone DV15 driver fires like the Zod squad crew (x3)
                 return Passengers.Count + (Drivers.Count > 0 && DriverType == PassengerType ? Drivers.Count : 0);
             }
         }
 
-        /// <summary>Robots aboard (HUD "CREW").</summary>
+                                                          
         public int CrewAboard => Drivers.Count + Passengers.Count;
 
         /// <summary>DV15: a boarding squad leader follows a moving APC (its ENTER waypoint aims at where the APC was when the order was
@@ -110,7 +112,7 @@ namespace OpenZ.Sim
             RepairPassengerType = unit.PassengerType; RepairPassengers.AddRange(unit.Passengers); RepairPassengerGrenades = unit.PassengerGrenades;
         }
 
-        /// <summary>BuildingRepairUnit (on the station): the fresh APC gets its passengers back.</summary>
+                                                                                                           
         internal void RestoreRepairPassengers(ZObject u)
         {
             if (u == null || RepairPassengers.Count == 0) return;
@@ -127,13 +129,14 @@ namespace OpenZ.Sim
         /// (PlayerPrefs oz_apc_crew, default on; off in 'Zod exact' oz_zod_exact = 1).</summary>
         public static bool ApcCrewDeviation = true;
 
-        /// <summary>DV15 boarding of an owned APC (RobotEnterObject, before Zod's neutral-only path): the leader and all its minions
-        /// become the passenger squad. Entered event with flag = true (passengers: no capture, no owner change).</summary>
+                                                                                                                                     
+                                                                                                                           
         bool BoardAsPassengers(ZObject r, ZObject v)
         {
             if (!(ApcCrewDeviation || (v != null && v.IsShuttle)) || r == null || v == null || r.KillAt >= 0 || r.IsMinion || !v.CanTakePassengers(r)) return false;
             if (v.IsShuttle) ShuttleBoardSchedule(r, v);                                    // DV118: when each figure reaches the ramp foot, the ramp's hold (Sim/ZWorld.ShuttleRamp.cs)
             v.PassengerType = r.Type;
+            EvilSeatIn(r, v);                                                               // DV161: his rank and clocks ride beside the list (Sim/ZEvilZod.cs)
             v.Passengers.Clear();
             v.Passengers.Add(r.Health);
             r.KillAt = 0;
@@ -182,6 +185,7 @@ namespace OpenZ.Sim
                 Emit(ZEventType.Created, squad[i], v);
             }
             leader.Grenades = v.PassengerGrenades;
+            EvilSeatOut(v, leader);                                                                         // DV161: his rank and clocks back (Sim/ZEvilZod.cs)
             v.Passengers.Clear(); v.PassengerGrenades = 0;
             v.ResetDamageInfo();
             if (v.AttackObject != null && !v.WithinAttackRadius(v.AttackObject)) v.Disengage();         // the driver's rifle may not reach it

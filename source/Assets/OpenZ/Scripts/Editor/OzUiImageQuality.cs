@@ -8,22 +8,24 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// One import rule for every texture the
-    /// UI draws, applied on every (re)import AFTER OzKitImporter (GetPostprocessOrder 50 > 0), so kit.json keeps its sprite type,
-    /// PPU, pivots and 9-slice borders and this only adds the quality settings:
-    ///  - full source size: maxTextureSize = the next power of two at or above the PNG's own size (never downscaled), NPOT kept,
-    ///    ignoreMipmapLimit on (a global texture quality limit never halves the UI), no mip streaming;
-    ///  - mip maps ON (Kaiser; Box for the 256 px HD cursors, drawn at exactly 1/4, 1/2 ...), Trilinear, anisotropic, a small
-    ///    negative mip bias for sharpness: portraits / icons shown scaled down stop shimmering and aliasing ("noisy, pixelated");
-    ///  - no Point filter anywhere (the kit's static noise was Point);
-    ///  - compression: kit sprites, icons and cursors uncompressed (RGBA32, as the kit ships), portraits and menu posters BC7 at
-    ///    the best quality (visually lossless; RGB paintings), Standalone override set to match; sRGB on, alpha is transparency.
-    /// Hardware cursor textures (Kit/Cursors/cur_*, Texture Type Cursor, Read/Write for OzKit.Green) keep their type and settings
-    /// (only a Point filter would be lifted). New kit-less files get the kit's sprite set-up: Kit/Icons/ic_*_192 = Sprite, 400 PPU
-    /// (the same 48 u native size as ic_*_96 at 200 PPU); Kit/Cursors/HD = Default (RawImage, OzSoftCursor).
-    /// Menus: OpenZ / UI / Apply UI Image Quality (fixes every UI texture in bulk, reimports only the ones that change, writes
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                  
+                                                                                
+                                                                                                                                 
+                                                                                                       
+                                                                                                                              
+                                                                                                                                  
+                                                                       
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                             
+                                                                                                                               
+                                                                                                
+                  
     public class OzUiImageQuality : AssetPostprocessor
     {
         public const string Res = "Assets/OpenZ/Resources/OpenZ/";

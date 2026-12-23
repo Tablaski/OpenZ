@@ -2,29 +2,31 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// <para>
-    /// Zod has no blast reaction (a
-    /// robot hit by splash fires on); DV19 draws one. With DV51 the SIM owns the knockdown: a robot that survives a heavy blast (rocket,
-    /// radius, every hit) is marked down (KnockAt / KnockUntil, KnockBaseSec + up to KnockSpreadSec, hashed from the robot and the blast: no rand()
-    /// draw) and ProcessAttackDamage holds its fire until KnockUntil (no cooldown used, no missile, no roll). The view plays the fall,
-    /// the lie and the get-up so the robot is on its feet when KnockUntil comes (UnitView.React); a Tough then raises and settles the
-    /// bazooka again (DV11 prepare) before its rocket. Already down = no refresh; at most KnockMaxDown robots down at once (the view's
-    /// cap); the fort defender (DV41) is never knocked. Deterministic: sim time only, object order. All robot types, the Electrobot too.</para>
-    /// <para>
-    /// Zod's speeds are already the live numbers (tough 150, missile_cannon
-    /// 128, MLRS 70 px/s, default_settings.txt), so the slower rockets are a deviation: RocketSpeedFactor x the Zod speed for
-    /// the Tough's bazooka (also an APC's Tough crew) and the missile cannon; MLRS and the mech's rockets keep Zod's. The lead
-    /// (EstimateMissileTarget), scatter, damage, splash and the target's dodge use the slower speed like any Zod missile.</para>
-    /// OFF = Zod exact (the parity report's Zod rows, 'Zod exact' oz_zod_exact 1, PlayerPrefs oz_knock_hold / oz_rocket_speed 0).
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                                                                                                                 
+                                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                                
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                                  
+                  
     public partial class ZObject
     {
         /// <summary>DV51: sim time of the knockdown's blast and of the get-up (-1 = never knocked).</summary>
         public double KnockAt = -1, KnockUntil = -1;
         /// <summary>DV51 statistics (checks): attack ticks held while down.</summary>
         public int KnockHeldTicks { get; private set; }
-        /// <summary></summary>
+        /// <summary>task_knockdown_balance: set by a knockdown, cleared by the next knock-worthy hit, which cannot knock (never twice in a row).</summary>
         public bool KnockSkipNext;
 
         /// <summary>DV51: down at `time` (the switch on).</summary>
@@ -48,12 +50,12 @@ namespace OpenZ.Sim
         public const float KnockFrac = 0.75f;
         public const int KnockMaxDown = 24;
         public const double KnockBaseSec = 1.9, KnockSpreadSec = 0.4;
-        /// <summary>
-        /// A
-        /// knock-worthy hit is a heavy blast centred on the robot (inside KnockDirectFrac of the radius, >= 65 % of the full damage) or
-        /// the shell aimed at it inside KnockTargetFrac; then a hashed roll (no rand() draw) against KnockChance / KnockChanceHowitzer
-        /// (howitzer + the fort's gun); a robot that was knocked down skips the roll on its next knock-worthy hit. Every other hit is a
-        /// view-only flinch (UnitView HitReactions: no stop, no attack timer reset).</summary>
+                                                                                                                                              
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                        
+                                                                                               
         public const float KnockDirectFrac = 0.35f, KnockTargetFrac = 0.5f;
         public const double KnockChance = 0.20, KnockChanceHowitzer = 0.60;
         /// <summary>Probes only: &gt;= 0 replaces both chances (1 = every knock-worthy hit knocks).</summary>
@@ -62,14 +64,14 @@ namespace OpenZ.Sim
         public int KnockCount { get; private set; }
         public int KnockRolls { get; private set; }
         public int KnockSkips { get; private set; }
-        static readonly HashSet<string> KnockHeavy = new HashSet<string> { "tough", "light", "medium", "heavy", "howitzer", "gun", "missile_cannon", "missile_launcher" };
+        static readonly HashSet<string> KnockHeavy = new HashSet<string> { "tough", "light", "medium", ZMTank.Type, "heavy", "howitzer", "gun", "missile_cannon", "missile_launcher", ZBigTanks.Mammoth, ZBigTanks.Bizon };   // 1.5 DV180 / DV181   // DV145 the medium tank (Sim/ZMTank.cs)
 
-        /// <summary></summary>
+        /// <summary>DV51, ProcessMissileDamage after a robot took the splash: knocked down when it survived a strong direct heavy blast and won the roll (task_knockdown_balance).</summary>
         void KnockOnBlast(ZObject o, ZMissile m, float ratio)
         {
-            if (!KnockHoldDeviation || o.Kind != ZKind.Robot || o.Destroyed || o.KillAt >= 0 || o.Health <= 0 || o.IsFortDefender) return;
+            if (!KnockHoldDeviation || o.Kind != ZKind.Robot || o.Destroyed || o.KillAt >= 0 || o.Health <= 0 || o.IsFortDefender || o.IsEvilZod) return;
             if (m.debris || m.grenade) return;
-            if (!(ratio < KnockDirectFrac || (m.targetId == o.Id && ratio < KnockTargetFrac))) return;
+            if (!(ratio < KnockDirectFrac || (m.targetId == o.Id && ratio < KnockTargetFrac))) return;   // task_knockdown_balance: strong direct hits only
             var a = GetAny(m.attackerId);
             string type = a == null ? null : a.IsFort ? "howitzer" : a.Type;
             if (type == null || !KnockHeavy.Contains(type)) return;

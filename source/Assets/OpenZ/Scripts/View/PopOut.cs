@@ -4,21 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// turrets, rock chunks and rubble scale out around their ground point, then the callback hides / destroys them.
-    ///   Corpse: over .5 s, t in 0..1: a small swell
-    ///     1 + .08 sin(t / .24 pi) until t = .24, then 1 - smoothstep(.24, 1, t); fx.pop(position, .5) when it starts.
-    ///   Debris (debrisPopScale): over the last .5 s: smoothstep up to 1.12 in .14 s, then
-    ///     1.12 x (1 - smoothstep) down to 0 in .36 s.
-    /// Scale is applied around the object's bottom centre (renderer bounds), so a body shrinks into the ground where it
-    /// lies instead of sliding toward its transform pivot (ragdoll bones, fractured cells and wrecks all keep their spot).
-    /// One manager, LateUpdate order 95: after UnitView (60) and UnitAim (62), before FxManager (100).
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                     
+                                                                                                                      
+                                                                                                                       
+                                                                                                               
+                                                       
+                                                                                                                        
+                                                                                                                           
+                                                                                                       
+                  
     [DefaultExecutionOrder(95)]
     public class PopOut : MonoBehaviour
     {
         public enum Style { Corpse, Debris }
-        /// <summary></summary>
+                                                                                                                                      
         public const float Duration = 0.5f;
 
         /// <summary>three.js MathUtils.smoothstep(x, min, max): 0 below min, 1 above max, x^2 (3 - 2x) between.</summary>
@@ -30,7 +32,7 @@ namespace OpenZ
             return x * x * (3f - 2f * x);
         }
 
-        /// <summary>debrisPopScale(age, end): 1 until end - .5, +12 % by end - .36, 0 at end.</summary>
+        /// <summary>destruction.js:6-10 debrisPopScale(age, end): 1 until end - .5, +12 % by end - .36, 0 at end.</summary>
         public static float DebrisScale(float age, float end)
         {
             if (age <= end - 0.5f) return 1f;
@@ -38,7 +40,7 @@ namespace OpenZ
             return Mathf.Max(0.001f, 1.12f * (1f - Smooth(age, end - 0.36f, end)));
         }
 
-        /// <summary>t = pop progress 0..1 (over .5 s).</summary>
+        /// <summary>character-presentation.js:201: t = pop progress 0..1 (over .5 s).</summary>
         public static float CorpseScale(float t)
         {
             t = Mathf.Clamp01(t);
@@ -73,11 +75,12 @@ namespace OpenZ
             return false;
         }
 
-        /// <summary>
-        /// </summary>
+        /// <summary>Pop `t` out: scale about its bottom centre (or `groundPoint`) with the shooter project's curve, then `done` (and Destroy
+        /// when `destroy`). A transform already popping is left alone. `puff` = the shooter project's fx.pop(position, .5) for corpses.</summary>
         public static void Begin(Transform t, Style style, Action done = null, bool destroy = false, bool puff = true, Vector3? groundPoint = null)
         {
             if (!t) { done?.Invoke(); return; }
+            if (OzLavaMelt.Live && OzLavaMelt.PopWaits(t, done, destroy)) return;                              // level 7, kit LV5: it is melting: this runs when it has gone under, it never scales away
             var p = Instance;
             foreach (var j in p.jobs) if (j.t == t) return;
             var pivot = groundPoint ?? BottomCentre(t);

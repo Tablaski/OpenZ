@@ -3,33 +3,33 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's touches (rule DV118, K256g, view only; the twin tools/spring_twin.py of the kit holds the same numbers):
-    /// <list type="bullet">
-    /// <item>
-    /// At every normal touchdown (and on a repair station's deck) the cabin dips <see cref="SpringDipM"/> and springs back, a
-    /// damped spring (<see cref="SpringHz"/>, damping <see cref="SpringZeta"/>) pushed by a short half-sine (<see cref="SpringPushSec"/>):
-    /// the first dip 0.146 s after the contact, one rebound 0.08 m up at 0.41 s, a last 0.03 m down, settled (under 1 cm for good) at
-    /// 0.97 s. The four legs swing out about their tops (where they meet the pods: measured from the model) by up to
-    /// <see cref="SpringSpreadDeg"/> with the dip, and each strut slides up into its pod by the dip less the lift the swing gives its pad,
-    /// so the pads stay on the ground (within a millimetre in the twin) and only spread out by about 0.1 m. A soft spring creak
-    /// (shuttle_leg_spring: the suspension creaks, lower) at the dip and a quieter one at the rebound. The crash landing's final settle (the
-    /// moment the hydraulic has levelled it) gets the same at <see cref="SpringCrashK"/>. CALM SCREEN: half. A take-off right away lets it
-    /// go in 0.15 s. The pads' lamps and neon rings ride on their legs (SplitFootParts).</item>
-    /// <item>
-    /// rules' ShuttleAirborne), 1 standing, eased over <see cref="GroundFadeSec"/> from the moment it touches down or lifts off. Its smoothstep
-    /// k is the ship's own sun / moon shadow (OzShuttleRealShadow: off in the air, a dithered caster in between) and 1 - k the landing mark's
-    /// weight (OzShuttleShadow): at a touchdown the real shadow eases in while the mark eases out, at a take-off the other way round.</item>
-    /// <item>K256g2, SHOT DOWN IN THE AIR: during the dying drift (hit .. the drawn kill) the mark keeps following the drifting ship
-    /// (<see cref="TouchesDying"/>; it froze where it was hit). At the drawn kill the mark and the real shadow are handed over
-    /// (<see cref="TouchesHandOver"/>, OzShuttleShadowHandOver): over <see cref="OzShuttleShadowHandOver.Sec"/> the mark (1 - k) follows the
-    /// falling hull or the pieces' middle while their real shadows come in (k, the same dithered caster), the two always adding up to
-    /// one; before, the mark went in one frame and the full shadow came at once.</item>
-    /// <item>K256g2, ITS OWN SHADOW ON ITSELF IN THE AIR: while its real shadow is off or fading (k under 1) the ship draws its own
-    /// small shadow map along the main light (OzShuttleSelfShadow) that only its own renderers read, so the pods still shade the hull
-    /// up there and the ground under it still gets no real shadow.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                       
+                            
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                     
+                                                                                                                                           
+                                                                                                                                
+                                                                                                                                             
+                                                                                                                                           
+                                                                                                
+                                                                                                                                           
+                                                                                                                                                
+                                                                                                                                              
+                                                                                                                                             
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                                             
+                                                                                                                                      
+                                                                                        
+                                                                                                                                    
+                                                                                                                                      
+                                                                          
+               
+                  
     public sealed partial class OzPlayableShuttle
     {
         /// <summary>The springs: the cabin's first dip (m), the spring (Hz), its damping, the push (s), the legs' spread at the full dip (deg),
@@ -37,17 +37,17 @@ namespace OpenZ
         public static float SpringDipM = 0.22f, SpringHz = 2.0f, SpringZeta = 0.30f, SpringPushSec = 0.08f, SpringSpreadDeg = 5f, SpringCrashK = 0.45f, SpringSec = 2.0f, SpringLetGoSec = 0.15f;
         /// <summary>The cross-fade of the ship's own shadow and its landing mark at a touchdown and a take-off (s).</summary>
         public static float GroundFadeSec = 0.5f;
-        /// <summary>The top of each leg (where it meets its pod: the middle of its vertices above 1.1 m) and the middle of its pad sole, in the
-        /// root's space (FL, FR, BL, BR as <see cref="LegNames"/>; measured from L16_Shuttle.fbx, tools/leg_pivots.py).</summary>
+                                                                                                                                                
+                                                                                                                                  
         static readonly Vector3[] LegTops = { new Vector3(1.862f, 1.209f, 0.802f), new Vector3(-1.793f, 1.212f, 0.834f), new Vector3(1.419f, 1.201f, -2.547f), new Vector3(-1.413f, 1.187f, -2.552f) };
         static readonly Vector3[] LegPads = { new Vector3(2.208f, 0f, 1.088f), new Vector3(-2.202f, 0f, 1.089f), new Vector3(1.826f, 0f, -2.826f), new Vector3(-1.828f, 0f, -2.828f) };
         const int SpringRate = 240, SpringSub = 10;
         static float[] springCurve; static float springReboundAt;
 
-        /// <summary>Proof counters: springs started (normal, crash settle), creaks played; the last spring's deepest dip (m), its rebound
-        /// up (m), its widest spread (deg), when it settled (s after it began, under 1 cm for good), the worst pad sole off the ground
-        /// (m, the legs' own geometry: 0 = planted); frames with the ship's own shadow on while it was 2.5 m or more up; frames where both
-        /// the real shadow and the mark were over 0.75 (never two full shadows).</summary>
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                           
+                                                                                           
         public static int SpringsStarted, SpringsCrash, SpringCreaks, AirOwnShadowFrames, TwoShadowFrames;
         public static float SpringDipSeen, SpringReboundSeen, SpringSpreadSeen, SpringSettleSeen, SpringPadOffMax;
         /// <summary>The cabin's dip now (m, + = down) and whether a spring runs; the ground share (0 air .. 1 standing) and the ship's own shadow.</summary>
@@ -152,7 +152,7 @@ namespace OpenZ
             lg.localPosition = topP + q * (legRest[i] - topP) + par.InverseTransformVector(transform.up * (slide + crash));
             lg.localRotation = q * legRestRot[i];
             if (springOn)
-            {   // the proof: the pad sole's place over the ground under it (the root dipped d, the sole swung and slid up)
+            {                                                                                                              
                 var sole = top + Quaternion.AngleAxis(a, axisRoot) * lean; sole.y += slide;
                 SpringPadOffMax = Mathf.Max(SpringPadOffMax, Mathf.Abs(sole.y - d)); SpringSpreadSeen = Mathf.Max(SpringSpreadSeen, a);
             }
@@ -192,14 +192,14 @@ namespace OpenZ
             if (selfShadow) selfShadow.Feed(realShadow, transform);
         }
 
-        /// <summary>K256g2, the drawn kill (OnBrokenUp): standing (its real shadow full, no mark) as before: the mark goes, the renderers
-        /// cast as they always did. Else the mark and the real shadow go to an OzShuttleShadowHandOver that crosses them over
-        /// <see cref="OzShuttleShadowHandOver.Sec"/> from where the cross-fade stands now.</summary>
+                                                                                                                                          
+                                                                                                                              
+                                                                                                     
         void TouchesHandOver(bool inAir)
         {
             springOn = false; springDipNow = 0f; dyingSeen = false;
             if (selfShadow && Obj != null)
-            {
+            {                                                                                                                                    
                 // switch, map and matrix while it flew: off on the pieces, so the wreck never reads the gone ship's frozen map
                 var hgo = GameObject.Find("OZ_ShuttleBreakup_" + Obj.Id);
                 if (hgo) OzShuttleSelfShadow.Scrub(hgo.transform);

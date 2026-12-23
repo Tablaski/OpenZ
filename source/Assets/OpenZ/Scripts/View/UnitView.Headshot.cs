@@ -4,22 +4,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// DV116 sniper headshot, the view (the rule: Sim/ZObject.Headshot.cs). A robot a sniper's headshot destroyed neither pops nor flies:
-    /// <list type="bullet">
-    /// <item>its head comes off and falls with physics like the robots' tossed rocket-fuel can (AnticCan: it tumbles, clatters on every
-    /// real bounce, splashes and sinks in water, and pops away 15 s after it landed);</item>
-    /// <item>the body drops where it stood as a ragdoll with only a small push away from the shooter (no death fling, no flailing limbs);
-    /// with every ragdoll slot taken it plays its fall-back death clip;</item>
-    /// <item>its own head pop (K248b, UnitView.HeadPop.cs); the usual death sound stays (CombatView.Death); the killing round ends at the head
-    /// (<see cref="HeadshotShotEnd"/>, CombatView.DrawShot);</item>
-    /// <item>the player's sniper calls it now and then (pool <see cref="HeadshotPool"/>): only while the head is on camera, at most one
-    /// call in <see cref="CallEvery"/> such headshots (the first one may call), never twice within <see cref="CallGap"/> s.</item>
-    /// </list>
-    /// The head piece is the robot type's own baked head part (Resources/OpenZ/RobotParts: the pop death's and the crocodile's helmet);
-    /// a rig without baked parts (the hero squads' own models) gets a copy of the body's skin in which only the head's bones move. The
-    /// body's own head is hidden by scaling its neck bone to nothing (its ragdoll head body loses its collider).
-    /// </summary>
+                 
+                                                                                                                                          
+                            
+                                                                                                                                        
+                                                                                             
+                                                                                                                                          
+                                                                               
+                                                                                                                                               
+                                                                    
+                                                                                                                                        
+                                                                                                                                   
+               
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                 
+                  
     public partial class UnitView
     {
         public const string HeadshotPool = "vo_headshot_sniper";
@@ -27,8 +27,8 @@ namespace OpenZ
         public static float HeadshotPush = 0.22f, HeadshotLift = 0.05f, HeadAway = 2.4f, HeadUp = 3.6f;
         /// <summary>The call: at most one in CallEvery of the player's on-camera headshots, never twice within CallGap s.</summary>
         public static int CallEvery = 3; public static float CallGap = 20f;
-        /// <summary>Proof counters (Play checks): headshot deaths drawn, heads thrown, heads made from the baked part / from the skin copy,
-        /// calls made / skipped by the one-in-three or the 20 s rule.</summary>
+                                                                                                                                            
+                                                                                
         public static int HeadshotDeaths, HeadsThrown, HeadsBaked, HeadsSkinned, HeadCalls, HeadCallsSkipped;
         static float lastHeadCall = -999f; static int sinceHeadCall = 1 << 20;
 
@@ -60,7 +60,8 @@ namespace OpenZ
             {
                 float u = (seed & 1023u) / 1023f;
                 var v = Quaternion.Euler(0f, (u - 0.5f) * 50f, 0f) * away * HeadAway + Vector3.up * HeadUp * (0.9f + 0.2f * (((seed >> 10) & 1023u) / 1023f));
-                if (HeadThrown(AnticCan.Throw(piece, v, Obj.Id, Mathf.Max(1f, rad / AnticCan.Radius)))) HeadsThrown++;   // K248b: its clatter louder than a can's (UnitView.HeadPop.cs)
+                var can = AnticCan.Throw(piece, v, Obj.Id, Mathf.Max(1f, rad / AnticCan.Radius)); if (can && OzRestSurface.On) can.restAfter = 0.2f;                                                                                                                                                                                
+                if (HeadThrown(can)) HeadsThrown++;   // K248b: its clatter louder than a can's (UnitView.HeadPop.cs)
                 else Destroy(piece.gameObject);
             }
             HeadPop(hp);                                                                         // K248b: its own pop, not the armour-hit ping (UnitView.HeadPop.cs)
@@ -79,7 +80,7 @@ namespace OpenZ
             HeadCallLater(HeadshotPool);                                                  // K248b: a moment after the pop (UnitView.HeadPop.cs)
         }
 
-        /// <summary>CombatView.DrawShot: the round of a sniper's headshot ends at the victim's head (every other shot: <paramref name="to"/>).</summary>
+                                                                                                                                                         
         public static Vector3 HeadshotShotEnd(ZEvent e, ZObject a, ZObject t, UnitView tv, Vector3 to)
         {
             if (!e.flag || a == null || t == null || !tv || t.HeadshotBy != a.Id) return to;
@@ -95,7 +96,7 @@ namespace OpenZ
             return best;
         }
 
-        /// <summary>The head bone: the humanoid one, else the body's bone whose name ends in "Head".</summary>
+                                                                                                               
         Transform HeadBone(SkinnedMeshRenderer body)
         {
             if (anim && anim.isHuman) { var h = anim.GetBoneTransform(HumanBodyBones.Head); if (h) return h; }

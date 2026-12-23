@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace OpenZ.Sim
 {
-    /// <summary>Zone rectangle in pixels (zmap.h:97-103, built in zmap.cpp:1676-1771; owner starts NULL).</summary>
+                                                                                                                    
     public sealed class ZZone
     {
         public int Id, X, Y, W, H;
@@ -21,19 +21,27 @@ namespace OpenZ.Sim
     public sealed partial class ZWorld
     {
         public const int MAX_UNITS_PER_TEAM = 70;              // constants.h:21
-        /// <summary>OpenZ override: robots also pick up grenade crates they walk over (Zod: pickup order / idle auto-grab only).</summary>
+                                                                                                                                           
         public bool WalkOverGrenadePickup = true;
         public readonly List<ZZone> Zones = new List<ZZone>();
         public bool GameOver { get; private set; }
+        // World time still drives the blast and the commander scene. Their
+        // duration must never change the speed bonus, HUD, graph or record.
+        double finishedAt;
+        public double MatchTime => GameOver ? finishedAt : Time;
+        // Elimination is immediate. The regular result poll can follow up to a second later.
+        // Keep this on the world, so scene changes and the editor never inherit a closed factory HUD.
+        bool fortFell;
+        public bool FactoryOrdersClosed => GameOver || (fortFell && !NoGameEnd);
         public Team Winner { get; private set; } = Team.Neutral;
-        /// <summary>
-        /// at the game over every factory and fort stops producing (queues cleared), the CPU bots stop, every unit still on the map
-        /// stops and disengages (so the winners stand and cheer), and PlayerInput takes no more orders. Zod keeps processing objects
-        /// after ProcessEndGame (zserver.cpp:277-300: game_on only gates the end check) until the map resets 10 s later. Post-game
-        /// only: nothing before the game over changes (parity rows and bot matches end at the game over).</summary>
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                    
         public static bool EndFreezeDeviation = true;
-        /// <summary>
-        /// the last unit is a per-building REPEAT toggle (Zod: always). Off = Zod's LIFO queue with its repeat copy.</summary>
+                                                                                                                                      
+                                                                                                                               
         public static bool FifoQueueDeviation = true;
         double nextFlagCheck, nextEndCheck;
 
@@ -57,8 +65,8 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>zserver.cpp:551-606: in object order, forts claim their zone and its buildings, flags link their zone's
-        /// buildings and give them the flag's owner; then default productions and the flag fractions.</summary>
+                                                                                                                            
+                                                                                                                
         void InitRules()
         {
             foreach (var o in Objects)
@@ -86,7 +94,10 @@ namespace OpenZ.Sim
         {
             if (o.IsBridge) return;
             if (o.Owner != t && o.IsProducer) o.RepeatProduction = true;                        // DV21: a captured factory starts with REPEAT on
+            if (o.Owner != t && o.IsProducer) o.RepeatQueue = false;                           // DV169: a captured factory starts with REPEAT QUEUE off (Sim/ZObject.RepeatQueue.cs)
+            bool rescale = o.IsProducer && CpuBuildFaster(o.Owner) != CpuBuildFaster(t);         // 1.4 DV175: between a faster and a plain side (never when no side is faster)
             o.Owner = t;
+            if (rescale && o.CurUnit != null) { o.RecalcBuildTime(); CpuBuildFasterRecalcs++; }                                                                                                             
             if (emit) Emit(ZEventType.OwnerChanged, o, null, 0, 0, (float)t);
         }
 
@@ -103,25 +114,136 @@ namespace OpenZ.Sim
             foreach (var b in Objects) if (b.IsProducer) b.ResetBuildTime(TeamFlagFraction(b.Owner));
         }
 
-        /// <summary>Every 0.2 s: the first enemy robot / vehicle whose box touches a flag takes its zone.</summary>
-        void CheckFlagCaptures()
+        // A click on a raised banner can project several tiles past its pole. Keep every other part of the order,
+        // including modifiers and the queue. A friendly flag is a landmark, not a capture order.
+        public static void AimFlagMove(ZObject unit, ZObject flag, ref ZWaypoint wp)
         {
-            if (Time <= nextFlagCheck) return;
-            nextFlagCheck = Time + 0.2;
-            foreach (var f in Flags)
-                foreach (var o in Objects)
-                {
-                    if (o.Owner == Team.Neutral || f.Owner == o.Owner) continue;
-                    if (o.IsShuttle) continue;                                                                 // DV118: the shuttle never takes a flag (Sim/ZWorld.Shuttle.cs)
-                    if (!(o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) || o.IsFortDefender) continue;   // fort_defender_v1 DV41
-                    if (!f.IntersectsObject(o)) continue;
-                    AwardZone(f, o.Owner, o);
-                    break;
-                }
+            if (!GrabCertainDeviation || flag == null || flag.Type != "flag" || !unit.CanMove || unit.IsShuttle ||
+                flag.Owner == unit.Owner || wp.mode != WpMode.Move || wp.refId != flag.Id) return;
+            wp.x = flag.CenterX;
+            wp.y = flag.CenterY;
         }
 
-        /// <summary>zserver.cpp:2009-2063: flag, linked buildings (default production if idle) and zone switch team;
-        /// units inside are untouched; build times re-scale to the new flag fractions.</summary>
+        // A unit explicitly sent to the pole must not abandon it just because a teammate stopped nearby.
+        internal bool NeedsFlagContact(ZObject unit, ZWaypoint wp)
+        {
+            if (!GrabCertainDeviation || !unit.IsMobile || unit.IsShuttle || wp.mode != WpMode.Move || wp.refId < 0) return false;
+            var f = Get(wp.refId);
+            return f != null && f.Type == "flag" && f.Owner != unit.Owner && wp.x == f.CenterX && wp.y == f.CenterY &&
+                   !f.IntersectsObject(unit);
+        }
+
+        static bool CanTakeFlag(ZObject o) =>
+            o.Owner != Team.Neutral && o.IsMobile && !o.IsFortDefender && !o.EvilGuarding && !o.IsShuttle &&
+            !o.Destroyed && o.KillAt < 0 && (o.IsRobot || o.Drivers.Count > 0);
+
+        // A fast crossing can fit between the 0.2 s polls. Credit uncontested
+        // physical contact on the tick for both foot and wheeled units.
+        void CheckFlagContacts()
+        {
+            foreach (var f in Flags)
+            {
+                ZObject first = null;
+                foreach (var o in NearUnits(f.CenterX, f.CenterY, 24, Objects))
+                {
+                    if (!CanTakeFlag(o) || !f.IntersectsObject(o)) continue;
+                    if (o.Owner == f.Owner || (first != null && o.Owner != first.Owner))
+                    {
+                        first = null;
+                        break;
+                    }
+                    first ??= o;
+                }
+                if (first == null) continue;
+                AwardZone(f, first.Owner, first);
+                FlagStepOffNote(f, first);
+            }
+        }
+
+        // Test the short line to the pole on the unit's own movement grid.
+        // At an exact corner both side cells must be traversable. A clear
+        // sight line alone would let a tank claim land across a water gap.
+        internal bool OpenToFlag(ZObject o, ZObject f, int ox, int oy)
+        {
+            int dx = f.CenterX - ox, dy = f.CenterY - oy;
+            int x = ox >> 4, y = oy >> 4;
+            int ex = f.CenterX >> 4, ey = f.CenterY >> 4;
+            int sx = Math.Sign(dx), sy = Math.Sign(dy);
+            int bx = sx > 0 ? 16 - (ox & 15) : ox & 15;
+            int by = sy > 0 ? 16 - (oy & 15) : oy & 15;
+            using (Path.Kind(GridKindOf(o)))
+            {
+                while (x != ex || y != ey)
+                {
+                    int tx = x == ex ? int.MaxValue : bx * Math.Abs(dy);
+                    int ty = y == ey ? int.MaxValue : by * Math.Abs(dx);
+                    if (tx == ty && (!Path.TilePassable(x + sx, y, o.IsRobot) || !Path.TilePassable(x, y + sy, o.IsRobot)))
+                        return false;
+                    if (tx <= ty) { x += sx; bx += 16; }
+                    if (ty <= tx) { y += sy; by += 16; }
+                    if (!Path.TilePassable(x, y, o.IsRobot)) return false;
+                }
+            }
+            return true;
+        }
+
+        // Measure the open space between the two footprints, not centre
+        // distance. One tile accommodates formation spacing and pole collision.
+        // Passing traffic must still physically touch, unless ordered here.
+        const int FlagArrivalGap = 16;
+        internal static bool FlagInRange(ZObject o, ZObject f, int x, int y)
+        {
+            int dx = Math.Max(0, Math.Abs(x - f.CenterX) - ((o.WidthPix + f.WidthPix) >> 1));
+            int dy = Math.Max(0, Math.Abs(y - f.CenterY) - ((o.HeightPix + f.HeightPix) >> 1));
+            return dx <= FlagArrivalGap && dy <= FlagArrivalGap && dx * dx + dy * dy <= FlagArrivalGap * FlagArrivalGap;
+        }
+
+        bool ArrivedAtFlag(ZObject o, ZObject f)
+        {
+            if (o.PathInBuildingStage || !FlagInRange(o, f, o.CenterX, o.CenterY)) return false;
+            if (o.IsMoving && !o.PathHeld &&
+                (o.Waypoints.Count == 0 || o.PathMode != WpMode.Move || o.Waypoints[0].refId != f.Id)) return false;
+            return OpenToFlag(o, f, o.CenterX, o.CenterY);
+        }
+
+        // Physical occupants retain priority. A nearby team can only
+        // capture unopposed. Never launch a new order or clear a queue.
+        void CheckFlagCaptures()
+        {
+            if (Time <= nextFlagCheck)
+            {
+                if (GrabCertainDeviation && FlagHoldSec <= 0 && !GameOver) CheckFlagContacts();
+                return;
+            }
+            nextFlagCheck = Time + 0.2;
+            if (GrabCertainDeviation && GameOver) return;
+            foreach (var f in Flags)
+            {
+                ZObject contact = null, arrival = null;
+                bool defended = false, contested = false;
+                foreach (var o in PerfFastRules ? UnitObjects : Objects)
+                {
+                    if (o.Owner == Team.Neutral || !o.IsMobile || o.IsFortDefender || o.EvilGuarding || o.IsShuttle) continue;
+                    if (GrabCertainDeviation && !CanTakeFlag(o)) continue;
+                    if (f.IntersectsObject(o))
+                    {
+                        if (o.Owner == f.Owner) { defended = true; continue; }
+                        contact = o;
+                        break;
+                    }
+                    if (!GrabCertainDeviation || defended || contested || !ArrivedAtFlag(o, f)) continue;
+                    if (arrival != null && arrival.Owner != o.Owner) contested = true;
+                    else arrival ??= o;
+                }
+                var winner = contact ?? (defended || contested ? null : arrival);
+                if (winner == null || winner.Owner == f.Owner || !FlagCaptureAllowed(f)) continue;
+                AwardZone(f, winner.Owner, winner);
+                FlagStepOffNote(f, winner);
+            }
+        }
+
+                                                                                                                     
+                                                                                                 
         public void AwardZone(ZObject flag, Team team, ZObject conqueror = null)
         {
             var z = ZoneOf(flag);
@@ -149,7 +271,7 @@ namespace OpenZ.Sim
         }
         public bool UnitLimitReached(Team t) => t != Team.Neutral && UnitCount(t) >= MAX_UNITS_PER_TEAM;
 
-        /// <summary>zbuilding.cpp:429-452: stored cannons of every building in the zone + every cannon object in the zone (any team).</summary>
+                                                                                                                                                
         public int CannonsInZone(ZObject b)
         {
             int n = b.StoredCannons.Count;
@@ -187,10 +309,11 @@ namespace OpenZ.Sim
             if (b.GetCreationMovePoint(out int ex, out int ey))
                 AddExitWaypoints(b, u, cx, cy, ex, ey);                                   // Zod: FORCE_MOVE to the exit; DV66: a taken exit -> the nearest free exit cell (ZWorld.ExitLanes.cs)
             u.CloneMinionWayPoints();
-            StrikeNoteBuilt(b, u);                                                       // DV107: the building's owner, when a computer plays it, hears of its new unit (ZBot.StrikeGroup.cs)
+            StrikeNoteBuilt(b, u);                                                                                                                                                            
             Emit(ZEventType.Created, u, b); foreach (var m in u.Minions) Emit(ZEventType.Created, m, b);
             if (type != ZElectro.Type) b.BuiltCount++;                                   // DV71: the CPU's Laser mix counts a producer's built units (ZBot.LaserPick); the Electrobot is outside that rhythm
             BotMixNoteBuilt(b, type);                                                    // DV115: the CPU's mix counts a producer's vehicles from 8:00 and its robot squads (ZBot.HeavyMix.cs)
+            MechMixNoteBuilt(b, type);                                                   // DV148: a mech or a medium tank tells the computer of its team (ZBot.MechMix.cs)
             Emit(ZEventType.UnitBuilt, u, b, 0, 0, (float)(Time - b.BInit));              // value = elapsed build time
             return u;
         }
@@ -204,6 +327,7 @@ namespace OpenZ.Sim
             if (st.RepairDrivers.Count > 0) u.SetCrew(st.RepairCrew);                                    // veterancy_v1 DV12
             st.RestoreRepairPassengers(u);                                                               // apc_v1 DV15
             st.HeroSeatsRestore(u);                                                                      // DV108: who of a hero squad sits where (Sim/ZHeroSquad.cs)
+            st.GunLossRestore(u);                                                                        // DV149: the fresh vehicle has no hand gun if the one that drove in had lost it (Sim/ZObject.MechGunLoss.cs)
             u.SetCords(x - (u.WidthPix >> 1), y - (u.HeightPix >> 1));
             st.GetRepairEntrance(out int ex, out int ey);
             u.Waypoints.Add(new ZWaypoint { mode = WpMode.ForceMove, refId = -1, x = ex, y = ey });
@@ -245,6 +369,7 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ elimination + game end (zserver.cpp:277-367, 1675-1729)
         void EliminateTeam(ZObject fort, Team team)
         {
+            if (team != Team.Neutral) fortFell = true;
             Events.Add(new ZEvent { type = ZEventType.TeamEliminated, objId = fort.Id, x = fort.CenterX, y = fort.CenterY, value = (float)team });
             foreach (var o in Objects.ToList())
                 if (o != fort && o.Owner == team && o.Kind != ZKind.MapItem && !o.Destroyed && o.MaxHealth > 0) { o.SetHealth(0); UpdateObjectHealth(o); }
@@ -254,12 +379,14 @@ namespace OpenZ.Sim
         /// <summary>Every 1 s: the game ends when at most one team still owns a robot, vehicle or cannon.</summary>
         void CheckEndGame()
         {
-            if (GameOver) { if (EndFreezeDeviation) HoldAfterGameOver(); return; }
+            if (NoGameEnd) return;                                                                   // 1.2 item 6: the Unit editor's playground never ends (Sim/ZWorld.Playground.cs; off in every other world)
+            if (GameOver) { if (EndFreezeDeviation) HoldAfterGameOver(); return; }                                                                                 
             if (Time < nextEndCheck) return;
             nextEndCheck = Time + 1.0;
             var teams = new HashSet<Team>();
             foreach (var o in Objects) if (o.IsUnit && o.Owner != Team.Neutral && !o.Destroyed && !o.IsFortDefender) teams.Add(o.Owner);   // fort_defender_v1 DV41
             if (teams.Count > 1) return;
+            finishedAt = Time;
             GameOver = true; Winner = teams.Count == 1 ? teams.First() : Team.Neutral;
             Events.Add(new ZEvent { type = ZEventType.GameOver, value = teams.Count == 1 ? (float)Winner : -1 });
             if (EndFreezeDeviation) FreezeAfterGameOver();                                     // endgame_ui_v1 (DV10)
@@ -280,11 +407,11 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>
-        /// waypoint a unit picks up later is automatic: the pathing layer's step-aside off a bridge deck (ZBridges.SendOutOfKeep), back-off,
-        /// squad regroup and waiting-bay MOVEs, Zod's ScuffleUnits nudge, a dodge, or the rally points left behind a factory exit's force
-        /// move. The winners stand: each tick after the game over those are dropped (a step Zod never interrupts, CanOverwriteWP false,
-        /// still finishes first). Runs in CheckEndGame, after Pathing.EndTick, so a waypoint added in the tick is gone before it moves.</summary>
+                                                                                                                                          
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                                  
         void HoldAfterGameOver()
         {
             foreach (var o in Objects)

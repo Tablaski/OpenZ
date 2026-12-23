@@ -2,30 +2,30 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// OpenZ deviation DV88 "the trees that close a tile can be felled" (level 16). Every tall tree, mangrove or vine of the dressed
-    /// level that stands on a tile units could enter is a map object of the rules, built on the pattern of the destructible details
-    /// (DV67, ZWorld.DetailProps.cs: the Desert palms are the same kind of object) and treated like a rock tile:
-    ///  * a neutral map item of type <see cref="DetailPropType"/> on its one tile, with <see cref="TreeHealthOfRock"/> of a rock's hit
-    ///    points (map_item.rock.health x MAX_UNIT_HEALTH = 1250, so 625): attacked by explosives only (AttackedByExplosives from
-    ///    SetClassFlags: Toughs, tanks, guns, the mobile missile launcher, grenades; rifles cannot hurt it, exactly like a rock) and
-    ///    hurt by every missile splash. One aimed explosive hit fells it (Zod's aim scatter of 16 px leaves at least 723 of a Tough's
-    ///    1666 points); a rock takes one or two;
-    ///  * its tile is a destroyable barrier like a rock's (ZPathFinder.SetImpassable(x, y, true, destroyable: true)): robots and
-    ///    vehicles path round it on their normal grids; units with explosives plan through it and blast it when they reach it
-    ///    (DoAttackImpassableAtCoords, zobject.cpp:3716-3747), which is also all the CPU ever does to a rock; it blocks
-    ///    EngageBarrierBetween like a rock, and the view keeps drawn units off it (ZClearance.ViewTile);
-    ///  * destroyed: the Death event, KillAt, DeleteObject -> SetMapImpassables(o, false) opens the tile as a rock's opens: on ground
-    ///    only the passable flags change (the path weights of the map load stay, orock.cpp:678-686); a swamp tile gets its water rule
-    ///    back (robots only), as the harbour wrecks do.
-    /// The level data no longer closes these tiles: they carry the class of the map file again (ground or swamp), so the regions of
-    /// the map load contain them as they contain a rock's tile, and an opened tile is ordinary ground for every other rule. With no
-    /// tree destroyed the same tiles are closed as before. The list (ZTreeTilesData) is generated from the scenery list that closed
-    /// them, with the scene object name of each tree, so the rules and the drawn trees cannot drift apart.
-    /// Created in ZWorld.Create right after the destructible details, so every other object keeps its id. Like a detail prop: no
-    /// sight block, no death debris missile, never a CPU or automatic target. Static switch like the other deviations (off = the
-    /// tiles are open ground and nothing stands in the rules; the game never turns it off).
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                 
+                                                                                                                                       
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                                      
+                                                 
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                        
+                                                                                                         
+                                                                                                                                      
+                                                                                                                                      
+                                                        
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                           
+                                                                                                                                 
+                                                                                                                                 
+                                                                                            
+                  
     public sealed partial class ZWorld
     {
         /// <summary>DV88 switch (off = no tree objects: the tiles under the trees are open, as the map file has them).</summary>
@@ -49,13 +49,30 @@ namespace OpenZ.Sim
             if (!TreeTilesDeviation || Map == null) return;
             var set = ZTreeTilesData.For(Map.file);
             if (set == null) return;
+            bool spruce = set==ZTreeTilesData.L09 || set==ZTreeTilesData.L11;
+            if(spruce && (!DetailPropsDeviation || Map.planet!="arctic"))return;
+            bool spring = set == ZTreeTilesData.L12;
+            bool grove = set == ZTreeTilesData.L13 || set==ZTreeTilesData.L14 || set==ZTreeTilesData.L15;
+            if(grove && (!DetailPropsDeviation || Map.planet!="jungle"))return;
+            if (spring && (!DetailPropsDeviation || Map.width!=94 || Map.height!=120 || Map.planet!="arctic")) return;
             for (int k = 0; k < set.Uids.Length && 2 * k + 1 < set.Tiles.Length; k++)
             {
                 int x = set.Tiles[2 * k], y = set.Tiles[2 * k + 1];
+                // Imported trees already have health, identity and one blocked tile.
+                // Attach their visible crown to that target. Never double the target.
+                if (grove || spruce || (spring && k<26))
+                {
+                    var existing=Objects.Find(a=>a.Kind==ZKind.MapItem && a.LocX==16*x && a.LocY==16*y &&
+                        (grove ? a.Type=="map_object19" || a.Type=="map_object20" : a.Type=="map_object2" || a.Type=="map_object3"));
+                    if(existing==null) continue;
+                    treeTileIds.Add(existing.Id);
+                    TreeTiles.Add(existing); DetailProps.Add(existing); DetailPropUid[existing.Id]=set.Uids[k];
+                    continue;
+                }
                 var o = CreateObject("map_item", DetailPropType, x * 16, y * 16, Team.Neutral);
                 o.MaxHealth = o.Health = TreeHealth;
                 treeTileIds.Add(o.Id);
-                bool closes = Path.TilePassable(x, y, true) && !TileTakenByProp(x, y) && !TileHasObject(x, y, o);   // as a detail prop: only a tile that was open at load
+                bool closes = !spring && Path.TilePassable(x, y, true) && !TileTakenByProp(x, y) && !TileHasObject(x, y, o);   // as a detail prop: only a tile that was open at load
                 o.BlockTiles = closes ? new[] { x, y } : new int[0];
                 o.IsDestroyableImpass = closes;
                 if (closes) { SetMapImpassables(o); TreeTilesClosed++; DetailPropBlockedTiles++; }

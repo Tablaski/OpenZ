@@ -4,23 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: the parrots flee from the playable shuttle (rule DV118, view only) and never fly through it. The ship is a MOVING
-    /// keep-out: a capsule of <see cref="ShipKeepOut"/> m flat round its drawn middle, from <see cref="ShipBandBelow"/> m under its root to
-    /// <see cref="ShipBandAbove"/> m over it, read once a frame from OzPlayableShuttle (where it is drawn, its velocity, whether it is up).
-    /// <list type="bullet">
-    /// <item>the parrots in the air: within <see cref="ShipFright"/> m their circle's middle slides out (the whole circle outside the
-    /// keep-out), a bird inside is pushed to the rim along its own direction or lifted over the ship (whichever is nearer), it beats
-    /// hard for a while, and calls once (wing burst + squawk) per encounter; it never moves faster than <see cref="ShipFleeSpeed"/>
-    /// m/s (the ship flies 5.25 m/s: a bird always gets out);</item>
-    /// <item>a sitting group takes fright from the flying ship within <see cref="ShipFright"/> m (a loud low ship frightens from farther
-    /// than a jeep); its ring and its way to a new spot are pushed out of the keep-out; no new spot within <see cref="ShipSpotKeep"/> m
-    /// of the ship or of where it is going, and no flight to a spot across it;</item>
-    /// <item>monkeys take fright from the ship in the air within 16 m, hovering too.</item>
-    /// </list>
-    /// Counted for the checks: <see cref="ShipFrights"/>, <see cref="ShipFlyerBursts"/>, <see cref="ShipClearance"/> (a bird's distance to
-    /// the capsule, minus = inside).
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                            
+                                                                                                                                            
+                            
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                    
+                                                                     
+                                                                                                                                         
+                                                                                                                                        
+                                                                                      
+                                                                                            
+               
+                                                                                                                                           
+                                     
+                  
     public sealed partial class JungleFauna
     {
         public static float ShipKeepOut = 10f, ShipBandBelow = 2f, ShipBandAbove = 7.5f, ShipFright = 30f, ShipFleeSpeed = 14f, ShipSpotKeep = 25f, ShipOver = 8f;

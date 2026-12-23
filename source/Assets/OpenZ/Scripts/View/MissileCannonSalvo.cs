@@ -4,24 +4,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Zod: one missile per shot (damage, radius, speed kept).
-    /// View only, like MechRockets:
-    ///  - the sim's missile leaves the LEFT pod (BarrelPitch Muzzle_01 / Muzzle_03, rows alternate per salvo); its twin leaves the
-    ///    RIGHT pod's tube beside it (Muzzle_02 / Muzzle_04) TwinGap s later, so the pair reads as two rockets side by side;
-    ///  - each launch jolts the pod block back on the firing side (a small yaw about the turret axis away from that pod + a push back
-    ///    along the tubes), eased back in 0.22 s;
-    ///    steal it);
-    ///  - the impact: the sim's blast (made small: MissileCannonSmall) + the twin's small blast beside it + a third small one between,
-    ///    staggered 0.08-0.22 s: 3 small mushroom blasts per salvo (cosmetic ones are QuietBlast: no damage, no props).
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                        
+                                    
+                                                                                                                                   
+                                                                                                                             
+                                                                                                                                      
+                                                  
+                                                                                                                                                  
+                     
+                                                                                                                                       
+                                                                                                                        
+                  
     [DefaultExecutionOrder(950)]   // LateUpdate after UnitAim (62): the kick sits on top of the aimed pitch
     public class MissileCannonSalvo : MonoBehaviour
     {
         public const float TwinGap = 0.07f, TwinSpread = 1.1f, KickM = 0.16f, KickDeg = 4.5f, KickTime = 0.22f; public const float RoarDelay = 0.06f, RoarGainK = 1.4f;   // SOUND-bundle: the rocket roar 0.06 s after the launch (level unchanged, x1.4)
         static readonly string[] Left = { "Muzzle_01", "Muzzle_03" }, Right = { "Muzzle_02", "Muzzle_04" };
 
-        struct Pending { public float at, flight; public int shooter, row, id; public Vector3 to; }
+        struct Pending { public bool sky; public float at, flight; public int shooter, row, id; public Vector3 to; }
         struct Landing { public float at; public Vector3 pos; public int shooter, id; public float scale; }
         readonly List<Pending> launches = new List<Pending>();
         readonly List<Landing> landings = new List<Landing>();
@@ -50,11 +52,12 @@ namespace OpenZ
             int k = salvo.TryGetValue(unitId, out var n) ? n : 0;
             var t = Find(av.transform, Left[k % 2]);
             if (g) For(g).Kick(Find(av.transform, "BarrelPitch"), -1f);
+            if (OzFpsView.Socket(av,t,out var seen)) return seen;
             return t ? t.position : fallback;
         }
 
         /// <summary>CombatView.MissileFired (missile_cannon), after rocket 1: launch sound, the twin from the right tube, the 3 blasts.</summary>
-        public static void Follow(ZGame g, ZObject a, UnitView av, Vector3 from, Vector3 to, float delay)
+        public static void Follow(ZGame g, ZObject a, UnitView av, Vector3 from, Vector3 to, float delay, bool emptySky = false)
         {
             if (!g || a == null) return;
             var s = For(g);
@@ -65,18 +68,21 @@ namespace OpenZ
             // the twin lands beside the sim's impact, across the line of fire (side by side)
             var fwd = to - from; fwd.y = 0f; fwd = fwd.sqrMagnitude > 1e-3f ? fwd.normalized : Vector3.forward;
             var side = Vector3.Cross(Vector3.up, fwd);
-            var p2 = to + side * TwinSpread + fwd * Random.Range(-0.3f, 0.3f); p2.y = OzShuttleAim.SalvoEndY(to, p2, g.GroundY(p2.x, p2.z) + 0.25f);
+            var p2 = to + side * TwinSpread + fwd * Random.Range(-0.3f, 0.3f); p2.y = emptySky ? to.y : ShotLine.TwinY(to, p2, g.GroundY(p2.x, p2.z) + 0.25f);
             int id = (a.Id * 7919 + k * 131 + 23) & 0x3fffffff;
-            if (av && !av.Dying) s.launches.Add(new Pending { at = Time.time + TwinGap / speed, flight = flight, shooter = a.Id, row = k % 2, to = p2, id = id });
-            else s.landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(flight, g.gameSpeed) + TwinGap / speed, pos = p2, shooter = a.Id, id = id, scale = 1f });
+            if (av && !av.Dying) s.launches.Add(new Pending { sky = emptySky, at = Time.time + TwinGap / speed, flight = flight, shooter = a.Id, row = k % 2, to = p2, id = id });
+            else if (!emptySky) s.landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(flight, g.gameSpeed) + TwinGap / speed, pos = p2, shooter = a.Id, id = id, scale = 1f });
+            if (emptySky) return;
             // the third, smaller burst between the two impacts, a beat after both
-            var p3 = to + side * (TwinSpread * 0.5f) + fwd * Random.Range(0.4f, 0.9f); p3.y = OzShuttleAim.SalvoEndY(to, p3, g.GroundY(p3.x, p3.z) + 0.25f);
+            var p3 = to + side * (TwinSpread * 0.5f) + fwd * Random.Range(0.4f, 0.9f); p3.y = ShotLine.TwinY(to, p3, g.GroundY(p3.x, p3.z) + 0.25f);
             s.landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(flight, g.gameSpeed) + Random.Range(0.14f, 0.22f) / speed, pos = p3, shooter = a.Id, id = id ^ 0x5bd1, scale = 0.8f });
         }
 
         static void PlayLaunch(Vector3 from, int emitter)
         {
             var au = CombatAudio.I; if (!au) return;
+                                                                                                                                              
+            // the shooter project's MLRS launch leads (its three takes evened, CombatAudio.TakeGain), the rocket roar follows 0.06 s later at its old level
             au.PlayPitched("launch", from, LegacyMatch.GainDefault * 2.2f, 0.02f, emitter + 7100000, Random.Range(0.96f, 1.06f), LegacyMatch.BankMlrsLaunch);
             au.StartCoroutine(Roar(au, from, emitter + 7200000));
         }
@@ -102,11 +108,15 @@ namespace OpenZ
             if (!game.Views.TryGetValue(l.shooter, out var v) || !v || v.Dying || !v.isActiveAndEnabled) return;
             var o = v.Obj; if (o == null || o.Destroyed) return;
             var m = Find(v.transform, Right[l.row]);
-            var from = m ? m.position : v.MuzzlePos();
+            bool mounted=OzFpsView.Socket(v,m,out var seen);
+            var from = mounted ? seen : m ? m.position : v.MuzzlePos();
             Kick(Find(v.transform, "BarrelPitch"), +1f);
-            LegacyMatch.Launch(o, "missile_cannon", from, l.to, l.flight, FxManager.I);
+            OzFpsView.KickMountedRound(v);
+            if (ShotLine.Cut(from, ref l.to, ref l.flight, FxWeapon.Rocket, null, l.sky ? null : o.AttackObject))
+                l.sky = false;         // bullets_straight: the twin ends on what it meets too, its landing with it
+            LegacyMatch.Launch(o, "missile_cannon", from, l.to, l.flight, FxManager.I, l.sky);                  // The shooter project's rocket: flash, exhaust, smoke trail
             PlayLaunch(from, l.shooter + 1);
-            landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(l.flight, game.gameSpeed), pos = l.to, shooter = l.shooter, id = l.id, scale = 1f });
+            if (!l.sky) landings.Add(new Landing { at = Time.time + OpenZFxPlayer.RealFlight(l.flight, game.gameSpeed), pos = l.to, shooter = l.shooter, id = l.id, scale = 1f });
             Twins++;
         }
 

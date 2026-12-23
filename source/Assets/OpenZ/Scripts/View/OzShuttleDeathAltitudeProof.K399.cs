@@ -3,18 +3,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The K256h Play proof's lines for the pieces' own throws (K399, test only; OzShuttleBreakup.ThrowVary.cs): every piece of every
-    /// break got its own outward / upward factor, turn and spin from the death's seed, no two pieces leave with the same speed or at the
-    /// same planned moment, the launch speeds are spread, the pieces leave the blast over at least <see cref="VarySpreadMinMs"/> ms (the
-    /// heaviest first) and the crew's bodies got their own throw factors too.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                         
+                                                                              
+                  
     public sealed partial class OzShuttleDeathAltitudeProof
     {
-        /// <summary>The pieces leave over at least this (ms, measured on the physics steps); the stdev of the pieces' launch speed against
-        /// their unvaried launch at least this (x); the stdev of the pieces' launch speeds at least (m/s) for an air burst or split, the crack,
-        /// the ground death or the drop (the kit's twin: the least of 200 deaths 1.93 / 1.05 / 0.69, x 0.047); two pieces count as alike when
-        /// their out, up and spin factors all lie within <see cref="VaryAlike"/> of each other.</summary>
+                                                                                                                                           
+                                                                                                                                                
+                                                                                                                                              
+                                                                                                          
         public static float VarySpreadMinMs = 40f, VaryRatioSdMin = 0.035f, VarySpeedSdBurst = 1.5f, VarySpeedSdCrack = 0.8f, VarySpeedSdGround = 0.4f, VaryAlike = 0.001f;
 
         static float Sd(float[] v, int n)

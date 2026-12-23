@@ -4,25 +4,26 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Behind every FactoryView door (robot factory, vehicle factory, fort gate) the baked
-    /// door patch of the building mesh is cut out (triangles fully inside the door opening that face out of the wall, once per source
-    /// mesh: robot factory ~480, vehicle factory ~700, fort ~310 small imported triangles) and a real bay is built behind it: inward
-    /// walls with gunmetal panels and ribs, a ribbed steel floor plate with an amber hazard line at the sill, a ceiling with a warm
-    /// work-light strip and two lamp boxes, a crate stack and a tool rack in the back corners, and a warm point light that comes up
-    /// with the door (FactoryView.Tick: intensity follows the door's openness). A gunmetal jamb frame inside the opening hides the
-    /// ragged edge of the cut. Closed, the door leaves cover all of it (they sit 4.5 cm proud and 1.5 % wider than the opening).
-    /// The old flat dark opening quad is switched off when the bay is built. View only.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                 
+                                                                                        
+                  
     public static class FactoryInterior
     {
         public const float Depth = 2.6f, SideRoom = 0.35f, HeadRoom = 0.45f, Jamb = 0.09f;
-        /// <summary>Proof counters.</summary>
+                                              
         public static int Built, CutTris;
         static readonly Dictionary<Mesh, (Mesh m, int cut)> cutCache = new Dictionary<Mesh, (Mesh, int)>();
 
-        /// <summary>Cuts the door patch and builds the bay under `rig` (door rectangle in rig-local metres). Returns the bay root and
-        /// its lamp, or null when the building mesh cannot be cut (then the old dark opening stays).</summary>
+                                                                                                                                      
+                                                                                                               
         public static Transform Build(Transform rig, Transform building, Vector3 doorMin, Vector3 doorMax, Material baseMat, out Light lamp)
         {
             lamp = null;

@@ -3,63 +3,67 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Two deviations, one switch (ZWorld.PathV3Deviation, PlayerPrefs oz_path_v3, off in 'Zod exact'):
-    ///
-    /// DV44 re-scoped. DV44's squad trail follow (PT1), path budget (PT2)
-    /// and quiet arrivals (PT3) (ZCommit*.cs) run everywhere EXCEPT inside ZONES, where the unit keeps the live pathing layer
-    /// (DV6 / DV8 / DV24 / DV36 rules: its own Zod path, the lanes' and bridge queue's back-and-forth, the live pushes and arrivals).
-    /// Zones are derived at level load from the Zod grid (again whenever passability changes), deterministically, PER GRID (a unit
-    /// asks the mask of its own grid: robots the robot grid, vehicles their 2x2 footprint):
-    ///  - every bridge (intact or destroyed): its rect + BridgeEnd tiles past each end along its axis + 1 tile either side, and the
-    ///    keep-clear area of the live lane on its deck (where the bridge queue lines units up);
-    ///  - bottlenecks: a free run across of at most NarrowRun positions (robots: tiles, vehicles: footprint positions = a 2-3 tile
-    ///    corridor) that is a real passage - open on both ends and no way round it within DetourMax steps - grown by NarrowGrow;
-    ///  - water crossings: wadeable water tiles whose water run across (a row or a column) is at most WaterCrossRun tiles with dry
-    ///    land at both ends (rivers, the canal, narrow harbour arms; not the open harbour basins) + WaterShore tiles of shore (robots);
-    ///  - fort gates: the gate route through each fort (ZClearance's kept-open tiles) grown by GateGrow tiles.
-    /// SWITCHING: a unit is ZONED when its centre tile is in its grid's zone mask, or its own way ahead (path / trail) enters it within
-    /// LookAhead px (the rule set changes before the passage, on open ground, not in its mouth); it stays zoned until it is ZoneExitGrow
-    /// tiles clear of the mask and has been out ZoneExitHold s (hysteresis). In a static zone each member switches where it reaches it;
-    /// an active passage / an encounter zones its squad's members in tight places. ONE RULE SET PER ENCOUNTER: in a tight place (a zone, its band, a narrow run, a lane's keep-clear area) a unit within
-    /// EncStart px of a zoned unit of another squad / group is zoned too (and so its squad) until the two are EncEnd px apart for EncHold s.
-    /// ONE ARRIVAL RULE SET PER GROUP ORDER: a group order whose clicked point lies in / next to a zone, or whose members' straight ways
-    /// to it cross a zone, gets the live group spots AND the live arrival / push rules for every member until its next order; any other
-    /// group order DV44's spots and settle.
-    /// HAND-OVER: a minion that followed its leader's trail (no path of its own) walks on along its leader's way (the trail ahead of
-    /// its place, then his path) when it becomes zoned - no stop, no 1-tick wait, never turned round (one level with / ahead of its
-    /// leader keeps its own Zod path forward). Leaving, it keeps that path until the trail ahead of it is straight and runs its way.
-    /// REVIEW ROUND 2: a new order decides the zone state anew once its own way is known (nothing carries over from an earlier move);
-    /// every zone reason applies only in tight places (a zone or its band, a narrow run + TightGrow, a lane's keep-clear area, a
-    /// passage) - ZoneExitHold s out of them a squad is DV44 again (a unit on a live group order keeps the live rules on the whole order);
-    /// a zoned unit stays zoned ZonedHold s after its last reason and switches back within MinDwell s only across a real zone edge
-    /// (DwellEdgeMove px on from its last switch; a new order does not lift it), never more than twice within MinDwell s (FlipCap);
-    /// a passage whose free run is 1 tile or that a wreck narrows is a zone for squads even one way; within a zoned
-    /// squad a minion blocked by a mate queues behind it (DV44's gating), and a zoned unit held by another unit (behind a mate: only
-    /// with other traffic near) walks again once the gap has grown ResumeAnyGap px or after ResumeAnyMax s (no stop-go every other
-    /// tick); the hand-back rules of the file (strict order of two standing mates, a stalled follower's own path after 1 s) apply to
-    /// squads just out of a zone.
-    /// REVIEW ROUND 3: bridges, water crossings and gates run the live rules literally (no head-on smoothing on their tiles or bands, no
-    /// pace cap in any zone, Zod's path at the hand-over, a squad goes onto them as one); an encounter needs opposing goals; a <= 2-tile
-    /// passage is live one way too for the units whose way goes through it (a squad as one, a group order through it gets the live spots,
-    /// DV44's one-tile lanes there leave the list while only live traffic is at them); the head-on smoothing needs a head-on reason;
-    /// DV47's clock with no debris near hands the unit and its squad to the live rules until past the passage (TestR4).
-    ///
-    /// DV47 "soft unstick" (below): a unit with a move / attack order (a squad leader for his squad too) in a tight place that made less
-    /// than UnstickProgress px of net progress along its way to the order's goal over the last UnstickAfter s of active time (helper
-    /// moves - step aside, back off, regroup, bay - and path waits pause the clock; a new order restarts it) may plan (every UnstickRetry
-    /// s) a path through SOFT blockers only - wreck map items (DV39's harbour wrecks, the test wreck) - never buildings, rocks, city
-    /// blocks, huts, props, walls, cliffs, water for vehicles, or any other impassable; the units in the way are gone round first, then
-    /// ignored (the gate keeps the spacing). With that path it may step over those tiles (ZObject.ProcessMove: SoftStep), a lane lets it
-    /// pass (the debris is its second lane), and the permission ends once it is past them (UnstickClear s off every soft tile) or after
-    /// UnstickHold s (never while it still stands on one). A passage that debris closes completely: a unit whose way round is much longer
-    /// than the way over the debris (or whose goal lies behind it) walks to the debris, waits UnstickAfter s and then goes over it. The
-    /// view draws it over the debris (UnitView skips only the soft tiles in its prop push-out while PathSoftPass; building mesh tiles and
-    /// props still push the model out).
-    ///
-    /// Everything is sim, fixed tick, object / id order, integer tiles; no RNG, no clock, no view state. ZWorld.PathV3Deviation = false
-    /// = the live pathing layer bit for bit (every hook returns the live value first).
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                       
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                      
+       
+                                                                                                                                      
+                                                                                                                              
+                                                                                                                                      
+                                                                                                                                   
+                                                                                            
+                                                                                                                                    
+                                                                                                
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                               
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                                                                                         
+                                                                                                                                             
+                                                                                                                                         
+                                                                                                                                        
+                                            
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                 
+                                                                                                                                           
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                    
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                     
+                                  
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                     
+                                                                                                                        
+       
+                                                                                                                                         
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                          
+                                        
+       
+                                                                                                                                        
+                                                                                       
+                  
     public sealed partial class ZPathing
     {
         // ------------------------------------------------------------------ switches (per world; the game always runs both; tests A/B)
@@ -106,11 +110,11 @@ namespace OpenZ.Sim
         public static double RejoinHold = 2.0;
         /// <summary>DV47 tight places: every narrow run (any, robot grid) grown by TightGrow tiles.</summary>
         public const int TightGrow = 3;
-        /// <summary>
-        /// a passage is active when two units of different squads with orders, within NarrowSense tiles of it, head opposite ways
-        /// (their directions to their goals at more than NarrowOppose deg); it stays active NarrowHold s after that and while a unit it
-        /// zoned is still within NarrowReach tiles of it. While active, every unit within NarrowReach tiles of it (or whose way ahead
-        /// enters that) is zoned. One-way traffic: review round 3 - a <= 2-tile passage is live for the units that go through it (TestR4 8).</summary>
+                                                                                                                                              
+                                                                                                                                  
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                                       
         public static int NarrowSense = 6, NarrowReach = 3;
         public const double NarrowHold = 1.0, NarrowOppose = 120;
         /// <summary>Encounter rule: start within EncStart px of a zoned unit, end EncEnd px apart for EncHold s.</summary>
@@ -143,7 +147,7 @@ namespace OpenZ.Sim
         internal bool SettleFor(ZObject o) => CommitOn && CommitSettle && !Zoned(o) && !LiveOrder(o);
         internal bool SettleFor(ZObject a, ZObject b) => CommitOn && CommitSettle && !Zoned(a) && !Zoned(b) && !LiveOrder(a) && !LiveOrder(b);
         bool LiveOrder(ZObject o) => ZonesOn && o.PC.liveOrder;
-        /// <summary>DV44 PT2 (path budget) applies to this unit's request (not in a zone: there a request runs at once, like live).</summary>
+                                                                                                                                              
         internal bool BudgetFor(ZObject o) => CommitOn && CommitBudget && !Zoned(o);
         internal bool KeepSubPixelFor(ZObject o) => SettleFor(o);
         internal bool StrictLaneParkingFor(ZObject o) => SettleFor(o);
@@ -205,8 +209,9 @@ namespace OpenZ.Sim
                 bool squad = SqueezeFor(u);
                 int nc = t >= 0 ? nNear[t] : -1;
                 int ad = R3(8192) && t >= 0 ? ActiveDist(t, now) : int.MaxValue;
-                if (R3(16384)) ad = Math.Min(ad, GhostDist(t, now));
-                if (ad <= NarrowReach) pin = true; else if (ad <= NarrowReach + ZoneExitGrow) pband = true;   // review round 2: any active passage in reach
+                int ghost = R3(16384) ? GhostDist(t, now) : int.MaxValue;
+                ad = Math.Min(ad, ghost);
+                if (ad <= NarrowReach) pin = true; else if (ad <= NarrowReach + ZoneExitGrow) pband = true;                                                 
                 c.passActive = ad <= NarrowReach + ZoneExitGrow;
                 if (R3(8192))
                 {
@@ -217,32 +222,32 @@ namespace OpenZ.Sim
                     if (nDist[t] <= NarrowReach) pin = true; else if (nDist[t] <= NarrowReach + ZoneExitGrow) pband = true;
                 }
                 else if (squad && nc >= 0 && nSqueeze[nc])
-                {                                                                        // review round 2: a squeeze (1 tile, or narrowed by debris) for a squad even one way:
+                {                                                                                                                                                              
                     if (nComp[t] == nc) pin = true; else if (nDist[t] <= NarrowReach + ZoneExitGrow) pband = true;   // in it, or (hold) near it
                 }
                 bool innerTile = inner, pinTile = pin, innerAhead = false, pinAhead = false;
-                c.tightNow = TightFor(u, t) || (t >= 0 && nComp[t] >= 0) || (R3(16384) && GhostDist(t, now) <= NarrowReach + ZoneExitGrow);   // (a ghost passage is still tight)
+                c.tightNow = TightFor(u, t) || (t >= 0 && nComp[t] >= 0) || (ghost <= NarrowReach + ZoneExitGrow);   // (a ghost passage is still tight)
                 c.zCls = TileCls(u, u.CenterX, u.CenterY);                                // (its tile's kind: zone, band, tight place, passage)
                 if (c.tightNow || (R3(262144) && TightNear(u, t, ConfineBand))) c.tightLastIn = now;   // (R3 262144: spatial hysteresis, ConfineBand tiles)
                 bool oppAhead = false;
                 if (TestLookAhead && u.Waypoints.Count > 0 && !HelperMove(u.Waypoints[0]))
                 {                                                                        // its way ahead goes into a zone: switch now
-                    if (!inner && AheadHits(u, LookAhead, k => (zm[k] & ZInner) != 0)) inner = innerAhead = true;
-                    if (!pin && AheadHits(u, LookAhead, k => nComp[k] >= 0 && nActive[nComp[k]] >= now)) pin = pinAhead = oppAhead = true;
-                    if (!pin && squad && AheadHits(u, SqueezeLook, k => nComp[k] >= 0 && nSqueeze[nComp[k]])) pin = pinAhead = true;   // (a squeeze: SqueezeLook ahead)
+                    if (!inner && AheadHits(u, LookAhead, HitInner(zm))) inner = innerAhead = true;   // 1.4 speed-up 2 (perf_garbage): kept delegate (Sim/ZPathing.NoGarbage.cs)
+                    if (!pin && AheadHits(u, LookAhead, HitActive(now))) pin = pinAhead = oppAhead = true;   // 1.4 speed-up 2 (perf_garbage): kept delegate
+                    if (!pin && squad && AheadHits(u, SqueezeLook, HitSqueeze())) pin = pinAhead = true;   // (a squeeze: SqueezeLook ahead)   // 1.4 speed-up 2 (perf_garbage): kept delegate
                 }
-                c.oppNow = oppAhead || (nc >= 0 && nActive[nc] >= now && nDist[t] <= NarrowReach + ZoneExitGrow);   // review round 3: opposing traffic in a passage near it / on its way
+                c.oppNow = oppAhead || (nc >= 0 && nActive[nc] >= now && nDist[t] <= NarrowReach + ZoneExitGrow);                                                                        
                 c.oppSquad = false;
-                if (R4(8)) PassLiveStep(u, c, t, nc, now);                                // review round 3: a <= 2-tile passage is live for the units that go through it one way
-                if (R4(128)) StuckLiveStep(u, c, t, nc, now);                             // review round 3: DV47's clock fired with no soft blocker near: live until past the passage
+                if (R4(8)) PassLiveStep(u, c, t, nc, now);                                                                                                                       
+                if (R4(128)) StuckLiveStep(u, c, t, nc, now);                                                                                                                         
                 int oi = OrderIndex(u); var ow = oi >= 0 ? u.Waypoints[oi] : ZWaypoint.Cleared;
                 if (R3(16777216) && ow.mode == WpMode.Enter && ow.playerGiven && !c.liveOrder && W.IsHumanTeam(u.Owner))
-                {                                                                        // review round 2 follow-up: a player's ENTER order (and DV59's walk to the spot next
+                {                                                                                                                                                             
                     c.liveOrder = true; c.liveZOff = false;                              // to a vehicle someone else got first, which keeps the order) runs the live rules:
                     Log(u, "v3: a player's enter order: live rules and arrivals");      // boarding is the live layer's (DV59 ACTIVE again: the squad stopped 3.8 tiles out)
                 }
                 if (!ow.Equals(c.zoneWp) && R2(2) && (!R3(2) || OrderWayKnown(u, oi)))
-                {                                                                        // review round 2: a new order re-decides the zone state - zoned for it only when its
+                {                                                                                                                                                             
                     c.zoneWp = ow;                                                       // own tile is in the inner mask or its new way enters it within the look-ahead
                     if (ow.mode == WpMode.Move || ow.mode == WpMode.Attack || ow.mode == WpMode.ForceMove)
                     {                                                                    // (standing in the band from an earlier move does not carry over)
@@ -270,32 +275,32 @@ namespace OpenZ.Sim
             foreach (var u in units)
             {
                 var c = u.PC;
-                if (c.liveOrder && u.Waypoints.Count > 0) c.liveLastIn = now;              // review round 2: the live group order's term holds ZoneExitHold s after its
+                if (c.liveOrder && u.Waypoints.Count > 0) c.liveLastIn = now;                                                                                           
                 bool liveZ = TestLiveOrderZoned && c.liveOrder && (u.Waypoints.Count > 0 || (R2(1) && now - c.liveLastIn < (R3(8) ? LiveOrderHold : ZoneExitHold)));   // waypoints emptied (a re-issued order: no flip)
                 if (R3(8))
-                {                                                                        // review round 2: once its waypoints have been empty LiveOrderHold s the term is
+                {                                                                                                                                                         
                     if (c.liveOrder && !liveZ) c.liveZOff = true;                          // over for this order (a later regroup / step aside does not switch it back on)
                     if (c.liveZOff) liveZ = false;
                 }
-                bool liveAll = liveZ && R3(32768) && (!u.IsRobot || R3(131072)) && !(R4(33554432) && c.liveOrderPass);   // review round 2: a vehicle (A/B 131072: every unit) keeps its live group order's rules everywhere (review round 3: an order through a passage only in tight places)
-                if (R3(4) && !c.tightNow && !liveAll) liveZ = false;                       // review round 2: the live order's rules where it is tight only (open ground: DV44)
-                bool plive = (R4(8) && c.passLive) || (R4(128) && c.stuckLive);           // review round 3: live through a passage one way / after DV47's clock fired
-                bool exitLive = R4(134217728) && u.Waypoints.Count > 0 && u.Waypoints[0].mode == WpMode.ForceMove;   // review round 3 (bot matches): Zod's factory / repair exit FORCE_MOVE runs the live rules
+                bool liveAll = liveZ && R3(32768) && (!u.IsRobot || R3(131072)) && !(R4(33554432) && c.liveOrderPass);                                                                                                                                                                        
+                if (R3(4) && !c.tightNow && !liveAll) liveZ = false;                                                                                                           
+                bool plive = (R4(8) && c.passLive) || (R4(128) && c.stuckLive);                                                                                       
+                bool exitLive = R4(134217728) && u.Waypoints.Count > 0 && u.Waypoints[0].mode == WpMode.ForceMove;                                                                                              
                 plive |= exitLive;
                 c.zonedNext = c.zoneOwn || c.passOwn || c.encOn || c.goalZoned || (TestZoneRules[3] && c.sticky) || TestAllZoned || liveZ || plive;
                 c.zonedDyn = c.passOwn || c.encOn;
                 if (R3(128) && !TestAllZoned && !c.tightNow && now - c.tightLastIn >= ZoneExitHold)
-                { c.zonedNext = liveAll || (plive && !PassLiveConfined); c.zonedDyn = false; }   // review round 2: on open ground (out of every tight place ZoneExitHold s) DV44 always (squads; review round 3: the one-way live term too, PassLiveConfined)
+                { c.zonedNext = liveAll || (plive && !PassLiveConfined); c.zonedDyn = false; }                                                                                                                                                                
                 c.zwhy = (c.zoneOwn ? 1 : 0) | (c.passOwn ? 2 : 0) | (c.encOn ? 4 : 0) | (liveZ ? 8 : 0) | (c.goalZoned || c.sticky || TestAllZoned ? 32 : 0) | (plive ? (exitLive ? 256 : 128) : 0);
-                if (c.encOn) c.oppNow = true;                                            // (review round 3: an encounter is opposing traffic: R4 1)
+                if (c.encOn) c.oppNow = true;                                                                                                       
                 if (R4(32) && !c.oppNow && c.tightNow && OpposedNear(u)) c.oppNow = true;   // (and a unit of another order heading the other way within OpposedReach px)
             }
             if (R4(8388608))
                 foreach (var u in units)
-                {                                                                        // review round 3 (A/B): a squad goes onto a bridge / water / gate zone as one - every
+                {                                                                                                                                                              
                     if (u.IsMinion || u.Minions.Count == 0 || !u.IsRobot) continue;      // member live from the moment its leader's way enters it within StaticSquadLook px
                     bool z = (u.PC.zwhy & 1) != 0 && u.PC.zonedNext;                     // or the leader is in it, until the squad is out
-                    if (!z && u.Waypoints.Count > 0 && !HelperMove(u.Waypoints[0]) && AheadHits(u, StaticSquadLook, k => (zR[k] & ZInner) != 0)) z = true;
+                    if (!z && u.Waypoints.Count > 0 && !HelperMove(u.Waypoints[0]) && AheadHits(u, StaticSquadLook, HitStaticInner())) z = true;   // 1.4 speed-up 2 (perf_garbage): kept delegate
                     if (!z) foreach (var m in u.Minions) if (m != null && m.PC.zonedNext && (m.PC.zwhy & 1) != 0) z = true;
                     if (!z) continue;
                     if (!u.PC.zonedNext) { u.PC.zwhy |= 1 | 16; u.PC.zonedNext = true; }
@@ -303,7 +308,7 @@ namespace OpenZ.Sim
                 }
             if (R4(16))
                 foreach (var u in units)
-                {                                                                        // review round 3: a squad goes through a passage one way as one (every member
+                {                                                                                                                                                      
                     if (u.IsMinion || u.Minions.Count == 0) continue;                    // live from the moment the first one's way enters it until the last one is past)
                     bool pl = u.PC.zonedNext && (u.PC.zwhy & 128) != 0;
                     foreach (var m in u.Minions) if (m != null && m.PC.zonedNext && (m.PC.zwhy & 128) != 0) pl = true;
@@ -313,7 +318,7 @@ namespace OpenZ.Sim
                     foreach (var m in u.Minions) if (m != null && (!tightOnly || m.PC.tightNow)) { if (!m.PC.zonedNext) m.PC.zwhy |= 128 | 16; m.PC.zonedNext = true; }
                 }
             foreach (var u in units)
-            {                                                                            // review round 3: opposing traffic for one member is for its squad (the smoothing)
+            {                                                                                                                                                               
                 if (u.IsMinion || u.Minions.Count == 0) continue;
                 bool o = u.PC.oppNow;
                 foreach (var m in u.Minions) if (m != null && m.PC.oppNow) o = true;
@@ -328,13 +333,13 @@ namespace OpenZ.Sim
                 if (!z) continue;
                 if (TestProp == 1) continue;                                             // (A/B: each member by its own state only)
                 if (TestProp == 2 && !TestZoneRules[0])
-                {                                                                        // review round 2: only the members at the passage / in the encounter's
+                {                                                                                                                                               
                     if (PropNear(u)) u.PC.zonedNext = true;                              // tight place - the rest of the squad follows the trail until it gets there
                     foreach (var m in u.Minions) if (m != null && PropNear(m)) m.PC.zonedNext = true;
                     continue;
                 }
                 if (R3(32))
-                {                                                                        // review round 2: the encounter / active passage zones the squad members that
+                {                                                                                                                                                      
                     if (u.PC.tightNow && !u.PC.zonedNext) { u.PC.zonedNext = true; u.PC.zwhy |= 16; }   // are in a tight place; the rest follows the trail (DV44) until
                     foreach (var m in u.Minions) if (m != null && m.PC.tightNow && !m.PC.zonedNext) { m.PC.zonedNext = true; m.PC.zwhy |= 16; }   // it gets there
                     continue;
@@ -347,19 +352,19 @@ namespace OpenZ.Sim
             {
                 var c = u.PC;
                 if (R3(1024))
-                {                                                                        // review round 2: hysteresis on the whole zone state - zoned ZonedHold s
+                {                                                                                                                                                 
                     if (c.zonedNext) c.zWantLast = now;                                    // after its last reason (a passage's / squad's / encounter's reason that
                     else if (c.zoned && now - c.zWantLast < ZonedHold && (c.tightNow || now - c.tightLastIn < ZoneExitHold)) { c.zonedNext = true; c.zwhy |= 64; }   // flickers does not flip it); open ground ends it
                 }
                 bool edge = c.zCls != c.zSwitchCls && (DwellEdgeMove <= 0 || Math.Abs(u.CenterX - c.zSwitchX) + Math.Abs(u.CenterY - c.zSwitchY) >= DwellEdgeMove);   // (a real edge crossing: its tile is of another kind now)
                 if (R3(2097152) && c.zonedNext != c.zoned && (DwellAnyOrder || OrderOf(u).Equals(c.zSwitchWp)) && (now - c.zSwitchAt < MinDwell && !edge || !c.zonedNext && now - c.zSwitchAt < DwellExit || FlipCap && now - c.zSwitchPrevAt < MinDwell))
-                { c.zonedNext = c.zoned; DwellHolds++; }                                 // review round 2: no switch back within MinDwell s on the same kind of tile and order
+                { c.zonedNext = c.zoned; DwellHolds++; }                                                                                                                       
                 if (c.zonedNext != c.zoned) { c.zSwitchPrevAt = c.zSwitchAt; c.zSwitchAt = now; c.zSwitchCls = c.zCls; c.zSwitchWp = OrderOf(u); c.zSwitchX = u.CenterX; c.zSwitchY = u.CenterY; }
                 if (c.zonedNext != c.zoned) { ZoneSwitches++; if (!c.zonedNext) c.zoneOffAt = now; Log(u, c.zonedNext ? "v3: zoned (live rules)" : "v3: out of the zones (DV44)"); }
                 c.zoned = c.zonedNext;
             }
             foreach (var u in units)
-            {                                                                            // review round 3 (R4 8192): a head-on reason (an active passage or a squeeze, an
+            {                                                                                                                                                             
                 if (u.IsMinion) continue;                                                // encounter) of one squad member is its squad's (the smoothing)
                 bool h = (u.PC.zwhy & (2 | 4)) != 0 && u.PC.zoned;
                 foreach (var m in u.Minions) if (m != null && m.PC.zoned && (m.PC.zwhy & (2 | 4)) != 0) h = true;
@@ -368,52 +373,52 @@ namespace OpenZ.Sim
             }
         }
 
-        // ------------------------------------------------------------------ review round 3: live in bridge / water / gate zones literally, live one way through passages
-        /// <summary>Review round 3 fixes, one bit each (headless A/B only; the game runs the default 0xAEFBBDF; "not adopted" = measured, off):
-        /// 1 an encounter only between units of different orders whose goals oppose (more than NarrowOppose deg, as for passages - never the
-        /// squads of one group order going the same way); 2 no head-on smoothing (MateQueue, resume hysteresis, hand-over-ahead) for a unit on a
-        /// bridge / water / gate zone tile or its band, whatever else zoned it; 4 no pace cap in a zone (the live DV24 step as is); 8 a
-        /// <= 2-tile passage (robot grid, PassTileFor) is live for the units that go through it one way: within NarrowSense steps of a passage
-        /// with its own way entering one within PassLook px (to the end of the order when its goal lies within PassGoalReach steps of a
-        /// passage, else until PassExit steps past it); 16 a squad goes through as one (every member live while one is); 32 (not adopted) the
-        /// smoothing only with opposing traffic within OpposedReach; 64 the hand-back rules (strict file order, a stalled follower's own path)
-        /// for every squad in a tight place (HandbackTight); 128 DV47's clock with no soft blocker near hands the unit and its squad to the
-        /// live rules until it is PassExit steps past the passage and 2 tiles on; 256 a group order whose members' shortest ways go through a
-        /// passage gets the live spots and rules (GroupThroughPassage); 512 the hand-over on a bridge / water / gate zone tile or its band is
-        /// Zod's path (live), not the leader's way; 1024 (not adopted) a one-way squeeze keeps the smoothing; 2048 no one-way live term with
-        /// opposing traffic near (OpposedNear: the head-on rules decide); 4096 an order with DV44's group spots does not keep the live term to
-        /// its end; 8192 the smoothing only with a head-on reason (an active passage / a squeeze / an encounter, its own or its squad's, held
-        /// ZonedHold s: headLast); 16384 / 1048576 (not adopted) idle units / orders ending next to a passage live; 32768 a squeeze passage keeps
-        /// its round-2 rule for squads (no one-way live term there); 65536 the hand-over at its order's start (leader's trail < HandoverTrailMin
-        /// px, no head-on reason) is Zod's path; 131072 a group order with DV44's spots gets no one-way live term; 262144 HandbackTight without
-        /// 1-tile squeezes and DV44's own short lanes; 524288 the DV47 live hand-off only at a passage, a zone or a lane (HandbackTight);
-        /// 2097152 + 4194304 DV44's one-tile lanes at a <= 2-tile passage (not a squeeze) leave the layer's list while only zoned units
-        /// without a head-on reason are at it (OneWayLiveAt, TestLaneAnyLive); 8388608 a squad goes onto a bridge / water / gate zone as one
-        /// (its leader's way within StaticSquadLook px); 16777216 (not adopted) the one-way live term decided at the order (OrderLiveStart);
-        /// 33554432 a group order through a passage keeps the live rules in tight places only (not on the whole order); 67108864 (not
-        /// adopted) the one-way term spread only to the squad members in a tight place; 134217728 a unit on Zod's factory / repair exit
-        /// FORCE_MOVE runs the live rules (its ghost pass; DV44's queue / side-steps jammed a squad leader at the exit for 30 s and its
-        /// minion then took the cloned, unstoppable FORCE_MOVE back through the factory: bot match L02 seed 3).</summary>
+                                                                                                                                                                          
+                                                                                                                                                
+                                                                                                                                             
+                                                                                                                                                 
+                                                                                                                                        
+                                                                                                                                               
+                                                                                                                                        
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                              
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                              
+                                                                                                                                                  
+                                                                                                                                                 
+                                                                                                                                                
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                          
         internal static int TestR4 = 0xAEFBBDF;
-        /// <summary>Review round 3: the one-way live term applies only in tight places too (open ground: DV44 - the open-tile counts).</summary>
+                                                                                                                                                 
         internal static bool PassLiveConfined = false;
         internal static bool R4(int bit) => (TestR4 & bit) != 0;
-        /// <summary>Review round 3: how far ahead on its own way (px) a passage makes a unit live; the steps past it after which that ends; the
-        /// steps from a passage within which an order's goal keeps the live rules to the end of the order.</summary>
+                                                                                                                                                
+                                                                                                                     
         public static double PassLook = 160, StaticSquadLook = 64; public static int PassExit = 2, PassGoalReach = 6; internal static int IdleLiveSteps = 6;
-        /// <summary>Checks: DV47 live hand-offs (review round 3).</summary>
+                                                                            
         public int StuckLives { get; private set; }
 
-        /// <summary>Tile k is a bottleneck passage tile of walkable width <= 2 tiles (the robot grid's passages;
-        /// a 3-tile vehicle corridor is no bottleneck for this rule). (A/B PassVehGrid: a vehicle asks its own grid.)</summary>
+                                                                                                                                                   
+                                                                                                                                                      
         bool PassTileFor(ZObject u, int k) => k >= 0 && nComp[k] >= 0 && ((PassVehGrid ? ZM(u) : zR)[k] & ZNarrowBit) != 0 && !(R4(32768) && nSqueeze[nComp[k]] && SqueezeFor(u));   // (a squeeze keeps its round-2 rule for squads: R4 32768)
         internal static bool PassVehGrid = false;
         /// <summary>The point (px) lies within `steps` walking steps of a passage (robot grid BFS, at most max(NarrowSense, NarrowReach + 2)).</summary>
         bool PassageNear(int px, int py, int steps) { int t = ZIdx(px >> 4, py >> 4); return t >= 0 && nNear[t] >= 0 && nDist[t] <= steps; }
 
-        /// <summary>Review round 3 (R4 8): the unit is live through a passage while it stands on one of its grid's passage tiles or its own way
-        /// enters one within PassLook px; afterwards to the end of that order when the order's goal lies within PassGoalReach steps of a
-        /// passage (it arrives the live way), else until it is PassExit steps past it (+ ZoneExitHold s).</summary>
+                                                                                                                                                
+                                                                                                                                         
+                                                                                                                    
         void PassLiveStep(ZObject u, ZCommitState c, int t, int nc, double now)
         {
             bool on = PassTileFor(u, t), ahead = false;
@@ -421,7 +426,7 @@ namespace OpenZ.Sim
             bool ordered = ow.mode == WpMode.Move || ow.mode == WpMode.Attack || ow.mode == WpMode.ForceMove;
             if (R4(131072) && ordered && ow.Equals(c.dvSpotWp) && !c.passLive) return;   // (a group order with DV44's spots stays DV44's: one rule set per group order)
             if (!on && ordered && nc >= 0 && u.Waypoints.Count > 0 && !HelperMove(u.Waypoints[0]) && !(u.IsMinion && c.noPath))   // (within NarrowSense steps of a passage only)
-                ahead = AheadHits(u, PassLook, k => PassTileFor(u, k));
+                ahead = AheadHits(u, PassLook, HitPassTile(u));   // 1.4 speed-up 2 (perf_garbage): kept delegate
             if (!on && !ordered && R4(16384) && nc >= 0 && nDist[t] <= IdleLiveSteps && !c.passLive && ow.mode == WpMode.None) on = true;   // (A/B: an idle unit next to a passage stands the live way)
             bool goalNear = ordered && R4(1048576) && !ow.Equals(c.dvSpotWp) && PassageNear(ow.x, ow.y, IdleLiveSteps) && nc >= 0 && nDist[t] <= IdleLiveSteps;
             if (!on && goalNear && !c.passLive) on = true;                              // (A/B: an order from next to a passage to a point next to it: live)
@@ -444,8 +449,8 @@ namespace OpenZ.Sim
             Log(u, "v3: past the passage: DV44");
         }
 
-        /// <summary>Review round 3 (R4 2048): a unit of another squad / group with an order whose goal opposes u's (GoalsOppose) is within
-        /// OpposedReach px of u (its squad's leader for a minion): the passage is not one-way traffic - the one-way live term does not start.</summary>
+                                                                                                                                           
+                                                                                                                                                        
         bool OpposedNear(ZObject u)
         {
             Near(u.CenterX, u.CenterY, OpposedReach, oppList);
@@ -461,9 +466,9 @@ namespace OpenZ.Sim
         internal static int OpposedReach = 256;
         readonly List<ZObject> oppList = new List<ZObject>();
 
-        /// <summary>Review round 3 (R4 128): DV47's clock fired for u in a tight place with no soft blocker near - u's squad (its leader and every
-        /// minion) runs the live rules until it is PassExit steps past the passage and 2 tiles on from where it stood, its order changes, or
-        /// StuckLiveMax s.</summary>
+                                                                                                                                                   
+                                                                                                                                             
+                                     
         void StuckLiveStart(ZObject u)
         {
             var l = u.IsMinion && u.Leader != null && !u.Leader.Destroyed ? u.Leader : u;
@@ -490,7 +495,7 @@ namespace OpenZ.Sim
         }
         public const double StuckLiveMax = 10;
 
-        /// <summary>Review round 3 (R4 1): u and v have orders whose goals lie more than NarrowOppose deg apart (seen from each unit).</summary>
+                                                                                                                                                 
         bool GoalsOppose(ZObject u, ZObject v)
         {
             if (!GoalDir(u, out double ux, out double uy) || !GoalDir(v, out double vx, out double vy)) return false;
@@ -508,13 +513,13 @@ namespace OpenZ.Sim
             if (l < 8) return false;
             dx = ex / l; dy = ey / l; return true;
         }
-        /// <summary>Review round 3 (R4 2): u stands on a bridge / water crossing / fort gate zone tile of its own grid or in its band.</summary>
+                                                                                                                                                 
         internal bool StaticBandAt(ZObject u) { if (zR == null) return false; int t = ZIdx(u.CenterX >> 4, u.CenterY >> 4); return t >= 0 && (ZM(u)[t] & (ZInner | ZOuter)) != 0; }
         /// <summary>(A/B R4 1024) the nearest passage to u is a squeeze within its band.</summary>
         bool SqueezeNear(ZObject u) { if (zR == null) return false; int t = ZIdx(u.CenterX >> 4, u.CenterY >> 4); return t >= 0 && nNear[t] >= 0 && nSqueeze[nNear[t]] && nDist[t] <= NarrowReach + ZoneExitGrow; }
-        /// <summary>Review round 3 (R4 256): at least half of a group's members (squads by their leader) have a shortest way (8 directions, no
-        /// corner cutting, on their own grid, a walk from the clicked point of at most GroupPassSteps steps) to the clicked point that goes
-        /// through a passage of walkable width <= 2 tiles - the group goes through a bottleneck: the live spots and rules for the order.</summary>
+                                                                                                                                               
+                                                                                                                                            
+                                                                                                                                                   
         bool GroupThroughPassage(List<ZObject> group, int px, int py)
         {
             EnsureZoneMap();
@@ -549,7 +554,7 @@ namespace OpenZ.Sim
             bool Fits(int x, int y) => x >= 0 && y >= 0 && x + (robot ? 0 : 1) < zw && y + (robot ? 0 : 1) < zh && pf.TilePassableGrid(x, y, robot, false)
                                     && (robot || (pf.TilePassableGrid(x + 1, y, false, false) && pf.TilePassableGrid(x, y + 1, false, false) && pf.TilePassableGrid(x + 1, y + 1, false, false)));
             bool F(int x, int y)
-            {                                                                            // (a tile is asked up to 24 times in one flood: its answer is kept for the flood)
+            {                                                                                                                                                              
                 if (x < 0 || y < 0 || x >= zw || y >= zh) return false;                  // (off the map Fits is false too)
                 int k = y * zw + x, m = gpFree[k];
                 if (m == gpStamp) return true;
@@ -600,17 +605,42 @@ namespace OpenZ.Sim
         }
         bool PassR(int k) => k >= 0 && k < zR.Length && nComp[k] >= 0 && (zR[k] & ZNarrowBit) != 0;
 
-        // ------------------------------------------------------------------ review round 2 (issue 3): DV44's short lanes step aside where the live rules run
+                                                                                                                                                              
         List<ZLane> laneMaster = new List<ZLane>(); bool[] laneHidden = new bool[0]; int laneMasterBuild = -1;
         bool[] laneAtPass = new bool[0]; int laneAtPassBuild = int.MinValue;
-        /// <summary>Review round 3 (R4 2097152): a DV44 one-tile-long lane whose corridor or keep-clear area holds or touches (1 tile) a passage
-        /// tile of walkable width <= 2 (robot grid): the live layer has no lane there, and the units going through run the live rules - the lane
-        /// is not in the layer's list (for everybody, for good: static, no switching).</summary>
-        /// <summary>Review round 3 (R4 4194304): a unit with the one-way live term (zwhy 128) is within 3 tiles of the lane's keep-clear area and
-        /// no unit outside the zones (DV44's rules) stands in it + 1 tile: the passage carries one-way live traffic now.</summary>
+                                                                                                                                                 
+                                                                                                                                                 
+                                                                                                 
+                                                                                                                                                  
+                                                                                                                                   
         internal static bool TestLaneAnyLive = true;
+        // Index only potential positive votes once per sync. Keep the original local vetoes,
+        // including units without a zone, whenever the lane actually has a candidate.
+        readonly List<ZObject> laneVoters = new List<ZObject>(16);
+
+        void GatherLaneVoters()
+        {
+            laneVoters.Clear();
+            foreach (var u in units)
+                if (u.IsMobile && u.PC.zoned && (TestLaneAnyLive
+                        ? W.Time - u.PC.headLast > ZonedHold + 1e-6 : (u.PC.zwhy & 128) != 0))
+                    laneVoters.Add(u);
+        }
+
         bool OneWayLiveAt(ZLane L)
         {
+            bool nearby = false;
+            for (int i = 0; i < laneVoters.Count; ++i)
+            {
+                var u = laneVoters[i];
+                if (u.CenterX >= L.KX0 - 48 && u.CenterX < L.KX1 + 48 &&
+                    u.CenterY >= L.KY0 - 48 && u.CenterY < L.KY1 + 48)
+                {
+                    nearby = true;
+                    break;
+                }
+            }
+            if (!nearby) return false;
             bool live = false;
             foreach (var u in units)
             {
@@ -640,12 +670,12 @@ namespace OpenZ.Sim
         }
         /// <summary>The lanes as built (EnsureLanes), short ones included: the zone map is built from these.</summary>
         List<ZLane> LanesAll => laneMasterBuild == lanesBuilds ? laneMaster : Lanes;
-        /// <summary>BeginTick: (hide = false) a lane rebuild refreshes the master list; (hide = true, after the passages' activation) a DV44 short
-        /// lane (a one-tile-long chokepoint, ZCommit.Lanes.cs) whose corridor lies in a static zone or an ACTIVE bottleneck passage is taken out of
-        /// the layer's lane list while that lasts - for everybody there: the live layer (its lanes, keep-clear areas, crowd arrival, make-way)
-        /// runs as live, one rule set per encounter (measured: the extra lane's keep-clear area made the zoned units' live gate stutter, L17
-        /// head-on 536 stop-go with every unit zoned against live 318). Back in the list (its waits reset) when the passage is quiet again.
-        /// Deterministic: the master list keeps the build order.</summary>
+                                                                                                                                                   
+                                                                                                                                                    
+                                                                                                                                               
+                                                                                                                                             
+                                                                                                                                            
+                                                                           
         void SyncLanes(bool hide)
         {
             if (laneMasterBuild != lanesBuilds)
@@ -655,14 +685,15 @@ namespace OpenZ.Sim
             if (!hide || !(R2(256) || R4(2097152))) return;
             bool changed = false;
             if (R4(2097152) && laneAtPassBuild != laneMasterBuild + zVersion * 7919)
-            {                                                                            // review round 3: which DV44 short lanes lie at a <= 2-tile passage (static per build)
+            {                                                                                                                                                                   
                 laneAtPassBuild = laneMasterBuild + zVersion * 7919; laneAtPass = new bool[laneMaster.Count];
                 for (int i = 0; i < laneMaster.Count; i++) laneAtPass[i] = laneMaster[i].Short && ShortLaneAtPassage(laneMaster[i]);
             }
+            if (R4(2097152) && R4(4194304)) GatherLaneVoters();
             for (int i = 0; i < laneMaster.Count; i++)
             {
                 var L = laneMaster[i];
-                bool h = L.Short && ((R2(256) && LaneLive(L)) || (R4(2097152) && laneAtPass[i] && (!R4(4194304) || OneWayLiveAt(L))));   // (review round 3: no DV44 short lane at a passage while one-way live traffic uses it - the live layer has none there)
+                bool h = L.Short && ((R2(256) && LaneLive(L)) || (R4(2097152) && laneAtPass[i] && (!R4(4194304) || OneWayLiveAt(L))));                                                                                                                          
                 if (h == laneHidden[i]) continue;
                 laneHidden[i] = h; changed = true;
                 if (!h) { L.waitSince[0] = L.waitSince[1] = -1; L.waited[0] = L.waited[1] = false; }
@@ -672,15 +703,15 @@ namespace OpenZ.Sim
             for (int i = 0; i < laneMaster.Count; i++) if (!laneHidden[i]) Lanes.Add(laneMaster[i]);
             lanesStamp++;                                                                // (the cells of LanesNear follow the list, ZLanes.cs)
         }
-        /// <summary>ZFormation.FormationStep (v3, review round 1 + 2): the live DV24 step of a zoned minion is capped at its own Zod speed in water
-        /// and on any slow tile (DV24's catch-up never applies there, as for DV44's follow); on other ground it is the live step exactly
-        /// (round 1 capped it everywhere: the zoned minions then walked unlike live in the head-on passages, more reversals).</summary>
-        internal bool PaceCapped(ZObject m) => TestPaceCap && (!ZonesOn || (!(R4(4) && Zoned(m)) && (!R2(512) || SlowGround(m))));   // (DV44 everywhere, A/B: round 1's cap; review round 3: never in a zone, the live DV24 step as is)
-        /// <summary>(A/B, headless only) the cap at all (default on; TestR2 bit 512: only on slow ground).</summary>
+                                                                                                                                                    
+                                                                                                                                         
+                                                                                                                                        
+        internal bool PaceCapped(ZObject m) => TestPaceCap && (!ZonesOn || (!(R4(4) && Zoned(m)) && (!R2(512) || SlowGround(m))));                                                                                                      
+                                                                                                                     
         internal static bool TestPaceCap = true;
 
-        /// <summary>Squad propagation of an active passage / encounter (review round 2, A/B TestProp): 0 the whole squad (round 1), 1 nobody (each
-        /// member by its own state), 2 the members within the passage's band (NarrowReach + ZoneExitGrow steps) or in a tight place.</summary>
+                                                                                                                                                   
+                                                                                                                                               
         internal static int TestProp = 0;
         bool PropNear(ZObject m)
         {
@@ -705,8 +736,8 @@ namespace OpenZ.Sim
                     double dx = v.CenterX - u.CenterX, dy = v.CenterY - u.CenterY, d2 = dx * dx + dy * dy;
                     bool start = d2 <= EncStart * EncStart && (u.PC.zoneOwn || v.PC.zoneOwn);
                     bool keep = d2 <= EncEnd * EncEnd && u.PC.encWas && v.PC.encWas;
-                    if ((start || keep) && R4(1) && !GoalsOppose(u, v)) continue;           // review round 3: only units of different orders whose goals oppose (not the squads of one group order)
-                    if ((start || keep) && R3(16) && !TightAt(v.CenterX, v.CenterY)) continue;   // review round 2: both in a tight place (open ground: DV44)
+                    if ((start || keep) && R4(1) && !GoalsOppose(u, v)) continue;                                                                                                                   
+                    if ((start || keep) && R3(16) && !TightAt(v.CenterX, v.CenterY)) continue;                                                               
                     if (start || keep) { u.PC.encHit = true; v.PC.encHit = true; }
                 }
             }
@@ -719,10 +750,10 @@ namespace OpenZ.Sim
         }
 
         /// <summary>The unit's own way ahead (its current target, then its path points) enters its grid's zone mask within `look` px.</summary>
-        bool RouteEntersZone(ZObject u, byte[] zm, double look, double now) => !HelperMove(u.Waypoints[0]) && RouteHits(u, look, t => (zm[t] & ZInner) != 0 || (nComp[t] >= 0 && nActive[nComp[t]] >= now));   // (a helper move - step aside, back off - never switches by its way ahead)
+        bool RouteEntersZone(ZObject u, byte[] zm, double look, double now) => !HelperMove(u.Waypoints[0]) && RouteHits(u, look, HitRouteZone(zm, now));                                                                                                                                
 
-        /// <summary>Review round 2: the unit's way ahead for the look-ahead switch - its path once that is planned for its current waypoint; while
-        /// it is not (a new order, its path request still on the way) nothing: its own tile decides (the old order's path is not its way).</summary>
+                                                                                                                                                   
+                                                                                                                                                     
         bool AheadHits(ZObject u, double look, Func<int, bool> hit)
         {
             var wp = u.Waypoints[0];
@@ -731,48 +762,48 @@ namespace OpenZ.Sim
             return false;                                                                // (no way ahead known yet: its own tile decides; the next tick its path)
         }
 
-        /// <summary>Review round 2: a squad (a robot leader with minions, or a minion) treats a squeeze passage as a zone even with one-way
-        /// traffic (SqueezeFor; a vehicle / single robot keeps DV44 there).</summary>
+                                                                                                                                            
+                                                                                      
         static bool SqueezeFor(ZObject u) => R2(128) && u.IsRobot && (u.IsMinion || u.Minions.Count > 0);
-        /// <summary>Review round 2 fixes, one bit each (headless A/B only; the game runs the default): 1 the live-order term's exit hold, 2 a new
-        /// order re-decides the zone state, 4 no look-ahead on an old path while the new one is not planned yet, 8 the file's strict order,
-        /// 16 a stalled follower takes its own path, 32 the re-join guard, 64 a minion left behind runs its DV47 clock, 128 squeeze passages,
-        /// 256 DV44's short lanes hidden where the live rules run (measured, not adopted: off by default), 512 the zoned minions' pace cap only
-        /// on slow ground, 1024 the resume hysteresis (its scope: TestResumeScope).</summary>
+                                                                                                                                                  
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                                
+                                                                                              
         internal static int TestR2 = 0x6FF;
         internal static bool R2(int bit) => (TestR2 & bit) != 0;
-        /// <summary>Review round 2, second pass (headless A/B only): 2 the re-decide waits until the new order's own way is known, 4 the live
-        /// group order's zone term only in a tight place, 8 that term held LiveOrderHold s after the waypoints emptied and then over for the
-        /// order, 16 an encounter only between units both in a tight place, 32 squad propagation only to the members in a tight place,
-        /// 64 zoned squad mates queue behind each other (DV44's MateQueue), 128 no zone term at all on open ground (out of every tight place
-        /// and off every passage tile for ZoneExitHold s), 256 the hand-over path is the leader's way (trail + his path), 1024 the zone state's
-        /// hysteresis (ZonedHold) and a passage kept active by the units it zoned, 2048 the hand-back rules (R2 8, 16) for squads just out of a
-        /// zone only, 4096 a passage kept active by zoned units with orders + PassHold, 8192 every passage in reach per tile (not adopted),
-        /// 16384 the passages' activity over a zone-map rebuild + the ghost (not adopted), 32768 a vehicle on a live group order keeps the live
-        /// rules everywhere, 65536 the hand-over never turns a minion back to its leader (HandoverAhead), 131072 every member of a live group
-        /// order keeps them, 262144 the confinement's spatial band (not adopted), 524288 a squad that crossed a zone arrives the live way (not
-        /// adopted), 1048576 HandoverAhead only in traffic (not adopted), 2097152 MinDwell, 4194304 the head-on smoothing not for units zoned
-        /// only by their live group order, 8388608 nor for units in a static zone, 16777216 a player's ENTER order runs the live rules (DV59).
-        /// </summary>
+                                                                                                                                              
+                                                                                                                                             
+                                                                                                                                       
+                                                                                                                                             
+                                                                                                                                                
+                                                                                                                                                
+                                                                                                                                            
+                                                                                                                                                
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                               
         internal static int TestR3 = 0x1E395FE;
-        /// <summary>Review round 2 (R3 2097152): after a zone switch a unit does not switch back within MinDwell s while its tile is of the same
-        /// kind (zone / band / tight place / passage) - a real edge crossing still switches at once (DwellAnyOrder: also with a new order).</summary>
+                                                                                                                                                 
+                                                                                                                                                      
         public static double MinDwell = 2.0;
-        /// <summary>Review round 2: an edge crossing lifts MinDwell only once the unit is DwellEdgeMove px (manhattan) from where it last
-        /// switched - a unit stepping to and fro over a tile edge does not flip with each step (0 = any edge crossing).</summary>
+                                                                                                                                          
+                                                                                                                                  
         public static int DwellEdgeMove = 8;
         /// <summary>(A/B, not adopted: L17 gapX reversals 24-28 against live 23) a unit leaves the zone state no sooner than DwellExit s after
         /// it switched, edge or not (0 = off).</summary>
         public static double DwellExit = 0;
-        /// <summary>Review round 2: at most 2 zone switches within MinDwell s - a third, edge or not, waits until the first is MinDwell s old
-        /// (a grunt walking along the edge of the wreck's tight place flipped 4 times in 1.8 s).</summary>
+                                                                                                                                              
+                                                                                                           
         public static bool FlipCap = true;
-        /// <summary>Review round 2: MinDwell / FlipCap hold across a new order too (a bot re-issuing its orders flipped a jeep twice in
-        /// 1.8 s; false = a new order switches at once).</summary>
+                                                                                                                                        
+                                                                   
         public static bool DwellAnyOrder = true;
         /// <summary>Checks: ticks a switch was held back by MinDwell.</summary>
         public int DwellHolds { get; private set; }
-        /// <summary>Review round 2 (MinDwell): the kind of the tile under (px, py) for unit u: 1 zone, 2 band, 4 tight place, 8 passage.</summary>
+                                                                                                                                                   
         int TileCls(ZObject u, int px, int py)
         {
             int t = ZIdx(px >> 4, py >> 4); if (t < 0) return 0;
@@ -780,9 +811,9 @@ namespace OpenZ.Sim
             return ((m & ZInner) != 0 ? 1 : 0) | ((m & ZOuter) != 0 ? 2 : 0) | (TightFor(u, t) ? 4 : 0) | (nComp[t] >= 0 ? 8 : 0);
         }
         static ZWaypoint OrderOf(ZObject u) { int oi = OrderIndex(u); return oi >= 0 ? u.Waypoints[oi] : ZWaypoint.Cleared; }
-        /// <summary>Review round 2 (R3 4096): an active passage stays active this long after the opposing traffic was last seen.</summary>
+                                                                                                                                           
         internal static double PassHold = 2.0;
-        /// <summary>Review round 2 (R3 2048): the squad (its leader or a minion) left a zone within HandbackWindow s - the hand-back rules apply.</summary>
+                                                                                                                                                            
         internal bool HandbackSquad(ZObject l)
         {
             if (!R3(2048)) return true;
@@ -790,23 +821,23 @@ namespace OpenZ.Sim
             if (now - l.PC.zoneOffAt < HandbackWindow || l.PC.zoned) return true;
             foreach (var m in l.Minions) if (m != null && (now - m.PC.zoneOffAt < HandbackWindow || m.PC.zoned)) return true;
             if (R4(64))
-            {                                                                            // review round 3: in a tight place (a zone, its band, a passage + its reach, a lane's
+            {                                                                                                                                                                  
                 if (HandbackTight(l)) return true;                                       // keep-clear area) the hand-back rules hold for every squad
                 foreach (var m in l.Minions) if (m != null && HandbackTight(m)) return true;
             }
             return false;
         }
         internal static double HandbackWindow = 15;
-        /// <summary>Review round 3 (R4 64): u stands in a zone or its band, within NarrowReach + ZoneExitGrow steps of a passage, or in a lane's
-        /// keep-clear area (the review's tight places for the hand-back rules; not the wider DV47 tight band round every narrow run).</summary>
+                                                                                                                                                 
+                                                                                                                                                
         bool HandbackTight(ZObject u)
         {
             if (zR == null) return false;
             int t = ZIdx(u.CenterX >> 4, u.CenterY >> 4); if (t < 0) return false;
             return (ZM(u)[t] & (ZInner | ZOuter)) != 0 || (nNear[t] >= 0 && nDist[t] <= (R4(262144) ? NarrowReach : NarrowReach + ZoneExitGrow) && !(R4(262144) && nSqueeze[nNear[t]])) || (KeepClearAt(u.CenterX, u.CenterY) is ZLane L && !(R4(262144) && L.Short));   // (R4 262144: not a 1-tile squeeze, not DV44's own one-tile lanes)
         }
-        /// <summary>Review round 2 (R3 524288): a member of the squad is zoned now or left a zone within HandbackWindow s (it crossed a zone on its way:
-        /// the squad arrives the live way - every minion to a spot next to its leader - not spread in DV44's V behind the passage).</summary>
+                                                                                                                                                         
+                                                                                                                                              
         internal bool SquadZonedRecently(ZObject l)
         {
             double now = W.Time;
@@ -814,17 +845,18 @@ namespace OpenZ.Sim
             foreach (var m in l.Minions) if (m != null && (m.PC.zoned || now - m.PC.zoneOffAt < HandbackWindow)) return true;
             return false;
         }
-        /// <summary>Review round 2 (R3 1024): a zoned unit stays zoned this long after its last reason ended (in tight places only).</summary>
+                                                                                                                                               
         public static double ZonedHold = 1.0;
         internal static bool R3(int bit) => (TestR3 & bit) != 0;
         public const double LiveOrderHold = 2.0;
-        /// <summary>Review round 2 (R3 262144): a tight tile of the unit's grid or a passage tile lies within `band` tiles (Chebyshev) of tile t.</summary>
+                                                                                                                                                            
         bool TightNear(ZObject u, int t, int band)
         {
             if (t < 0) return false;
             int tx = t % zw, ty = t / zw;
+            var zones=ZM(u);
             for (int j = Math.Max(0, ty - band); j <= Math.Min(zh - 1, ty + band); j++)
-                for (int i = Math.Max(0, tx - band); i <= Math.Min(zw - 1, tx + band); i++) { int k = j * zw + i; if (TightFor(u, k) || nComp[k] >= 0) return true; }
+                for (int i = Math.Max(0, tx - band); i <= Math.Min(zw - 1, tx + band); i++) { int k = j * zw + i; if ((zones[k] & (ZInner | ZOuter))!=0 || ztight[k] || nComp[k] >= 0) return true; }
             return false;
         }
         public static int ConfineBand = 1;
@@ -904,11 +936,12 @@ namespace OpenZ.Sim
         void EnsureZoneMap()
         {
             var pf = W.Path;
+            using var gridKindHold = pf.Kind(ZPathFinder.GridZod);   // 1.5 DV192 / DV193 (kit sim_notes11): the zones are shared: Zod's grids
             if (zR != null && zVersion == pf.Version && zLanes == lanesVersion) return;     // (rebuilt with the lanes: EnsureLanes runs first in BeginTick)
             zVersion = pf.Version; zLanes = lanesVersion; ZoneBuilds++;
             double[] oldAct = null;
             if (R3(16384) && nComp != null && nActive != null && nComp.Length == pf.W * pf.H)
-            {                                                                            // review round 2: the passages' activity per tile, carried over the rebuild
+            {                                                                                                                                                        
                 oldAct = new double[nComp.Length];
                 for (int k = 0; k < nComp.Length; k++) oldAct[k] = nComp[k] >= 0 ? nActive[nComp[k]] : -100;
             }
@@ -986,8 +1019,8 @@ namespace OpenZ.Sim
                         double a = oldAct[y * zw + x]; if (a > nActive[nComp[k]]) nActive[nComp[k]] = a;
                     }
                 }
-            // review round 2: squeeze passages - a robot passage whose free run is 1 tile, or one a soft blocker narrows (a soft tile next to
-            // it): a zone for squads even with one-way traffic (each minion its own Zod path and the live single file through it)
+                                                                                                                                              
+                                                                                                                                  
             nSqueeze = new bool[nComps];
             for (int k = 0; k < n; k++)
             {
@@ -1073,10 +1106,10 @@ namespace OpenZ.Sim
 
         // ------------------------------------------------------------------ bottlenecks: zones only while traffic opposes in them
         int[] nComp, nDist, nNear; int nComps; double[] nActive; bool[] nSqueeze;
-        /// <summary>Review round 2: each tile's NearK nearest passages and their walking distances (sorted, -1 = none).</summary>
+                                                                                                                                  
         int[] nNearK, nDistK; const int NearK = 3;
         readonly List<int> ghostTiles = new List<int>(); double ghostUntil = -100;
-        /// <summary>Review round 2: Chebyshev distance (tiles) from tile t to the nearest ghost passage tile while the ghost is active.</summary>
+                                                                                                                                                  
         int GhostDist(int t, double now)
         {
             if (ghostTiles.Count == 0 || ghostUntil < now || t < 0) return int.MaxValue;
@@ -1097,14 +1130,20 @@ namespace OpenZ.Sim
                 }
             }
         }
-        /// <summary>Review round 2: walking distance from tile t to the nearest ACTIVE passage among its NearK (int.MaxValue = none).</summary>
+                                                                                                                                                
         int ActiveDist(int t, double now)
         {
-            int best = int.MaxValue;
-            for (int q = 0; q < NearK; q++) { int pc = nNearK[t * NearK + q]; if (pc >= 0 && nActive[pc] >= now && nDistK[t * NearK + q] < best) best = nDistK[t * NearK + q]; }
-            return best;
+            // InsertNear stores passage IDs in increasing distance, empty slots last.
+            int first=t*NearK;
+            for (int i=first; i<first+NearK; ++i)
+            {
+                int pc=nNearK[i];
+                if (pc<0) break;
+                if (nActive[pc]>=now) return nDistK[i];
+            }
+            return int.MaxValue;
         }
-        /// <summary>Checks: squeeze passages (review round 2) and whether a tile's passage is one.</summary>
+                                                                                                             
         public int SqueezeCount { get; private set; }
         public bool SqueezeAt(int tx, int ty) { EnsureZoneMap(); int t = ZIdx(tx, ty); return t >= 0 && nComp[t] >= 0 && nSqueeze[nComp[t]]; }
         readonly List<(int c, ZObject u, double dx, double dy)> nRec = new List<(int c, ZObject u, double dx, double dy)>();
@@ -1158,7 +1197,7 @@ namespace OpenZ.Sim
                 }
             }
             nActive = new double[nComps]; for (int i = 0; i < nComps; i++) nActive[i] = -100;
-            // review round 2: every tile's NearK nearest passages (walking distance, robot grid, up to maxD) - one BFS per passage
+                                                                                                                                   
             nNearK = new int[n * NearK]; nDistK = new int[n * NearK];
             for (int k = 0; k < n * NearK; k++) { nNearK[k] = -1; nDistK[k] = int.MaxValue; }
             var dist = new int[n]; var seenAt = new int[n]; int stamp = 0; var bq = new List<int>();
@@ -1199,15 +1238,15 @@ namespace OpenZ.Sim
                 var wm = u.Waypoints[0].mode;
                 if (wm != WpMode.Move && wm != WpMode.Attack && wm != WpMode.ForceMove) continue;
                 int t = ZIdx(u.CenterX >> 4, u.CenterY >> 4);
-                if (R3(16384) && t >= 0 && u.PC.zoned && ghostUntil >= now - 0.0101 && GhostDist(t, now - 0.0101) <= NarrowReach + ZoneExitGrow) ghostKeep = true;   // review round 2: a ghost passage kept
+                if (R3(16384) && t >= 0 && u.PC.zoned && ghostUntil >= now - 0.0101 && GhostDist(t, now - 0.0101) <= NarrowReach + ZoneExitGrow) ghostKeep = true;                                          
                 if (t < 0 || nNear[t] < 0) continue;
                 int c = nNear[t];
                 if ((u.PC.zoneOwn || (R3(1024) && u.PC.passOwn)) && nDist[t] <= NarrowReach && nActive[c] >= now - 0.0101) nKeep[c] = true;
-                if (R3(4096) && u.PC.zoned && nDist[t] <= NarrowReach + ZoneExitGrow && nActive[c] >= now - 0.0101) nKeep[c] = true;   // review round 2: a zoned unit with an order in its band
+                if (R3(4096) && u.PC.zoned && nDist[t] <= NarrowReach + ZoneExitGrow && nActive[c] >= now - 0.0101) nKeep[c] = true;                                                            
                 if (R3(8192) && u.PC.zoned)
                     for (int q = 0; q < NearK; q++) { int pc = nNearK[t * NearK + q]; if (pc >= 0 && nDistK[t * NearK + q] <= NarrowReach + ZoneExitGrow && nActive[pc] >= now - 0.0101) nKeep[pc] = true; }
                 if (nDist[t] > NarrowSense) continue;
-                if (nComp[t] != c && !RouteHits(u, 160, k => nComp[k] == c)) continue;    // (passing by its mouth: not traffic through it)
+                if (nComp[t] != c && !RouteHits(u, 160, HitComp(c))) continue;    // (passing by its mouth: not traffic through it)   // 1.4 speed-up 2 (perf_garbage): kept delegate
                 var (gx, gy) = u.PathFinalPoint;
                 double dx = gx - u.CenterX, dy = gy - u.CenterY, l = Math.Sqrt(dx * dx + dy * dy);
                 if (l < 8) continue;
@@ -1323,8 +1362,8 @@ namespace OpenZ.Sim
 
         // ------------------------------------------------------------------ group orders: one spot rule and one arrival rule set per order
         bool spreadLive;
-        /// <summary>DV90 switch: a group order with the live rules of at least <see cref="LiveOrderSpreadMin"/> selected units spreads its
-        /// members' first path requests over ticks (the path queue of DV44: at most SearchCap requests started a tick, oldest first).</summary>
+                                                                                                                                           
+                                                                                                                                                
         public static bool LiveOrderSpread = true;
         /// <summary>A group order with the live rules of at least this many selected units spreads its first path requests over ticks (the
         /// path queue of DV44); a smaller group plans at once.</summary>
@@ -1335,13 +1374,13 @@ namespace OpenZ.Sim
         internal bool SpreadGroupV3(List<ZObject> group, int px, int py)
         {
             bool liveZone = TestZoneRules[5] || (ZonesOn && (ZoneWithin(px, py, GroupZoneReach) || WaterWithin(px, py, 1) || GoalOutOfReach(group, px, py) || (TestGroupCross && GroupCrossesZone(group, px, py))));
-            bool livePass = !liveZone && ZonesOn && R4(256) && GroupThroughPassage(group, px, py);   // review round 3: a group order through a <= 2-tile passage: live
+            bool livePass = !liveZone && ZonesOn && R4(256) && GroupThroughPassage(group, px, py);                                                                     
             bool live = liveZone || livePass;
             if (!live)
             {
                 SpreadGroupCommit(group, px, py);
                 if (ZonesOn) foreach (var u in group)
-                {                                                                        // (review round 3: an order with DV44's group spots; no one-way live term from its order)
+                {                                                                                                                                                                  
                     u.PC.dvSpotWp = u.Waypoints.Count > 0 ? u.Waypoints[0] : ZWaypoint.Cleared; DropOrderLive(u);
                     foreach (var m in u.Minions) if (m != null) { m.PC.dvSpotWp = u.PC.dvSpotWp; DropOrderLive(m); }
                 }
@@ -1359,8 +1398,8 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>The clicked point is out of reach for most of the group (inside a cliff, a building): every member resolves to the nearest
-        /// reachable point and the group crowds at the edge - the live spots and arrivals (DV44's shape spots left squads spread there).</summary>
+                                                                                                                                               
+                                                                                                                                                   
         bool GoalOutOfReach(List<ZObject> group, int px, int py)
         {
             int n = 0, outOf = 0;
@@ -1393,11 +1432,11 @@ namespace OpenZ.Sim
             if (R4(16777216)) OrderLiveStart(o);
         }
 
-        /// <summary>Review round 3 (R4 16777216): ZWorld.SendWaypoints (via ZSlots.OnOrder): a new MOVE / attack order whose shortest way from
-        /// where the unit stands (8 directions on its own grid, a walk from the goal of at most GroupPassSteps steps) enters a passage of
-        /// walkable width <= 2 within PassLook px, the unit within NarrowSense steps of a passage, no opposing traffic near: the one-way live
-        /// term starts AT ONCE - before the order's first path request (its squad's minions plan their own Zod paths like live, no DV44 queue,
-        /// no trail follow first). A group order that then gets DV44's spots drops it again (SpreadGroupV3: one rule set per group order).</summary>
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                                     
         void DropOrderLive(ZObject u) { var c = u.PC; if (!c.passLive || c.passLiveAtOrder.mode == WpMode.None) return; c.passLive = false; c.passLiveAtOrder = ZWaypoint.Cleared; c.passLiveWp = ZWaypoint.Cleared; }
         void OrderLiveStart(ZObject o)
         {
@@ -1458,7 +1497,7 @@ namespace OpenZ.Sim
             if (!ZonesOn) return true;
             var c = m.PC; var l = m.Leader;
             if (l == null || W.Time - c.zoneOffAt > RejoinWindow) return true;
-            if (R2(32) && !m.IsMoving && !m.PathPending && m.PathOnLastLeg) return true;                // review round 2: no own path left to walk: back on the trail (never neither)
+            if (R2(32) && !m.IsMoving && !m.PathPending && m.PathOnLastLeg) return true;                                                                                              
             if (W.Time - c.zoneOffAt < RejoinHold) return false;                               // (at least RejoinHold s on its own path after the zone)
             if (!TestStraightRejoin || !TrailValid(l)) return true;
             double s = TrailProject(l, CX(m), CY(m), out double off);
@@ -1469,9 +1508,9 @@ namespace OpenZ.Sim
         }
         static double Deg(double ux, double uy, double vx, double vy) => Math.Acos(Math.Max(-1, Math.Min(1, ux * vx + uy * vy))) * 180 / Math.PI;
 
-        /// <summary>Review round 2 (R3 256): the hand-over path along the leader's way - the trail ahead of the minion's place (every 16 px) up to
-        /// the leader, his target and the rest of his path to his goal (FollowPath) - when the minion is near the trail (RejoinOff), a free line
-        /// leads to its first point and that goal is the minion's own; first / last points behind it dropped (NoBackSteps). Null = Zod's path.</summary>
+                                                                                                                                                   
+                                                                                                                                                 
+                                                                                                                                                         
         internal List<(int x, int y)> TrailHandoverPath(ZObject m)
         {
             var l = m.Leader;
@@ -1488,11 +1527,11 @@ namespace OpenZ.Sim
             return NoBackStepsCore(m, pts);
         }
 
-        /// <summary>Review round 2 (R3 65536): ZFormation.FormationStep - a zoned minion level with or ahead of its walking leader (along his
-        /// heading) does not take its live V slot behind him (that walked it back into his face): it keeps its own Zod path forward.</summary>
-        /// <summary>Review round 3 (R4 512): the hand-over is the live one (Zod's path from where the minion stands) on a bridge / water / gate zone
-        /// tile or its band, or when its leader has walked less than HandoverTrailMin px on this order (zoned at the order's start: the trail
-        /// is no way yet - the squad crowded onto the leader's line and held each other); in head-on traffic (SmoothFor) the leader's way.</summary>
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                                     
+                                                                                                                                              
+                                                                                                                                                     
         internal bool HandoverZod(ZObject m) => StaticBandAt(m) || (R4(65536) && (TestZodHandoverOneWay ? !SmoothFor(m) : (m.Leader != null && TrailLength(m.Leader) < HandoverTrailMin && W.Time - m.PC.headLast > ZonedHold + 1e-6)));   // (not with a head-on / squeeze reason in its squad)
         internal static double HandoverTrailMin = 32; internal static bool TestZodHandoverOneWay = false;
         internal bool HandoverAhead(ZObject m)
@@ -1625,7 +1664,7 @@ namespace OpenZ.Sim
                     Log(u, $"DV47: soft pass ends ({(through ? "through" : orderGone ? "order ended" : "time")})");
                 }
             }
-            if (softTiles.Count == 0 && !(ZonesOn && R4(128))) return;                   // (review round 3: the clock also runs for the live hand-off where no debris lies)
+            if (softTiles.Count == 0 && !(ZonesOn && R4(128))) return;                                                                                                      
             foreach (var u in units)
             {
                 var c = u.PC;
@@ -1643,15 +1682,15 @@ namespace OpenZ.Sim
                 c.softNextTry = now + UnstickRetry;
                 if (softTiles.Count == 0 || !SoftNear(u, SoftReach))
                 {
-                    if (ZonesOn && R4(128) && (!R4(524288) || HandbackTight(u))) { StuckLiveStart(u); continue; }   // review round 3: no debris near - it (and its squad) runs the live rules until past the passage (R4 524288: at a passage, a zone or a lane)
+                    if (ZonesOn && R4(128) && (!R4(524288) || HandbackTight(u))) { StuckLiveStart(u); continue; }                                                                                                                                                
                     Log(u, "DV47: stuck in a tight place, no soft blocker near"); continue;
                 }
                 TryUnstick(u);
             }
         }
 
-        /// <summary>Review round 2: a following minion that has stood (moved under 2 px) for LeftBehindStand s while its leader is more than
-        /// LeftBehindDist px away runs its own DV47 clock (the leader walking on is no progress of its own).</summary>
+                                                                                                                                             
+                                                                                                                       
         bool LeftBehind(ZObject m, double now)
         {
             var c = m.PC; double x = CX(m), y = CY(m);
@@ -1735,6 +1774,11 @@ namespace OpenZ.Sim
             if (rest != null) list.AddRange(rest);
             if (list.Count == 0) return;
             if (list.Count == 1) list.Insert(0, (u.CenterX, u.CenterY));                     // (the path code reads two points)
+            if (ParkedOrder(u))
+            {
+                CollectParked(u, u.Waypoints[0].refId, false);
+                NotePasses(u, list);
+            }
             u.PathSetPoints(list);
             var c = u.PC; var s = u.PS;
             c.softPass = true; c.softWp = u.Waypoints[0]; c.softUntil = W.Time + UnstickHold; c.softWasOn = false; c.softOffSince = -1; ClockReset(c);
@@ -1764,7 +1808,7 @@ namespace OpenZ.Sim
             sStamp++;
             foreach (var o in units)
             {
-                if (o == u || SameSquad(o, u) || (!closeUnits && !Static(o))) continue;
+                if (o == u || SameSquad(o, u) || (!closeUnits && (!Static(o) || EmptyHull(o)))) continue;
                 int ax = (o.LocX + 2) >> 4, ay = (o.LocY + 2) >> 4, bx = (o.LocX + o.WidthPix - 3) >> 4, by = (o.LocY + o.HeightPix - 3) >> 4;
                 for (int j = ay; j <= by; j++) for (int i = ax; i <= bx; i++) { if (i < x0 || j < y0 || i > x1 || j > y1) continue; int k = (j - y0) * ww + (i - x0); Touch(k); sOcc[k] = true; }
             }
@@ -1885,6 +1929,11 @@ namespace OpenZ.Sim
         {
             var list = new List<(int x, int y)>(prefix);
             if (list.Count == 1) list.Insert(0, (o.CenterX, o.CenterY));
+            if (ParkedOrder(o))
+            {
+                CollectParked(o, o.Waypoints[0].refId, false);
+                NotePasses(o, list);
+            }
             o.PathSetPoints(list);
             var c = o.PC; c.softGoalWp = o.Waypoints[0]; c.softGoalX = gx; c.softGoalY = gy; c.softHoldSince = -1;
             o.PS.lastProgress = W.Time; o.PS.rebase = true;
@@ -1962,9 +2011,9 @@ namespace OpenZ.Sim
         /// hold it (the live layer has no lane there; one rule set per encounter).</summary>
         internal bool ShortLaneOff(ZObject a, ZLane L) => L.Short && (Zoned(a) || LaneLive(L));
 
-        /// <summary>Pathing v3 (one rule set per encounter): the lane's corridor lies in a static zone or in a bottleneck passage that is active
-        /// now (opposing traffic) - its live queue / alternation rules hold for everybody there: DV44's squad-lane rules (a squad passes as
-        /// one, ZCommit.Lanes.cs) and its one-tile "short lanes" do not apply.</summary>
+                                                                                                                                                 
+                                                                                                                                            
+                                                                                         
         internal bool LaneLive(ZLane L)
         {
             if (!ZonesOn || zR == null) return false;
@@ -1979,9 +2028,9 @@ namespace OpenZ.Sim
             return false;
         }
 
-        /// <summary>GateCore (MateQueue, review round 2): a zoned minion blocked by a member of its own squad on the same order queues behind it
-        /// (a shortened step or a wait) instead of the live side-step / shove / displace round its own squad: DV44's within-squad gating; the
-        /// live rules stay for every other pair. A mate that stands MateHoldTicks in its way is gone round (no dead lock).</summary>
+                                                                                                                                                 
+                                                                                                                                              
+                                                                                                                                     
         internal bool ZonedMateQueue(ZObject a, ZObject b)
         {
             if (!CommitOn || !ZonesOn || !R3(64) || !Zoned(a) || !a.IsMinion || !SameSquad(a, b) || a.Waypoints.Count == 0 || b.Waypoints.Count == 0 || !SmoothFor(a)) return false;
@@ -1994,10 +2043,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-        // ------------------------------------------------------------------ review round 2 (issue 3): the live gate's resume hysteresis for zoned units
-        /// <summary>A zoned unit the live gate held behind unit b (HoldNote) stays held until the gap to b has opened by ResumeGap px over the
-        /// gap when it was held, b is no longer ahead of it (along its heading), or ResumeHoldMax s have passed: no stop-go stutter behind
-        /// the unit ahead in a passage (the live gate let it step on every tick the step was clear). Outside the zones / v3 off: nothing.</summary>
+                                                                                                                                                         
+                                                                                                                                               
+                                                                                                                                           
+                                                                                                                                                    
         internal bool ResumeHold(ZObject a)
         {
             var c = a.PC;
@@ -2031,20 +2080,20 @@ namespace OpenZ.Sim
         {
             if (b.Waypoints.Count == 0) return false;
             double al = Math.Sqrt((double)a.Dx * a.Dx + (double)a.Dy * a.Dy), bl = Math.Sqrt((double)b.Dx * b.Dx + (double)b.Dy * b.Dy);
-            return al > 1e-6 && bl > 1e-6 && (a.Dx * b.Dx + a.Dy * b.Dy) > 0.5 * al * bl;
+            return al > 1e-6 && bl > 1e-6 && (float)((float)(a.Dx * b.Dx) + (float)(a.Dy * b.Dy)) > 0.5 * al * bl;
         }
         static double ResumeGap(ZObject a) => Math.Min(2 * Radius(a), ResumeGapMax);
         /// <summary>Resume hysteresis: the gap must open by a body length (at most ResumeGapMax px); held at most ResumeHoldMax s.</summary>
         public const double ResumeGapMax = 16, ResumeHoldMax = 1.0;
         /// <summary>(A/B) the resume hysteresis (TestR2 bit 1024) only behind a mate of its own squad; for units outside the zones too.</summary>
         internal static bool TestResumeMatesOnly = true, TestResumeAll = false;
-        /// <summary>Review round 2 (A/B): who gets the resume hysteresis - 0 zoned units behind a squad mate heading the same way, 1 zoned units
-        /// behind any unit, 2 any unit in a tight place behind any unit (open ground: never).</summary>
+                                                                                                                                                 
+                                                                                                        
         internal static int TestResumeScope = 8;
         internal static double ResumeAnyGap = 8, ResumeAnyMax = 0.6, ResumeAnyMin = 0;
         readonly List<ZObject> resumeNear = new List<ZObject>();
-        /// <summary>Review round 2 (resume scope 8): a unit of another squad / group with an order within ResumeTrafficReach px of a (traffic, not
-        /// one squad on its own through a squeeze).</summary>
+                                                                                                                                                   
+                                                              
         bool OtherTrafficNear(ZObject a)
         {
             Near(a.CenterX, a.CenterY, (int)ResumeTrafficReach, resumeNear);
@@ -2052,14 +2101,14 @@ namespace OpenZ.Sim
             return false;
         }
         public static double ResumeTrafficReach = 160;
-        /// <summary>Review round 2 (R3 4194304, 8388608): the head-on smoothing (MateQueue, the resume hysteresis, HandoverAhead) is for units
-        /// zoned by a passage, a squeeze, an encounter or their squad - not for one zoned only by its live group order, nor in a static zone
-        /// (a bridge, a water crossing, a gate): those keep the live rules exactly (round 2's rules; the stress suite's bridge rows).</summary>
+                                                                                                                                               
+                                                                                                                                             
+                                                                                                                                                
         internal bool SmoothFor(ZObject a) => (!R3(4194304) || (a.PC.zwhy & 8) == 0 || (a.PC.zwhy & ~(8 | 64)) != 0)
                                               && (!R3(8388608) || !a.PC.zoneOwn)                                       // (R3 8388608: nor in a static zone: bridges, water crossings, gates keep the live rules exactly)
-                                              && (!R4(2) || !StaticBandAt(a))                                          // review round 3: nor on a bridge / water / gate zone tile or its band, whatever else zoned it
+                                              && (!R4(2) || !StaticBandAt(a))                                                                                                                                         
                                               && (!R4(32) || a.PC.oppNow || a.PC.oppSquad || (R4(1024) && (a.PC.zwhy & 2) != 0 && SqueezeNear(a)))   // (A/B R4 32: only for opposing traffic near - not adopted, L02 grunts vs tanks 116 stop-go)
-                                              && (!R4(8192) || W.Time - a.PC.headLast <= ZonedHold + 1e-6);   // review round 3: only with a head-on reason (an active passage / squeeze, an encounter - its own or its squad's, ZonedHold s on): one-way, live group order only: the live rules
+                                              && (!R4(8192) || W.Time - a.PC.headLast <= ZonedHold + 1e-6);                                                                                                                                                                                     
         bool ResumeScope(ZObject a) => !SmoothFor(a) ? false : TestResumeScope == 7 || TestResumeScope == 8 ? Zoned(a)
                                      : TestResumeScope == 6 ? Zoned(a) && !(a.PC.passOwn && !a.PC.passActive && !a.PC.encOn && !a.PC.zoneOwn)   // (6: every zoned unit but one zoned by a one-way squeeze only)
                                      : TestResumeScope >= 3 ? (Zoned(a) && (a.PC.passActive || a.PC.encOn)) || (TestResumeScope == 4 && !a.IsRobot) || (TestResumeScope == 5 && !a.IsRobot && a.PC.tightNow)
@@ -2070,7 +2119,7 @@ namespace OpenZ.Sim
         /// <summary>Stress watch (DV47): the unit's box may touch this blocked tile - a soft blocker it has the soft pass for.</summary>
         public bool SoftPassTile(ZObject u, int tx, int ty) => u != null && CommitOn && u.PC.softPass && SoftUsable(tx, ty, u.IsRobot);
 
-        /// <summary>Checks (stress watch, Play proof): the unit stands on a soft tile it is allowed on (DV47).</summary>
+                                                                                                                         
         public bool SoftPassOn(ZObject o) => o != null && CommitOn && o.PC.softPass && BoxOnSoft(o);
     }
 
@@ -2080,15 +2129,15 @@ namespace OpenZ.Sim
         public bool PathSoftPass => PC.softPass && World?.Pathing != null && World.Pathing.CommitOn;
         /// <summary>Pathing v3: this unit (its squad) runs the live pathing rules now (a bridge / bottleneck zone, an encounter there).</summary>
         public bool PathZoned => World?.Pathing != null && World.Pathing.Zoned(this);
-        /// <summary>Checks / traces (review round 2): why the unit is zoned (1 tile / way, 2 active passage, 4 encounter, 8 live group order, 16 its squad, 32 A/B, 64 the hold, 128 one-way passage / DV47 live hand-off, 256 an exit FORCE_MOVE).</summary>
+                                                                                                                                                                                                                                                              
         public int PathZoneWhy => PathZoned ? PC.zwhy : 0;
         /// <summary>Checks / traces: the unit stood in a tight place at its last zone update (v3).</summary>
         public bool PathTightNow => PC.tightNow;
-        /// <summary>Checks (review round 2): the kind of tile under the unit at its last zone update on its own grid (1 zone, 2 band, 4 tight place, 8 passage).</summary>
+                                                                                                                                                                           
         public int PathZoneTileClass => PC.zCls;
-        /// <summary>Checks (editor probes): the unit is in Zod's scripted building move (crane / repair / fort: it drives through walls by design).</summary>
+                                                                                                                                                              
         public bool PathScriptedMove => PathInBuildingStage;
-        /// <summary>Pathing v3 (review round 2): the unit's path is planned for this waypoint (Zod's waypoint start ran for it, no answer pending).</summary>
+                                                                                                                                                              
         internal bool PathPlannedFor(ZWaypoint wp) => lastWp.Equals(wp) && cur.pathFindingId == 0;
 
         /// <summary>ZFormation.FormationStep (v3): a minion that followed its leader's trail without a path of its own, its squad now zoned:
@@ -2107,9 +2156,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>The hand-over path: Zod's Find_Path from where the unit stands to its order's goal (the layer's goal resolution first), the
-        /// layer's leg check, DV44's no-step-back on its ends; taken at once (Zod waits one tick for its path thread and stops the unit
-        /// meanwhile - here it walks on). False = no move order (nothing done).</summary>
+                                                                                                                                                
+                                                                                                                                        
+                                                                                          
         bool HandoverWalk()
         {
             if (Waypoints.Count == 0 || Waypoints[0].mode != WpMode.Move) return false;
@@ -2117,9 +2166,9 @@ namespace OpenZ.Sim
             var P = World.Pathing;
             SetTarget(wp.x, wp.y);
             if (!P.PrepareStartPath(this)) return true;                                     // unreachable: the layer's give-up runs next tick (it stopped)
-            var tp = ZPathing.R3(256) && !(ZPathing.R4(512) && P.HandoverZod(this)) ? P.TrailHandoverPath(this) : null;   // (review round 3: on a bridge / water / gate zone or its band, or at its order's start: Zod's path, the live hand-over)
+            var tp = ZPathing.R3(256) && !(ZPathing.R4(512) && P.HandoverZod(this)) ? P.TrailHandoverPath(this) : null;                                                                                                                            
             if (tp != null)
-            {                                                                            // review round 2: on along its leader's way (the trail, then his path)
+            {                                                                                                                                                   
                 cur.pathFindingId = 0; cur.gotPfResponse = true;
                 cur.pfPoints = tp; NextPathPoint();
                 PS.lastProgress = World.Time; PS.rebase = true;
@@ -2142,8 +2191,8 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        /// <summary>Checks / Play proof only (never in a match): a neutral wreck map item (DV39's type, destroyable, a soft blocker for DV47)
-        /// on free ground tiles tx..tx+w-1, ty..ty+h-1. Null when a tile is not free ground / water or an object is there.</summary>
+                                                                                                                                              
+                                                                                                                                     
         public ZObject AddTestWreck(int tx, int ty, int w, int h)
         {
             for (int i = tx; i < tx + w; i++)
@@ -2162,6 +2211,7 @@ namespace OpenZ.Sim
             var wk = CreateObject("map_item", WreckType, tx * 16, ty * 16, Team.Neutral);
             wk.WidthPix = w * 16; wk.HeightPix = h * 16; wk.SetCords(tx * 16, ty * 16);
             wk.IsDestroyableImpass = true;
+            wk.VehicleWreck = true;   // 1.5 DV192 / DV193 (kit sim_notes11): the test wreck is a car wreck
             wk.MaxHealth = wk.Health = (int)(S.map_item_health * ZConst.MAX_UNIT_HEALTH);
             SetMapImpassables(wk);
             return wk;

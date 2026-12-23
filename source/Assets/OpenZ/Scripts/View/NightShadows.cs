@@ -6,17 +6,20 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Answer: on purpose: only the 3 searchlights cast shadows. Per the no-silent-cuts rule this is now an
-    /// Options row NIGHT LIGHT SHADOWS: OFF / SEARCHLIGHTS / NEARBY LIGHTS (oz_night_shadows, default NEARBY, saved, live). It is THE
-    /// NEARBY = the searchlights + up to <see cref="NearbySlots"/> real SPOT lights (street lamps, floods, work lights) nearest the
-    /// screen centre that have something to shadow in their pool, ranked by NightLightBudget with hysteresis (a slot is kept at least
-    /// <see cref="HoldSeconds"/> s; a held slot changes hands only on a clear score lead <see cref="SwapLead"/>), cross-faded
-    /// (shadowStrength 0 -> 0.88 over 0.35 s with LightShadows.Soft kept on during the fade: no pops). Point lights never get one
-    /// (6 atlas slices each). Per shadowed light: soft quality MEDIUM on the light (the global / sun setting is untouched), shadow
-    /// map tier HIGH for the 2 best, MEDIUM for the rest, depth / normal bias set per light (no acne, no peter-panning), and the
-    /// rule; NightLightBudget keeps HeatLevel 0). Vehicle headlights stay unshadowed in this version (see the package README).
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                               
+                  
     public static class NightShadows
     {
         public const string Pref = "oz_night_shadows";
@@ -49,8 +52,9 @@ namespace OpenZ
         public static void Configure(Light l, bool high)
         {
             int tier = high ? UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierHigh : UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
-            if (tierSet.Count > 0 && tierSceneSeen != UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle) tierSet.Clear();
-            tierSceneSeen = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            int scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (tierSet.Count > 0 && tierSceneSeen != scene) tierSet.Clear();   // task_optimization_soak_round: dead lights of the last level (+43 a 2 cycles)
+            tierSceneSeen = scene;
             if (tierSet.TryGetValue(l, out int t) && t == tier) return;
             tierSet[l] = tier;
             var ald = l.GetUniversalAdditionalLightData();
@@ -61,8 +65,8 @@ namespace OpenZ
             l.shadowBias = DepthBias; l.shadowNormalBias = NormalBias;
         }
 
-        /// <summary>Something to shadow in the light's pool (units, wrecks, buildings, map items, or a Props / Buildings collider).</summary>
-        /// <summary>Where the light's axis meets the ground (its pool), capped at its range.</summary>
+                                                                                                                                              
+                                                                                                       
         public static Vector3 PoolCentre(NightFixture f)
         {
             var lp = f.LightPos; if (!f.Light) return lp;
@@ -72,9 +76,10 @@ namespace OpenZ
             return c;
         }
 
-        public static bool HasCasters(NightFixture f)
+        public static bool HasCasters(NightFixture f) => HasCastersWithCentre(f, out _);
+        internal static bool HasCastersWithCentre(NightFixture f, out Vector3 c)
         {
-            var c = PoolCentre(f);
+            c = PoolCentre(f);
             float r = Mathf.Min(CasterRadius, Mathf.Max(2f, f.Range * 0.45f));
             var g = ZGame.I;
             if (g != null && g.World != null)
@@ -88,6 +93,43 @@ namespace OpenZ
         static int propMask = -1;
         static int PropMask { get { if (propMask < 0) propMask = LayerMask.GetMask("Props", "Buildings", "Units"); return propMask; } }
 
+#if UNITY_EDITOR // Probe701
+        public static string Probe701Night()
+        {
+            var w=ZGame.I.World;
+            var units=w.UnitObjects;
+            int u=0;
+            foreach(var o in w.Objects)
+                if (o.IsUnit && (u>=units.Count || !ReferenceEquals(o,units[u++])))
+                    throw new System.InvalidOperationException("Unit order changed");
+            if(u==0 || u!=units.Count || !OzViewLoops.MinimapUnits)
+                throw new System.InvalidOperationException("Unit cache not representative");
+            int checkedSpots=0,yes=0,soft=0;
+            var rig=NightLights.I;
+            foreach(var f in rig.Fixtures)
+            {
+                if(!f.Light || f.Light.type!=LightType.Spot)continue;
+                checkedSpots++;
+                var c=PoolCentre(f);
+                float r=Mathf.Min(CasterRadius,Mathf.Max(2f,f.Range*.45f));
+                bool old=false;
+                foreach(var o in w.Objects)
+                {
+                    float x=(float)(o.PosX+o.WidthPix*.5)/8f,z=-(float)(o.PosY+o.HeightPix*.5)/8f;
+                    if((x-c.x)*(x-c.x)+(z-c.z)*(z-c.z)<r*r){old=true;break;}
+                }
+                if(!old)old=Physics.CheckSphere(new Vector3(c.x,c.y+1,c.z),r,PropMask,QueryTriggerInteraction.Ignore);
+                if(HasCastersWithCentre(f,out var fresh)!=old || !fresh.Equals(c) ||
+                   (old && !fresh.Equals(PoolCentre(f))))
+                    throw new System.InvalidOperationException("Shadow pool or caster mismatch "+f.Id);
+                if(old)yes++;
+                if(f.Light.isActiveAndEnabled && f.Light.shadows==LightShadows.Soft && f.Light.shadowStrength>0)soft++;
+            }
+            if(Mode!=2 || soft==0 || yes==0 || rig.Budget.NearbyShadows==0)
+                throw new System.InvalidOperationException("No active nearby spot shadows");
+            return $"orderedUnits={u} spotMatches={checkedSpots} casters={yes} soft={soft} nearby={rig.Budget.NearbyShadows}";
+        }
+#endif // Probe701
         public static string Describe() => $"night light shadows {Name}";
     }
 }

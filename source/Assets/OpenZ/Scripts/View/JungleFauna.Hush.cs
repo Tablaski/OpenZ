@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: the parrots and monkeys keep away at night and in rain (OzJungleLife.Hushed), and come back with the day and the
-    /// dry weather. The crocodiles are not part of this (CrocodileView: active always); nor are the snakes.
-    /// <list type="bullet">
-    /// <item>The three parrots in the air fly off: each turns out to a point 150 m away over the map's edge side, climbing, over
-    /// about 25 s, and is not drawn once it is out there; when it is over they fly back in to their circles the same way.</item>
-    /// <item>A parrot group that sits on the screen lifts off quietly (one soft wing burst, no squawk), makes one short turn and
-    /// flies away off the screen; no group lands or wakes while it holds.</item>
-    /// <item>When it is over, a group whose spot is on the screen flies in from off the screen (FlyInFrom m or more out toward the
-    /// map's side) and lands there with the landing take: it never shows up already sitting. A group whose spot is off the screen
-    /// wakes there as before (in the rim round the view, before it can be seen).</item>
-    /// <item>A sitting monkey climbs up into its tree's crown (ClimbUpMetres up and in to the trunk over ClimbUpSeconds, a little later
-    /// than the one before it, smaller as it goes into the leaves down to ClimbShrinkTo) and is not drawn there; it climbs down again
-    /// when it is over. A hidden monkey does not run from robots; a troop that ran away does not come back while it holds.</item>
-    /// <item>No call of a parrot or a monkey is played while it holds (JungleFauna.Snd).</item>
-    /// </list>
-    /// Proof: <see cref="HushStatus"/> (counts of birds out / away, monkeys hidden, groups that flew back in).
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                            
+                            
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                 
+                                                                                 
+                                                                                                                                   
+                                                                                                                                  
+                                                                                        
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                
+               
+                                                                                                               
+                  
     public sealed partial class JungleFauna
     {
         /// <summary>Seconds a flying parrot takes to fly off or back; seconds a monkey takes to climb up into the crown.</summary>
@@ -153,7 +153,7 @@ namespace OpenZ
                 return false;
             }
             apeHide[a] = k;
-            var foot = OnGround(JungleFaunaData.TroopTrees[a.troop]);
+            var foot = OnGround(wild.TroopTrees[a.troop]);
             var into = new Vector3(foot.x, a.seat.y, foot.z) - a.seat;                             // in toward the trunk
             float s = Mathf.SmoothStep(0f, 1f, k);
             a.pos = a.seat + into * (0.6f * s) + Vector3.up * (ClimbUpMetres * s);

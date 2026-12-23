@@ -4,19 +4,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Thrown grenades: a real little grenade, the grenade.glb of our earlier projects (olive body, lighter ribs, gunmetal fuse,
-    /// tan spoon and lever) when the fx import has copied it to Resources/OpenZ/FX/grenade, else a procedural twin of it (egg body,
-    /// band, cap, fuse, spoon lever: olive-grey body, dark band, gunmetal cap and lever). In flight it
-    /// spins rot.x += 7, rot.z += 3 rad/s, casts a shadow. Drawn with OpenZ/TeamLit (stylized, flat facets, no team colour),
-    /// a tiny flickering fuse spark (additive HDR, blooms) and a soft smoky trail (OpenZ/SoftTrail, alpha blended, never
-    /// white). The robot holds it through the wind-up and releases it at .56 s of the 1.2 s grenade_throw clip, then it flies the rest of the flight on the M12 ballistic arc
-    /// (g 9.8) and lands exactly when the sim explodes (flight = sim delay / gameSpeed).
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                                 
+                                                                                                                               
+                                                                                                                           
+                                                                                                                               
+                                                                                                                             
+                                                                                                                         
+                                                                                                                                     
+                                                                                                                          
+                                                                                         
+                  
     [DefaultExecutionOrder(101)]
     public partial class GrenadeFx : MonoBehaviour
     {
-        public const float Size = 0.5f;
+        public const float Size = 0.5f;               // body height (m); the shooter project .168 m x 1.55, OpenZ robots are ~1.8x shooter-project soldiers
         public const float Release = 0.56f;           // s into grenade_throw
         const int Cap = 32;
 
@@ -33,9 +36,9 @@ namespace OpenZ
         readonly Matrix4x4[] bodyM = new Matrix4x4[Cap], sparkM = new Matrix4x4[Cap * 2];
         MaterialPropertyBlock sparkMpb; readonly float[] ones = new float[Cap * 2];
         static readonly int AlphaId = Shader.PropertyToID("_Alpha");
-        /// <summary></summary>
+        /// <summary>True when the thrown grenade uses the shooter project's own grenade.glb (Resources/OpenZ/FX/grenade, copied by the fx import).</summary>
         public static bool LegacyModel { get; private set; }
-        /// <summary></summary>
+        /// <summary>the project rules: reuse the shooter project's grenades. False = always the procedural twin (egg body, dark band, cap, lever).</summary>
         public static bool UseLegacyModel = true;
         public int Active { get { int n = 0; foreach (var g in pool) if (g.active) n++; return n; } }
         public static int Thrown { get; private set; }
@@ -69,7 +72,7 @@ namespace OpenZ
             bodyMat.SetFloat("_Stylize", 1); bodyMat.SetFloat("_FlatShade", 1); bodyMat.SetFloat("_Degrime", 0);
             bodyMat.SetFloat("_Smoothness", 0.4f); bodyMat.SetFloat("_Metallic", 0.15f); bodyMat.SetColor("_BaseColor", Color.white);
             sparkMat = new Material(fx) { name = "GrenadeFuse", enableInstancing = true, renderQueue = 3060 };
-            sparkMat.SetColor("_BaseColor", new Color(0, 0, 0, 1)); sparkMat.SetColor("_EmissionColor", Lin("#ffa63d", FuseGain));
+            sparkMat.SetColor("_BaseColor", new Color(0, 0, 0, 1)); sparkMat.SetColor("_EmissionColor", Lin("#ffa63d", FuseGain));                                                                                                             
             sparkMat.SetFloat("_Unlit", 1); sparkMat.SetFloat("_SoftEdge", 1); sparkMat.SetFloat("_Cull", 0);
             sparkMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); sparkMat.SetFloat("_DstBlend", (float)BlendMode.One); sparkMat.SetFloat("_ZWrite", 0);
             sparkMpb = new MaterialPropertyBlock(); for (int i = 0; i < ones.Length; i++) ones[i] = 1f;
@@ -89,11 +92,11 @@ namespace OpenZ
             return fx && fx.enabled && fx.bodyMat && fx.Launch(thrower, from, to, flight / speed);
         }
 
-        /// <summary>
+        /// <summary>task_fort_defender_los: a fort roof defender's grenade flies a high lob over his fort's towers (pads 9.25 m, their guns
         /// ~1.5 m more): the gravity that puts the apex FortLobRise m over the higher end within the sim's flight time (it still lands
         /// on the sim's blast at its time). Solves apex A = vy^2 / 2g with vy = dy / T + g T / 2 (the larger root).</summary>
         public static float FortLobRise = 5f;
-        /// <summary></summary>
+        /// <summary>bundle_missed_2: the fuse spark's HDR gain and halo size (was 7 / 0.2 m: a white blob at the game camera).</summary>
         public static float FuseGain = 3.2f, FuseHalo = 0.13f;
         static float FortLobGravity(Vector3 p0, Vector3 to, float T)
         {
@@ -142,7 +145,7 @@ namespace OpenZ
             if (g.release > 0f) OzSoundV3.GrenadeReleased(g.pos, g.owner && g.owner.Obj != null ? g.owner.Obj.Id : -1);   // sound_v3: out of the hand
             OzSoundV3.GrenadeFuse(g.pos);
             g.held = false; g.p0 = g.pos;
-            if (g.owner && g.owner.IsFortDefender) g.g = FortLobGravity(g.p0, g.to, g.flight);
+            if (g.owner && g.owner.IsFortDefender) g.g = FortLobGravity(g.p0, g.to, g.flight);          // task_fort_defender_los: a high lob over the fort's towers
             g.v = (g.to - g.p0) / g.flight; g.v.y += g.g * g.flight * 0.5f;                           // FxManager.Projectile arc
             if (!trailMat) return;
             if (!g.trail)
@@ -164,7 +167,7 @@ namespace OpenZ
         void LateUpdate()
         {
             float dt = Time.deltaTime, now = Time.time;
-            LookTick();                                                                                 // K350: the chosen grenade look (OzGrenadeLook.Variant 1 pineapple, 2 round band, 0 old), View/GrenadeFx.Look.cs
+            LookTick();                                                                                                                                                                                                  
             int nb = 0, ns = 0;
             foreach (var g in pool)
             {
@@ -179,7 +182,7 @@ namespace OpenZ
                 {
                     float t = Mathf.Min(g.age - g.release, g.flight);
                     g.pos = g.p0 + g.v * t + Vector3.down * (0.5f * g.g * t * t);
-                    g.rot = g.rot * Quaternion.Euler(7f * Mathf.Rad2Deg * dt, 0f, 3f * Mathf.Rad2Deg * dt);
+                    g.rot = g.rot * Quaternion.Euler(7f * Mathf.Rad2Deg * dt, 0f, 3f * Mathf.Rad2Deg * dt);   // projectile-presentation.js:73
                     if (g.trail) g.trail.transform.position = g.pos;
                     if (!g.clink && t >= g.flight * 0.88f && !OzAirShots.NoClinkUpThere(g.to, ref g.clink)) { g.clink = true; CombatAudio.I?.Play("grenade_land", g.pos, 0.4f, 0.1f, -1, OzSoundV3.BankGrenadeClink); OzSoundV3.GrenadeLanded(g.pos, g.flight - t); }   // sound_v3: 4 takes + 2nd bounce
                     if ((g.lightT -= dt) <= 0f && FxManager.I) { g.lightT = 0.12f; FxManager.I.AddLight(g.pos + Vector3.up * 0.2f, new Color(1f, 0.66f, 0.3f), 1.1f, 2.6f, 0.15f, 0.6f); }
@@ -195,8 +198,9 @@ namespace OpenZ
                     sparkM[ns++] = Matrix4x4.TRS(tip, Quaternion.identity, Vector3.one * FuseHalo * f);
                 }
             }
-            if (nb > 0) Graphics.DrawMeshInstanced(body, 0, bodyMat, bodyM, nb, null, ShadowCastingMode.On, true);
-            if (ns > 0)
+            bool inst = SystemInfo.supportsInstancing;   // no instancing (no graphics): skip, never throw
+            if (nb > 0 && inst) Graphics.DrawMeshInstanced(body, 0, bodyMat, bodyM, nb, null, ShadowCastingMode.On, true);
+            if (ns > 0 && inst)
             {
                 sparkMpb.SetFloatArray(AlphaId, ones);
                 Graphics.DrawMeshInstanced(spark, 0, sparkMat, sparkM, ns, sparkMpb, ShadowCastingMode.Off, false);
@@ -232,7 +236,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Quad a-b-c-d; the winding is chosen so the face points away from the grenade's axis (outward).</summary>
+                                                                                                                             
         static void Quad(List<Vector3> v, List<Color32> c, List<int> t, Vector3 a, Vector3 b, Vector3 cc, Vector3 d, Color32 col)
         {
             int i = v.Count; v.Add(a); v.Add(b); v.Add(cc); v.Add(d); for (int k = 0; k < 4; k++) c.Add(col);
@@ -260,7 +264,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>
+        /// <summary>the shooter project's own grenade (shooter-source/public/desert-v3/assets/grenade.glb: body, 3 ribs, fuse, spoon, lever; the fx
         /// import copies it to Resources/OpenZ/FX/grenade, the same asset OpenZFxPlayer flies) baked into one flat-shaded mesh:
         /// every part in the glb root's space, each triangle coloured with its material's base colour (glTFast stores
         /// baseColorFactor as sRGB: ShaderGraphMaterialGenerator.cs:435 SetVector(BaseColor, baseColorLinear.gamma),
@@ -313,6 +317,7 @@ namespace OpenZ
             const int seg = 10;
             // egg body (grenade.glb Grenade_body: r .084 -> .058, h .15 at 1:1; here unit height), centred on its middle
             Lathe(v, c, t, new[] { (-0.50f, 0.0f), (-0.47f, 0.20f), (-0.40f, 0.33f), (-0.28f, 0.41f), (-0.12f, 0.44f), (0.05f, 0.43f), (0.20f, 0.38f), (0.30f, 0.29f), (0.36f, 0.21f) }, seg, olive, true, false);
+                                                             
             Lathe(v, c, t, new[] { (-0.13f, 0.455f), (0.03f, 0.452f) }, seg, band, false, false);
             Disc(v, c, t, 0.03f, 0.452f, seg, band, true); Disc(v, c, t, -0.13f, 0.455f, seg, band, false);
             // cap and fuse (grenade.glb Grenade_fuse)

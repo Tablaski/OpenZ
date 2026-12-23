@@ -2,23 +2,26 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// VIEW ONLY: the sim position is never written.
-    /// <para>Cause: the drawn vehicle sat exactly on its sim point (+ view spacing) while its hull followed HullSteer's smoothed,
-    /// committed path heading (dead zone 9 deg, 0.35 s hold, 1.4 s commit, short moves clamped to 35 deg, standing = hull still).
-    /// Every sim move that is not along that heading was drawn as a sideways glide: Zod's 8-direction staircase legs, duel
-    /// manoeuvres (DV9 flank / arc / reverse) during the hull's turn, missile dodges and pathing step-asides beyond the 35 deg clamp,
-    /// sim spacing pushes and the view spacing (sepOffset, up to 2 m/s) while standing, and the jeep's view weave (+-0.22 m
-    /// sideways, never steered). motion_v1's probe measured the hull 7.9-16 deg off the travel direction on average.</para>
-    /// <para>Fix: the drawn vehicle is a non-holonomic follower of its sim point P. Each frame the offset P - V is split along the
-    /// hull: the part along the hull is driven (capped at the sim speed x CatchK + CatchAdd, so a lag is caught up smoothly, never
-    /// teleported); sideways it may only move tan(SlipMax) x the distance driven (a real vehicle's tyre / track slip: it drives
-    /// diagonally only by steering). The sideways part that remains is a lag the hull steers into: while moving, pure pursuit
-    /// (the hull turns atan2(lag, Look + ahead) toward the sim path, eased, at most MaxCorr); standing, a tracked vehicle pivots in
-    /// place toward a push beyond Stand m and drives there (tanks may pivot), a wheeled one (jeep, APC, crane) never turns on
-    /// the spot: its yaw rate is capped by speed / Rmin (a car steers, it does not rotate in place). Beyond Lmax sideways (and
-    /// LagMax in total) the rest slides (counted: ForcedSlipM), and a teleport over SnapM snaps (spawns, exits).</para>
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                     
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                           
+                                                                                                                                      
+                                                                                                                            
+                                                                                                                            
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                              
+                                                                                                                                    
+                                                                                                                              
+                                                                                                                               
+                                                                                                                        
+                                                                                                                             
+                  
     public sealed class VehicleSlip
     {
         /// <summary>Off = the old behaviour (the drawn vehicle on its sim point, the hull on HullSteer's heading).</summary>
@@ -26,12 +29,12 @@ namespace OpenZ
         public static float SnapM = 6f, LagMax = 2.6f, CatchK = 1.35f, CatchAdd = 0.9f, MaxCorr = 38f, CorrTau = 0.12f, StandRelease = 0.08f;
         /// <summary>H13: heading offsets (deg) below this follow the sim's real motion (fading out over the next 4 deg).</summary>
         public static float SmallFollow = 10f;
-        /// <summary>
-        /// a wheeled vehicle whose sim point turns back behind it (more than UTurnDeg off the hull) drives a K-turn instead of
-        /// sliding: it backs up on a steered arc (radius Rmin, yaw = distance / Rmin) until the new heading is UTurnSwitch off,
-        /// then drives forward on the same tight arc onto the new heading. Pure rolling (no sideways step, no Lmax slide); it ends
-        /// on the sim's path about 2 Rmin behind where it turned, the sim point ahead, and the normal follower catches up.
-        /// UTurn = false: the old behaviour.</summary>
+                                                                                                                                          
+                                                                                                                               
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                           
+                                                       
         public static bool UTurn = true;
         public static float UTurnDeg = 110f, UTurnSwitch = 92f, UTurnDone = 10f, UTurnMaxS = 6f, UTurnSpeedK = 1.15f;
 
@@ -54,10 +57,13 @@ namespace OpenZ
         {
             switch (type)
             {
-                case "jeep": return new Chassis { type = type, pivot = false, rate = 380f, slipMax = 5f, look = 3.2f, stand = 0.5f, lmax = 1.6f, rmin = 0.8f, tau = 0.05f, accel = 2400f };
+                case Sim.ZGeneralBike.Type: case "jeep": return new Chassis { type = type, pivot = false, rate = 380f, slipMax = 5f, look = 3.2f, stand = 0.5f, lmax = 1.6f, rmin = 0.8f, tau = 0.05f, accel = 2400f };
                 case "light": return new Chassis { type = type, pivot = true, rate = 150f, slipMax = 7f, look = 3.2f, stand = 0.35f, lmax = 1.5f, rmin = 0f, tau = 0.06f, accel = 1400f };
+                case OzMediumTank.Type: return new Chassis { type = type, pivot = true, rate = 130f, slipMax = 6.5f, look = 3.3f, stand = 0.35f, lmax = 1.6f, rmin = 0f, tau = 0.07f, accel = 1150f };   // DV145: the medium tank, between the light tank and the heavy
                 case "medium": return new Chassis { type = type, pivot = true, rate = 140f, slipMax = 9f, look = 3.2f, stand = 0.35f, lmax = 1.5f, rmin = 0f, tau = 0.07f, accel = 1200f };   // the mech walks: a little more side step
                 case "heavy": return new Chassis { type = type, pivot = true, rate = 110f, slipMax = 6f, look = 3.4f, stand = 0.35f, lmax = 1.7f, rmin = 0f, tau = 0.08f, accel = 900f };
+                case OzBigTanks.Mammoth: return new Chassis { type = type, pivot = true, rate = 100f, slipMax = 5.5f, look = 3.6f, stand = 0.35f, lmax = 1.8f, rmin = 0f, tau = 0.09f, accel = 800f };   // 1.5 DV180 / DV181
+                case OzBigTanks.Bizon: return new Chassis { type = type, pivot = true, rate = 92f, slipMax = 5f, look = 3.8f, stand = 0.35f, lmax = 1.9f, rmin = 0f, tau = 0.10f, accel = 700f };   // 1.5 DV180 / DV181
                 case "missile_launcher": return new Chassis { type = type, pivot = true, rate = 120f, slipMax = 6f, look = 3.4f, stand = 0.35f, lmax = 1.7f, rmin = 0f, tau = 0.08f, accel = 1000f };
                 case "apc": return new Chassis { type = type, pivot = false, rate = 220f, slipMax = 5f, look = 3.6f, stand = 0.5f, lmax = 1.5f, rmin = 1.6f, tau = 0.06f, accel = 1600f };
                 case "crane": return new Chassis { type = type, pivot = false, rate = 180f, slipMax = 5f, look = 3.8f, stand = 0.5f, lmax = 1.5f, rmin = 1.8f, tau = 0.07f, accel = 1300f };
@@ -71,8 +77,8 @@ namespace OpenZ
         public readonly Chassis C;
         public float X, Z, Yaw;                       // drawn position (world x / z, m) and hull yaw (deg, UnitView space: front = (sin, cos))
         float yawRate, corr, reposYaw; bool init, repos;
-        // ------------------------------------------------------------------ stats (harness / Play proof)
-        /// <summary>Last frame: angle (deg) between the drawn motion and the hull axis (forward or reverse, the nearer), and the drawn speed (m/s).</summary>
+                                                                                                          
+                                                                                                                                                              
         public float Sideslip { get; private set; }
         public float DrawnSpeed { get; private set; }
         /// <summary>Last frame: drawn speed along the hull (m/s, + forward, - backing up): VehicleMotion rolls the wheels / tracks with it.</summary>
@@ -85,7 +91,7 @@ namespace OpenZ
         /// <summary>Tracked vehicles: standing repositions (pivot + drive) started.</summary>
         public int Repositions { get; private set; }
         public bool Repositioning => repos;
-        /// <summary></summary>
+        /// <summary>bundle_main_H2: wheeled K-turns started, and the one running now (0 none, 1 backing up, 2 forward).</summary>
         public int UTurns { get; private set; }
         public int UTurnPhase => uPhase;
         int uPhase, uDir; float uT, uV;
@@ -114,7 +120,7 @@ namespace OpenZ
             Sideslip = 0f; DrawnSpeed = 0f; AlongSpeed = 0f; LagM = dist;
         }
 
-        /// <summary>
+        /// <summary>bundle_main_H2: one frame of a wheeled K-turn (see UTurn). hd = the heading the sim point drives now. Returns
         /// false when no K-turn runs (start / end tested here); true = the pose was moved (pure rolling on the Rmin arc).</summary>
         bool KTurn(float dx, float dz, float dist, bool moving, float simSpeed, float simYaw, float intentYaw, bool reversing, float dt)
         {
@@ -165,7 +171,7 @@ namespace OpenZ
             float dx = px - X, dz = pz - Z, dist = MathF.Sqrt(dx * dx + dz * dz);
             if (dist > SnapM) { Reset(px, pz, intentYaw); Snaps++; Sideslip = 0f; DrawnSpeed = 0f; AlongSpeed = 0f; LagM = 0f; return true; }
             bool moving = simSpeed > 0.05f;
-            if (KTurn(dx, dz, dist, moving, simSpeed, simYaw, intentYaw, reversing, dt)) return false;
+            if (KTurn(dx, dz, dist, moving, simSpeed, simYaw, intentYaw, reversing, dt)) return false;   // bundle_main_H2: wheeled K-turn
 
             // ---- 1. where the hull should point
             float target;
@@ -178,6 +184,7 @@ namespace OpenZ
                 // motion and may turn the hull up to 90 deg
                 float grow = Clamp((MathF.Abs(b) - 0.5f * C.lmax) / (0.5f * C.lmax), 0f, 1f);
                 float mh = reversing ? Wrap(intentYaw + 180f) : intentYaw;                          // the direction the vehicle drives
+                                                                                                                                  
                 // real motion (APC 82 vs 88.5 deg for seconds), so the drawn vehicle crabbed at SlipMax the whole leg. A small offset
                 // (< SmallFollow) now follows the sim's own motion; big ones (Zod's 45 deg staircase legs) keep HullSteer's smoothing.
                 float small = float.IsNaN(simYaw) ? 0f : Clamp((SmallFollow + 4f - MathF.Abs(Delta(mh, simYaw))) / 4f, 0f, 1f);

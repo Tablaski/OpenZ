@@ -31,7 +31,7 @@ Shader "OpenZ/WaterV4Wet"
             Name "ShoreWet"
             Tags { "LightMode"="UniversalForward" }
 
-            Blend DstColor Zero
+            Blend Zero SrcColor                                                                                                                                    
             ZWrite Off
             ZTest LEqual
             Cull Off

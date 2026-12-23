@@ -6,40 +6,43 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The Pyro's weapon, drawn and heard like the flamethrower of our earlier projects (flame jet, flame pool, burn surface, napalm
-    /// ground):
-    /// <list type="bullet">
-    /// <item><b>Jet</b>: while a Pyro fires (every drawn Zod shot re-cues its jet for .4 s, cue()), 300 flipbook
-    /// sprites/s leave the flamer's Muzzle (read AFTER WeaponHold placed the gun: this runs at order 97), fly at Zod's flame speed
-    /// (300 px/s = 37.5 m/s x game speed, eflame.cpp:10), spread to a 1.77 m end radius, grow 3.45x and burn from yellow to
-    /// red (OpenZPyroFlamePool + OpenZ/PyroFlame, HDR additive: blooms day and night). The stream ends on the target like Zod's
-    /// EFlame (the sim hits the target only), with a short splash past it.</item>
-    /// <item>
-    /// used when a Pyro flames a building or a bridge: in Zod never (explosive-only targets, rpyro.cpp:149 / ZObject.CanAttackObject),
-    /// in OpenZ on the player's Ctrl order (DV113, Sim/ZObject.PyroForceBurn.cs); map items never; else robots, vehicles and cannons burn):
-    /// every .08 s soft blurred licks spawn on the target's surface facing the camera and ride its bones / hull
-    /// (OpenZPyroBurnSurface); a flickering light 8 x (.8 + .2 sin 9t); the paint chars +.055 per hit up to .48 (TeamPaint.Charred,
-    /// only units / buildings that have a TeamPaint). Visual only: Zod's pyro deals no burn damage (rpyro.cpp, zobject.cpp).</item>
-    /// <item><b>Things it touches</b>: decor props and static map objects the drawn stream passes through burn as visual sticky
-    /// fire for the 12.5 s structure time (see TouchAlong).</item>
-    /// <item><b>Burning ground</b>: where the stream lands on the ground (misses, the feet of burning robots, the base of hit
-    /// vehicles and buildings) a patch of ground fire burns ~7 s (OpenZPyroGroundFire + OpenZ/PyroGround +
-    /// OpenZ/PyroTongues), smokes every .5 s and leaves a scorch (ScorchDecals).</item>
-    /// <item><b>Light</b>: a pool of real point lights (Forward+, no shadows, default rendering layer = the terrain / unit layer,
-    /// like every FX light in the project) handed each frame to the brightest fires on screen by priority: jets 22, burning
-    /// things 8, ground patches 5 (three.js units, / pi = URP, OpenZFxCatalog.ThreeToUrpLight); a patch without a real
-    /// light shows its own soft glow on the ground instead.</item>
-    /// <item><b>Heat shimmer</b> (OpenZ/HeatDistort) over the brightest jets and patches; <b>smoke</b> = the M12 dark smoke
-    /// (OpenZFxPlayer m12_smoke, #817c73 .54).</item>
-    /// <item><b>Sound</b> through AudioDirector, all 3D: wpn_pyro_flame_start when a jet starts, wpn_pyro_flame_loop as a real
-    /// loop that follows the Pyro while it fires (nearest 3 jets), wpn_pyro_flame_stop when it ends, imp_flame_ground at the
-    /// nearest burning patch and dst_fire_loop (crackle) at the nearest burning thing.</item>
-    /// </list>
-    /// A/B: <see cref="Enabled"/> false = the pre-v2 look (FxManager.Flame). Menu: OpenZ/FX/Pyro Fire v2.
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                  
+                            
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                                  
+                                                                                                                                
+                                                                                  
+                                                                                                                                                
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                                  
+                                                                                                                                                   
+                                                                                                                              
+                                                                                                                                        
+                                                                                        
+                                                                                                                                  
+                                                                                                                            
+                                                                                                                                       
+                                                                   
+                                                                                                                            
+                                                      
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                            
+                                                      
+               
+                                                                                                          
+                  
     [DefaultExecutionOrder(97)]
-    public sealed class OpenZPyroFire : MonoBehaviour
+    public sealed partial class OpenZPyroFire : MonoBehaviour                               // DV163: + OpenZPyroFire.Dragon.cs
     {
         public static OpenZPyroFire I { get; private set; }
         /// <summary>A/B switch (false = FxManager.Flame + the CombatAudio one-shot, the look before this package).</summary>
@@ -48,32 +51,35 @@ namespace OpenZ
         /// <summary>True while this system plays the pyro's sounds (AudioDirector skips its own random ground crackle then).</summary>
         public static bool OwnsSound => Enabled && I && I.ready && I.isActiveAndEnabled;
 
+        // ---- the shooter project's FLAMETHROWER_RULES (flamethrower-rules.mjs) and Zod's pyro (default_settings.txt: attack_radius 120 px = 15 m)
         public const float Range = 15f, EndRadius = (0.25f + 6.8f * 0.19f) * 1.15f;
         public const float BurnSeconds = 5f, StructureBurnSeconds = 12.5f, CharStep = 0.055f, CharMax = 0.48f;
         public const float JetHold = 0.4f, EmitRate = 300f, LegacySpeed = 28f, EmitCapPerFrame = 12f, Overshoot = 0.6f;
-        public const float JetLightThree = 22f, BurnLightThree = 8f, PatchLightThree = 7f, LightRange = 10f;
-        /// <summary>
-        /// on the sand reads red-pink, through URP's ACES the same light reads cream-yellow. tools/fit_layers.py fitted the colour
-        /// </summary>
-        public static readonly Color FireLight = new Color32(0xff, 0x30, 0x00, 0xff);
+        public const float JetLightThree = 22f, BurnLightThree = 8f, PatchLightThree = 7f, LightRange = 10f;                                                                                                                                                                                                  
+                                                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                                    
+        public static readonly Color FireLight = new Color32(0xff, 0x30, 0x00, 0xff);                                                                                                             
         public const float LightMatch = 0.909f;
         public static readonly Color SmokeDark = new Color32(0x81, 0x7c, 0x73, 0xff);                  // M12 'dark' smoke (OpenZFxCatalog.M12Smoke.altColor)
 
         [Header("Budget")]
         [Range(256, 4096)] public int maxSprites = 2048;
-        [Range(0, 16)] public int maxLights = 11;
+        [Range(0, 16)] public int maxLights = 11;   // bundle_exe2_fx: 8 -> 11 so burning ground patches get real lights next to the jets
         [Range(0, 6)] public int maxLoops = 3;
-        [Range(0, 12)] public int maxShimmer = 10;
+        [Range(0, 12)] public int maxShimmer = 10; /* bundle_exe2_fx: 6 -> 10, a plume over every fire on screen */                                                // task_pyro_heat_haze: rising plumes over jets, patches and burning actors (nearest first)
         [Header("Look")]
         [Range(0f, 3f)] public float lightGain = 1f;
-        /// <summary>
-        /// (x NightGrade.NightK). Measured on the round-2 HDR frames (light contribution is linear before the post, so lit = unlit +
-        /// k x (lit - unlit)), each game through its own post, pool zone 7 x 3.5 m: at k 1 the port's pool by day was visible over
-        /// </summary>
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                               
+                                                                                                                                                    
+                                                                                                                                                             
         [Range(0.5f, 3f)] public float dayLightBoost = 1.6f;
         [Range(0.5f, 3f)] public float nightLightBoost = 1.0f;
-        /// <summary>
-        /// range shrinks toward this share at full night.</summary>
+                                                                                                                                         
+                                                                    
         [Range(0.3f, 1f)] public float nightRangeScale = 0.75f;
         [Range(0f, 3f)] public float haloGain = 1f;
         /// <summary>HDR boost of the sticky licks on a burning vehicle, cannon or wreck (rigid hulls: the licks are spread over the
@@ -82,10 +88,10 @@ namespace OpenZ
         /// damage fires and touched props pile their licks on one spot and keep .25.</summary>
         [Range(0.25f, 3f)] public float hullLickBoostDay = 2.2f;
         [Range(0.25f, 3f)] public float hullLickBoostNight = 0.25f;
-        /// <summary>
-        /// drawn shot (hits +-.5 m, misses +-1.6 m and down to the ground; Zod's pyro misses 30 % of its rolls), so the end used to
-        /// snap 4.6 times a second: a forked, twitching hose. Now it sweeps (time constant ~.1 s) and rides the target's root, so a
-        /// walking or driving target is not lagged. Visual only: arrivals, ignition points and the sim are unchanged.</summary>
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                
         [Range(2f, 60f)] public float aimGlide = 10f;
         [Range(0.5f, 1.5f)] public float tongueHeight = 1f;
         /// <summary>Gain on the hot core of the burning ground's flame tongues (OpenZ/PyroTongues _CoreGain; the single tongues on a
@@ -103,17 +109,18 @@ namespace OpenZ
         public bool stickyFire = true, groundFire = true, charring = true, smoke = true, shimmer = true;
         [Tooltip("Decor props and static map objects the stream passes through burn (visual only, 12.5 s)")]
         public bool touchFire = true;
-        [Range(0f, 0.02f)] public float shimmerStrength = 0.0105f;
-        /// <summary>
-        /// Each shimmer is an OpenZ/HeatDistort mode-2 plume standing on the fire, plumeHeight x its width tall.</summary>
+        [Range(0f, 0.02f)] public float shimmerStrength = 0.0105f;                                                                                                                                                                                                                                
+                                                                                                                                    
+                                                                                                                                              
         [Range(1f, 3f)] public float plumeHeight = 1.8f;
-        /// <summary>Proof: plumes drawn last frame / peak.</summary>
+                                                                     
         public static int PlumesDrawn, PeakPlumes;
-        // Sound levels (multipliers on the AudioDirector events, through CombatAudio's buses / leveller). Reference = a grunt bolt:
-        // GainBolt .6 x .8 x Weapons .26 x trim(bolt2 -7.1 LUFS) = .075 -> -29.6 LUFS-equivalent. Flame loop (flame_loop1 -17.9,
-        // -9 dB) x 3.2 = .236 -> -30.4: as present as a bolt, continuous (the old one-shot sat ~.1-.15 among the bolts: "missing
-        // sound"); ignite (v3-napalm-ignite-a -9.2, -10 dB, trim .68) x 2 -> -30.2; stop (sd_flame_stop -15.2, -14 dB) x 2.4 -> -35;
-        // burning things (sd_fire_crackle_loop -18.8, World .7, -9.5 dB) x 1 -> -33.3.
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                                                              
+                                                                                       
         [Header("Sound (volume multipliers on the AudioDirector events)")]
         public float loopVol = 3.2f;
         public float igniteVol = 2.0f, stopVol = 2.4f, groundVol = 0.7f, burnVol = 1.0f;
@@ -138,20 +145,20 @@ namespace OpenZ
         OpenZPyroGroundFire ground;
         Camera cam; RtsCamera rts; float nextRtsSearch;
         Mesh quad;
-        // created on first use: Unity 6 refuses a MaterialPropertyBlock built in a field initializer (it broke the whole component)
+                                                                                                                                          
+                                                                                                                      
         MaterialPropertyBlock shimmerBlockF;
-        MaterialPropertyBlock shimmerBlock => shimmerBlockF ??= new MaterialPropertyBlock();
         static readonly int AlphaId = Shader.PropertyToID("_Alpha"), TimeId = Shader.PropertyToID("_OZPyroTime");
         static readonly int CoreGainId = Shader.PropertyToID("_CoreGain"), TongueSmearId = Shader.PropertyToID("_Smear");
         uint rngState = 0x6A09E667u;
         float Rand() { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5; return (rngState & 0xFFFFFF) / 16777216f; }
 
-        // ------------------------------------------------------------------------------------------------ entry (CombatView)
-        /// <summary>CombatView.DrawShot, case "pyro": one drawn Zod flame shot. False = not handled (disabled / assets missing):
-        /// CombatView then draws the old FxManager.Flame.</summary>
+                                                                                                                              
+                                                                                                                                 
+                                                                    
         public static bool Shot(ZEvent e, ZObject a, ZObject t, UnitView av, Vector3 from, Vector3 to)
         {
-            if (!Enabled || a == null || t == null) return false;
+            if (!Enabled || a == null || (t == null && !av)) return false;
             if (!I)
             {
                 if (!AutoCreate || !ZGame.I) return false;
@@ -174,10 +181,10 @@ namespace OpenZ
             return true;
         }
 
-        // ------------------------------------------------------------------------------------------------ lifecycle
-        /// <summary>critic round 2: made at level load, not on the first pyro shot. The materials, the sprite mesh, the 16 lights and the
-        /// touch registry are ready before the first flame, and every fire shader is drawn once (Prewarm), so the first flame neither
-        /// hitches nor shows the editor's cyan placeholder while an async shader variant compiles.</summary>
+                                                                                                                     
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                             
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot() { SceneManager.sceneLoaded -= OnSceneLoaded; SceneManager.sceneLoaded += OnSceneLoaded; }
 
@@ -215,13 +222,14 @@ namespace OpenZ
             if (tongueMat && tongueMat.HasProperty("_Books") && !tongueMat.GetTexture("_Books")) tongueMat.SetTexture("_Books", Resources.Load<Texture2D>("OpenZ/FX/Pyro/ground-flames"));   // the flame flipbooks of the ground tongues
             groundMat = Load("OpenZ/FX/Pyro/M_PyroGround", "OpenZ/PyroGround");
             var hd = Resources.Load<Material>("OpenZ/FX/M_HeatDistort");
-            if (hd) { shimmerMat = new Material(hd) { name = "PyroShimmer (runtime)" }; shimmerMat.SetFloat("_Mode", 2f); shimmerMat.SetFloat("_Inner", 0.1f); shimmerMat.SetFloat("_NoiseScale", 8f); shimmerMat.SetFloat("_Speed", 3.0f); }
+            if (hd) { shimmerMat = new Material(hd) { name = "PyroShimmer (runtime)" }; shimmerMat.SetFloat("_Mode", 2f); shimmerMat.SetFloat("_Inner", 0.1f); shimmerMat.SetFloat("_NoiseScale", 8f); shimmerMat.SetFloat("_Speed", 3.0f); }   /* bundle_exe2_fx: 4 -> 8 cells: more, smaller waves */   // task_pyro_heat_haze: rising plume
             if (!flameMat || !flameMat.GetTexture("_FlameTex"))
             {
                 Status = "flame material / flipbook missing: Resources/OpenZ/FX/Pyro (see README_IMPORT.md); the old FxManager.Flame stays";
                 Debug.LogWarning("[OpenZPyroFire] " + Status);
                 enabled = false; return;
             }
+                                                                                                                                    
             if (Broken(flameMat))
             {
                 Status = "OpenZ/PyroFlame did not compile in this Unity (see the console); the old FxManager.Flame stays";
@@ -234,6 +242,7 @@ namespace OpenZ
             ground = new OpenZPyroGroundFire();
             quad = BuildQuad();
             BuildLights();
+            heat.Boot();
             ready = true; Status = "ok";
         }
 
@@ -272,6 +281,7 @@ namespace OpenZ
             m.SetVertices(new List<Vector3> { new Vector3(-0.5f, -0.5f, 0), new Vector3(0.5f, -0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(-0.5f, 0.5f, 0) });
             m.SetUVs(0, new List<Vector2> { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) });
             m.SetNormals(new List<Vector3> { Vector3.back, Vector3.back, Vector3.back, Vector3.back });
+                                                                                                                                       
             // neither pass meets a missing vertex stream, the tongue is culled (fade 0) and the ground stays empty (dry mask 0);
             // the shimmer (OpenZ/HeatDistort) reads only POSITION / NORMAL / TEXCOORD0
             var z4 = new List<Vector4> { Vector4.zero, Vector4.zero, Vector4.zero, Vector4.zero };
@@ -288,6 +298,7 @@ namespace OpenZ
             if (fx) return fx.WetAt(p, p.y);
             return OpenZFxPlayer.IsWaterTile(p);
         }
+                                                                                                                                     
         // C# 9 allocate two new delegates per active patch per frame (and per lick): steady GC churn in every fire.
         static readonly System.Func<float, float, float> GroundF = G;
         static readonly System.Func<Vector3, bool> WetF = Wet;
@@ -296,13 +307,33 @@ namespace OpenZ
         public static bool TonguesReady => I && I.ready && I.isActiveAndEnabled && I.tongueMat && I.ground != null;
         /// <summary>The ground point under (x, z). False over open water: nothing burns there (a bridge deck is ground).</summary>
         public static bool DrySpot(float x, float z, out Vector3 p) { p = new Vector3(x, G(x, z), z); return !Wet(p); }
-        /// <summary>One of the burning ground's upright flame tongues at `root` for this frame (OpenZPyroGroundFire.Loose). The owner
-        /// calls it every frame while it burns, so nothing is left behind when the owner goes.</summary>
+                                                                                                                                      
+                                                                                                         
         public static void Tongue(Vector3 root, float seed, float size, float speed, float fade, float hs, float ss) { if (TonguesReady) I.ground.Loose(root, seed, size, speed, fade, hs, ss); }
-        /// <summary>Proof: loose tongues drawn in the last frame.</summary>
+                                                                            
         public static int LooseTongues => I && I.ground != null ? I.ground.LooseDrawn : 0;
-        /// <summary>
-        /// rest wait a frame (a patch grows 12 cm per refresh, so every refresh used to rebuild at once: frame spikes in big fights).</summary>
+
+        /// <summary>1.3, the Unit editor's ramp platforms (View/OzUePlatformView.cs, nothing else calls it): a platform left the field, the walk surface already off: a patch whose
+        /// centre was on the world rect [min, max] (x / z) goes at once; a patch that only reached it has flames and a grid on the deck's height: built again on the floor next
+        /// frame (StepGround). Returns the patches out.</summary>
+        public static int GroundGone(Vector3 min, Vector3 max)
+        {
+            if (!I || I.ground == null) return 0;
+            float x0 = Mathf.Min(min.x, max.x), x1 = Mathf.Max(min.x, max.x), z0 = Mathf.Min(min.z, max.z), z1 = Mathf.Max(min.z, max.z); int k = 0;
+            foreach (var p in I.ground.patches)
+            {
+                if (!p.active) continue;
+                float dx = Mathf.Max(Mathf.Max(x0 - p.c.x, p.c.x - x1), 0f), dz = Mathf.Max(Mathf.Max(z0 - p.c.z, p.c.z - z1), 0f), reach = p.r * 2.4f;   // the grid's halo: BuildSurface, 2.3 x r
+                if (dx <= 0f && dz <= 0f) { p.active = false; k++; }
+                else if (dx * dx + dz * dz < reach * reach) p.builtR = -1f;
+            }
+            GroundsGone += k;
+            return k;
+        }
+        /// <summary>Checks: patches taken with a platform.</summary>
+        public static int GroundsGone;
+                                                                                                                                    
+                                                                                                                                                
         public const int MaxGridRebuildsPerFrame = 2;
         static float GameSpeed => ZGame.I ? Mathf.Max(0.25f, ZGame.I.gameSpeed) : 1f;
         /// <summary>Zod's flame effect speed: 300 px/s = 37.5 m/s of game time (eflame.cpp:10), x the game speed.</summary>
@@ -321,17 +352,21 @@ namespace OpenZ
         {
             public int id; public UnitView shooter; public ZObject target; public int targetId;
             public bool hatch;                                                             // DV87: the jet of a Pyro who drives a tank, from its open hatch (HatchShot): no shooter view, it starts at BoardingView.DriverMuzzleNow
+            public System.Func<Vector3> mouth; public Transform soundAt; public bool noArc;   // DV163: a dragon's jet starts at its mouth, a jet up or down has no bank arc (OpenZPyroFire.Dragon.cs)
             public Transform follow; public Vector3 toLocal, toWorld; public bool hit;
             public float lastCue, endAt, acc, lastGround, phase;
             public bool loopOn, audible, fallbackAudio; public string loopKey;
             public Vector3 at, dir, end; public float length, sortKey;
+                                                                                                                          
             public Transform targetRoot, aimRootT; public Vector3 aimOff, aimRootPos; public bool aimSet, aimRootOk;
-            public float arcH, arcAt = -1f;
+            public float arcH, arcAt = -1f, stopM = -1f;                                                       // bundle_fort_cannon_feel (5): the stream's arc over a bank (refreshed 7x/s)
+            public bool over;                                                                                  // shots_over_walls: new sprites draw over the wall (refreshed with arcH)
+            public bool worldNozzle; public Vector3 sAt, sDir; public float sLast = -1f, sAcc;                                          // fx16_pyro_flame_smooth: muzzle and aim at the last emission, the emission carry (OpenZPyroFire.JetSmooth.cs)
         }
         readonly Dictionary<int, Jet> jets = new Dictionary<int, Jet>();
         readonly List<int> jetKeys = new List<int>();
 
-        struct Pending { public float at; public int jetId; public ZObject target; public bool hit; public Vector3 point, from; public Team team; }
+        struct Pending { public float at; public int jetId; public ZObject target; public bool hit, sky; public Vector3 point, from; public Team team; }
         readonly List<Pending> pending = new List<Pending>(64);
 
         void Cue(ZEvent e, ZObject a, ZObject t, UnitView av, Vector3 from, Vector3 to)
@@ -339,14 +374,15 @@ namespace OpenZ
             float now = Time.time; Shots++;
             if (!jets.TryGetValue(a.Id, out var j)) { j = new Jet { id = a.Id, loopKey = "pyro_jet:" + a.Id, phase = Rand() * 10f }; jets[a.Id] = j; j.endAt = -1f; }
             bool fresh = now >= j.endAt || now - j.lastCue > 0.6f;
-            j.shooter = av; j.target = t; j.targetId = t.Id; j.hit = e.flag; j.lastCue = now; j.endAt = now + JetHold;
+            j.noArc = t == null; j.shooter = av; j.target = t; j.targetId = t?.Id ?? -1; j.hit = t != null && e.flag; j.lastCue = now; j.endAt = now + JetHold;
             var game = ZGame.I;
             // where the stream ends: on the body it hits (and moves with it), on the wall it hits, or on the ground for a miss
             j.follow = null;
             UnitView tv = null;
-            if (game) game.Views.TryGetValue(t.Id, out tv);
-            j.targetRoot = tv && t.Kind != ZKind.Building ? tv.transform : null;
-            if (e.flag)
+            if (game && t != null) game.Views.TryGetValue(t.Id, out tv);
+            j.targetRoot = tv && t.Kind != ZKind.Building ? tv.transform : null;                                                                           
+            if (t == null) j.toWorld = to;
+            else if (e.flag)
             {
                 if (tv && t.Kind != ZKind.Building) { j.follow = tv.transform; j.toLocal = tv.transform.InverseTransformPoint(to); }
                 j.toWorld = to;
@@ -354,6 +390,7 @@ namespace OpenZ
             else
             {   // a miss: the flame goes past and lands on the ground a little further on (downward fire licks along the ground)
                 var h = to - from; h.y = 0f; var hn = h.sqrMagnitude > 0.01f ? h.normalized : Vector3.forward;
+                                                                                                                                              
                 // the ground: for a nearly flat stream that is 20-40 m past the target, so misses set the road, the far sand and the cliffs
                 // alight 6-20 tiles behind the target. Zod's flame (eflame.cpp) goes to the target: the miss now lands along the aim line
                 // between 1.5 m short of the target and 0.8 m past it, never beyond the stream's reach.
@@ -361,15 +398,18 @@ namespace OpenZ
                 float tgt = Vector3.Distance(f0, tp), along = Mathf.Clamp(h.magnitude + 0.8f, Mathf.Max(0.5f, tgt - 1.5f), Mathf.Min(Range, tgt + 0.8f));
                 var g = from + hn * along; g.y = G(g.x, g.z) + 0.15f;
                 if (OzShuttleAim.Air(t)) g = OzShuttleAim.FlameMiss(from, t, Range);               // DV118: a miss at the flying shuttle goes up past its side
+                else if (OzTowerAim.On(t)) g = OzTowerAim.FlameMiss(from, t, Range);                // 1.3 item 3: a miss at a fort tower gun goes up past its side (View/OzTowerAim.cs)
+                else if (ShotLine.OverWalls) g = t.IsFortDefender ? FortDefenderView.RoofPoint(g) : OzUePlatformViews.Aim(t, g);   // shots_over_walls: a miss at a man on a roof or a deck lands up there
                 j.toWorld = g;
             }
+            if (t != null) OzL10FordBurn.AimOnIce(t, ref j.toWorld);   /* 1.6 kit l10_ford_burn: a flame at a ford lands on the ice top, not on the sunk ground under it (View/OzL10FordBurn.cs) */
             if (fresh) { j.acc = 0f; j.at = from; j.aimSet = false; StartJetSound(j, from); }
             if (!(av && av.isActiveAndEnabled)) j.at = from;
             // the flame arrives after its Zod flight (distance / 37.5 m/s): then the target catches fire (EFlame -> EPyroFire)
             float travel = Vector3.Distance(from, j.toWorld) / Speed;
-            if (t.Destroyed) BlastWave.NoteDrawn(a.Id, t, travel);                                          // H0 round 3: the killing flame's arrival (GP3 proof)
+            if (t != null && t.Destroyed) BlastWave.NoteDrawn(a.Id, t, travel);                                                                                                
             var wv = WeaponsV2Runner.I; if (wv) wv.NoteMps("pyro flame", Speed);
-            pending.Add(new Pending { at = now + travel, jetId = a.Id, target = t, hit = e.flag, point = j.toWorld, from = from, team = a.Owner });
+            pending.Add(new Pending { at = now + travel, jetId = a.Id, target = t, hit = j.hit, point = j.toWorld, from = from, team = a.Owner });
             if (j.fallbackAudio || !AudioDirector.I) CombatAudio.I?.Play("flame", from, 0.9f, 0.9f, a.Id, "flame_loop1", "flame_loop2");   // no director: the old one-shot
         }
 
@@ -383,10 +423,23 @@ namespace OpenZ
             {
                 var j = jets[id];
                 Vector3 hatchMuzzle = default;                                                 // DV87: a hatch driver's jet lives while his figure is up and starts at its muzzle
-                bool shooterOk = j.hatch ? BoardingView.DriverMuzzleNow(j.id, out hatchMuzzle) : j.shooter && j.shooter.isActiveAndEnabled && !j.shooter.Dying;
+                bool shooterOk = j.mouth != null || (j.hatch ? BoardingView.DriverMuzzleNow(j.id, out hatchMuzzle) : j.shooter && j.shooter.isActiveAndEnabled && !j.shooter.Dying && j.shooter.Obj?.Destroyed != true);
                 if (now >= j.endAt || !shooterOk) { EndJet(j); jets.Remove(id); continue; }
-                j.at = j.hatch ? hatchMuzzle : j.shooter.MuzzlePos();                          // after WeaponHold (order 80)
                 if (j.follow) j.toWorld = JetEnd(j);
+                // A stream still in flight keeps its world-space endpoint
+                // when the player swivels away. Do not bend it back across
+                // the camera or interpolate subframes between two nozzles.
+                bool worldNozzle = false;
+                if (j.mouth == null && !j.hatch && j.target != null && OzFpsView.Viewed(j.shooter) && OzFpsView.I.Cam)
+                {
+                    var eye = OzFpsView.I.Cam.transform;
+                    float alignment = Vector3.Dot((j.toWorld - eye.position).normalized,eye.forward);
+                    worldNozzle = alignment < (j.worldNozzle ? .82f : .74f);
+                }
+                if (worldNozzle != j.worldNozzle) { j.sLast = -1f; j.arcAt = -1f; j.worldNozzle = worldNozzle; }
+                j.at = j.mouth != null ? j.mouth() : j.hatch ? hatchMuzzle :
+                    worldNozzle ? j.shooter.WorldMuzzlePos() : j.shooter.MuzzlePos();
+                                                                                                                                        
                 // kept relative to the target's root, so it never lags a moving target; a new target (or a root that vanished) keeps
                 // the end where it was and sweeps from there, like a hose.
                 bool rootOk = j.targetRoot && j.targetRoot.gameObject.activeInHierarchy;
@@ -400,36 +453,66 @@ namespace OpenZ
                 }
                 j.aimRootOk = rootOk; j.aimRootT = j.targetRoot; j.aimRootPos = root;
                 var d = root + j.aimOff - j.at; float dist = d.magnitude;
+                if (worldNozzle && dist>.25f)
+                {
+                    // When a held world target has passed behind the eye,
+                    // start the visible part beyond the near camera cone.
+                    // Preserve the real target and travel/damage schedule.
+                    var skip = Mathf.Min(3f,dist*.55f);
+                    j.at += d * (skip / dist);
+                    d = root + j.aimOff - j.at; dist=d.magnitude;
+                }
                 if (dist < 0.2f) continue;
                 j.dir = d / dist;
+                if (now - j.arcAt > 0.14f || j.arcAt < 0f) { j.arcAt = now; if (j.noArc) { j.arcH = 0f; j.stopM = -1f; j.over = false; } else { j.arcH = ShotLine.FlameArc(j.at, root + j.aimOff, j.target, out j.stopM); j.over = ShotLine.LastOver; } }   // bundle_fort_cannon_feel (5): rise over a low bank; bullets_straight: a higher wall stops the stream (View/ShotLine.cs)
+                if (j.stopM >= 0f && j.stopM < dist) dist = j.stopM;
                 j.length = Mathf.Min(dist + Overshoot, Range + 1.5f);                      // what is drawn: to the target (+ the splash)
-                if (now - j.arcAt > 0.14f || j.arcAt < 0f) { j.arcAt = now; j.arcH = ShotClearance.ArcHeight(j.at, root + j.aimOff); }
                 j.end = j.at + j.dir * j.length;
+                // The shooter project's jet life = its full range / speed (flamethrower.js: length = min(range, reach) - muzzle advance): the
+                // growth, spread and colour ramp over the metres stay the shooter project's; the sprites splash where the target is
                 float life = (Range - 0.5f) / speed;
                 float splashAt = Mathf.Min(dist + 0.3f, Range + 1f);
-                j.audible = OnScreen(j.at, 0.15f);
+                j.audible = OnScreen(j.at, 0.15f) || (j.mouth != null && OnScreen(j.end, 0.15f));   // 1.3 U5: a dragon's flame is heard while it is on screen, though its mouth is above the view
                 bool near = OnScreen(j.at, 0.6f) || OnScreen(j.end, 0.6f);
-                // step(): acc += 300 dt (max 12 a frame), sprites spread along this frame's travel
+                // flamethrower.js step(): acc += 300 dt (max 12 a frame), sprites spread along this frame's travel
+                // The shooter project's density per metre (300/s at 28 m/s) at Zod's flame speed: 300 x speed / 28 (~400/s at 1x), max 12 a frame
                 j.acc = Mathf.Min(EmitCapPerFrame, j.acc + EmitRate * (speed / LegacySpeed) * rateK * dt);
                 int emit = Mathf.FloorToInt(j.acc); j.acc -= emit;
                 if (!near) emit = 0;
+                // The live camera blends between the hands and the world.
+                // Fuel already in flight carries on, but no new bright core
+                // should start on a nozzle that is out of the picture.
+                if (j.shooter && !j.hatch && j.mouth==null && OzFpsFeel.Gliding &&
+                    OzFpsView.I && OzFpsView.I.View==j.shooter)
+                {
+                    float blend=OzFpsFeel.GlideS;
+                    float world=1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.40f,.63f,blend));
+                    // Fuel already emitted keeps moving once the hand releases.
+                    // Do not seed a new particle at the departing camera.
+                    float hands=OzFpsFeel.GlideOutNow ? 0f : Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.94f,.998f,blend));
+                    emit=Mathf.RoundToInt(emit*(world+hands));
+                    if (emit==0) { j.sLast=-1f; j.sAcc=0f; }
+                }
+                if(!worldNozzle && j.shooter && OzFpsView.Viewed(j.shooter) && (j.at-j.sAt).sqrMagnitude>.015625f)
+                    j.sLast=-1f;
                 if (emit > 0)
                 {
                     float fa = G(j.at.x, j.at.z), fe = G(j.end.x, j.end.z);
                     var perp = new Vector3(j.dir.z, 0f, -j.dir.x); if (perp.sqrMagnitude < 1e-4f) perp = Vector3.right; else perp.Normalize();
                     float sideMax = (EndRadius - 0.7f) / life;
-                    for (int i = 0; i < emit; i++)
+                    if (OzPyroJetSmooth.On) EmitSmooth(j, emit, dt, now, speed, life, sideMax, perp, fa, fe, splashAt);   // fx16_pyro_flame_smooth: sub-frame placement, streaked sprites (View/Pyro/OpenZPyroFire.JetSmooth.cs); off = the loop below, today's jet
+                    else for (int i = 0; i < emit; i++)
                     {
                         var p = j.at + j.dir * (0.05f + (i / (float)Mathf.Max(1, emit)) * speed * Mathf.Min(dt, 1f / 30f));
                         float side = (Rand() - 0.5f) * 2f * sideMax;
                         var v = j.dir * speed + perp * side + Vector3.up * ((Rand() - 0.5f) * 1.1f);
-                        pool.Spawn(p, v, life, 0.44f + Rand() * 0.14f, fa, fe, 0f, -1f, 0f, null, Rand(), Rand(), Rand(), splashAt, j.arcH);
+                        pool.Spawn(p, v, life, 0.44f + Rand() * 0.14f, fa, fe, 0f, -1f, 0f, null, Rand(), Rand(), Rand(), splashAt, j.arcH, j.over);
                     }
                 }
-                // the jet lights its surroundings: light at .55 of the stream, 22 x (.82 + .1 sin 8.3t + .08 sin 23.7t)
+                // the jet lights its surroundings: flamethrower.js light at .55 of the stream, 22 x (.82 + .1 sin 8.3t + .08 sin 23.7t)
                 float fl = 0.82f + 0.1f * Mathf.Sin((now + j.phase) * 8.3f) + 0.08f * Mathf.Sin((now + j.phase) * 23.7f);
                 float lAt = Mathf.Min((Range - 0.5f) * 0.55f, Mathf.Max(0.5f, dist - 0.4f)), lu = Mathf.Clamp01(lAt / Mathf.Max(0.1f, dist));
-                AddLightCand(1_000_000 + id, j.at + j.dir * lAt + Vector3.up * (4f * j.arcH * lu * (1f - lu)), JetLightThree * fl, LightRange, 3f);
+                AddLightCand(1_000_000 + id, j.at + j.dir * lAt + Vector3.up * (4f * j.arcH * lu * (1f - lu)), JetLightThree * fl, LightRange, 3f);   // bundle_fort_cannon_feel (5): on the arc   // The shooter project: .55 of its 14.5 m stream, never past the target
                 if (shimmer && near) AddShimmer(j.at + j.dir * (j.length * 0.6f) + Vector3.up * (0.55f + 0.96f * j.arcH), 1.4f + j.length * 0.14f, 1f, Vector3.SqrMagnitude(j.at - Focus));   // plume base on top of the stream
             }
         }
@@ -437,7 +520,7 @@ namespace OpenZ
         void EndJet(Jet j)
         {
             var ad = AudioDirector.I;
-            if (ad && j.loopOn) ad.StopLoop(j.loopKey, 0.25f);
+            if (ad && j.loopOn) ad.StopLoop(j.loopKey, j.hatch && OzVehicleQuiet.FlameLoopCut(j.id) ? 0.02f : 0.25f);   // vehicle_exit_jump part B (fix round 2): nobody inside the tank: the flame loop stops in this frame (a 0.02 s de-click fade; View/OzVehicleQuiet.cs)
             if (ad && j.audible && !j.fallbackAudio) AudioDirector.Fire("wpn_pyro_flame_stop", j.at, j.id, stopVol);
             j.loopOn = false;
         }
@@ -462,9 +545,10 @@ namespace OpenZ
 
         void Arrive(Pending p, float now)
         {
+            if (p.sky) return;                                                                    // DV163: a Pyro's flame at a dragon ends in the air, nothing lights up
             var game = ZGame.I; if (!game) return;
             jets.TryGetValue(p.jetId, out var j);
-            TouchAlong(p.from, p.point, p.team, now);                                             // critic round 2: what the stream passes through
+            TouchAlong(p.from, p.point, p.team, now);                                                                                              
             var t = p.target;
             if (!p.hit || t == null)
             {   // a miss lands on the ground
@@ -474,28 +558,30 @@ namespace OpenZ
             UnitView tv = null; GameObject go = null;
             if (game.Views.TryGetValue(t.Id, out var v) && v) { tv = v; go = v.gameObject; }
             else if (game.StaticViews.TryGetValue(t.Id, out var sgo) && sgo) go = sgo;
+            if (tv && BoardingView.HatchFigureBody(t.Id, out var hatchFig)) go = hatchFig;                       // 1.4 DV171 fix round 4: a driver climbing out of a tank or the mech burns on his figure (View/BoardingView.VehicleExit.cs)
             bool structure = t.Kind == ZKind.Building || t.Kind == ZKind.MapItem || (tv == null && go != null);
+            HeatFlame(tv, structure, now);
             if (go && go.activeInHierarchy && stickyFire) IgniteThing(t, tv, go, structure, p.point, now);
             if (!groundFire || j == null || OzShuttleAim.Air(t)) return;                               // DV118: nothing spills to the ground under the flying shuttle (the rules light none, ZWorld.GroundFire.cs)
             // the stream spills onto the ground around what it hits (feet of a robot, the base of a vehicle / building)
             float gap = t.Kind == ZKind.Robot ? 0.9f : structure ? 1.6f : 1.4f;
             if (now - j.lastGround < gap) return;
             j.lastGround = now;
-            Vector3 gpos;
-            if (t.Kind == ZKind.Robot && tv) { var q = Random.insideUnitCircle * 0.5f; gpos = tv.transform.position + new Vector3(q.x, 0f, q.y); }
+            Vector3 gpt;
+            if (t.Kind == ZKind.Robot && tv) { var q = Random.insideUnitCircle * 0.5f; gpt = tv.transform.position + new Vector3(q.x, 0f, q.y); }
             else
             {   // the ground in front of the hit point, toward the Pyro
                 var toward = j.at - p.point; toward.y = 0f; toward = toward.sqrMagnitude > 0.01f ? toward.normalized : Vector3.zero;
-                gpos = p.point + toward * (structure ? 1.2f : 0.8f);
+                gpt = p.point + toward * (structure ? 1.2f : 0.8f);
             }
-            gpos.y = G(gpos.x, gpos.z);
-            IgniteGround(gpos, t.Kind == ZKind.Robot ? 1.3f : 1.5f, now);
+            gpt.y = G(gpt.x, gpt.z);
+            IgniteGround(gpt, t.Kind == ZKind.Robot ? 1.3f : 1.5f, now);
         }
 
         void IgniteGround(Vector3 at, float radius, float now)
         {
             if (Wet(at))
-            {
+            {   // fire over water: a hiss of steam, no burning pool (shooter-project masks lakes out of its napalm)
                 if (smoke && OpenZFxPlayer.I) OpenZFxPlayer.I.EmitChannel("m12_smoke", at + Vector3.up * 0.3f, new Vector3(0.1f, 1.4f, 0.05f), 1.1f, 0.9f, new Color(0.78f, 0.78f, 0.76f), 0.35f);
                 return;
             }
@@ -507,27 +593,27 @@ namespace OpenZ
         sealed class Burn
         {
             public int key; public ZObject obj; public UnitView view; public GameObject go; public OpenZPyroBurnSurface surf; public TeamPaint paint;
-            public float until, charAmt, nextSmoke, phase; public bool structure, touched, small; public int licks, simId = -1; public Vector3 at, local;
+            public float until, charAmt, nextSmoke, phase; public bool structure, touched, small; public int licks, simId = -1; public Vector3 at, local;   // small: task_damage_fire_fix (one spot, no char)
         }
         readonly Dictionary<int, Burn> burns = new Dictionary<int, Burn>();
         readonly List<int> burnKeys = new List<int>();
         float stickyAcc;
 
-        /// <summary>
-        /// keeps a quarter-health vehicle / building alight with this sticky fire (licks, light, smoke, shimmer, the nearest burn loop),
-        /// re-lit every ~2 s while it stays that low. False when the pyro fire is off (the caller then keeps its particle fire).</summary>
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                           
         public static bool KeepBurning(ZObject t, UnitView tv, GameObject go, bool structure, Vector3 point)
         {
             if (!I || !I.isActiveAndEnabled || t == null || !go || !go.activeInHierarchy || !I.stickyFire) return false;
             I.IgniteThing(t, tv, go, structure, point, Time.time);
             return true;
         }
-        /// <summary></summary>
+        /// <summary>bundle_main_G ZF7: a repair put the fire out: the sticky fire on it ends now (not 5 s later).</summary>
         public static void StopBurning(int id) { if (I) I.burns.Remove(id); }
-        /// <summary>
-        /// a quarter-health LIVING unit / building gets ONE small fire at `point` (engine deck / roof spot): 1-2 small licks, a small dim
-        /// light, thin dark smoke, its heat plume, NO charring. The full body fire stays the pyro's: a real pyro hit turns it into the
-        /// full sticky fire, which ends after its 5 s / 12.5 s and then falls back to this small one. Re-lit by the caller (~2 s).</summary>
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                             
         public static bool KeepBurningSmall(ZObject t, UnitView tv, GameObject go, bool structure, Vector3 point)
         {
             if (!I || !I.isActiveAndEnabled || t == null || !go || !go.activeInHierarchy || !I.stickyFire) return false;
@@ -562,7 +648,7 @@ namespace OpenZ
                 Ignites++;
             }
             else if (b.small)
-            {
+            {   // task_damage_fire_fix: a real pyro hit on a small damage fire: the full sticky fire now (it ends after its time)
                 b.small = false; b.licks = t.Kind == ZKind.Robot ? 2 : structure ? 2 : 3; b.paint = go.GetComponent<TeamPaint>();
                 if (b.paint) b.charAmt = Mathf.Clamp01(b.paint.Charred * 0.78f);
             }
@@ -579,7 +665,7 @@ namespace OpenZ
 
         void StepBurns(float dt, float now, Vector3 camPos)
         {
-            // a shared accumulator decorrelates the licks without per-frame spawning
+            // a shared accumulator decorrelates the licks without per-frame spawning (flamethrower.js:96)
             stickyAcc += dt; bool emitSticky = stickyAcc >= 0.08f; if (emitSticky) stickyAcc %= 0.08f;
             burnKeys.Clear(); foreach (var k in burns.Keys) burnKeys.Add(k);
             float fill = pool.Fill;
@@ -588,10 +674,11 @@ namespace OpenZ
             {
                 var b = burns[key];
                 if (!b.go || !b.go.activeInHierarchy || now >= b.until) { burns.Remove(key); continue; }
+                if (OzFireSource.Gone(b.go, b.view, b.structure, b.at)) { burns.Remove(key); continue; }   /* 1.5 N33 (kit fire_no_source_n33): a wreck that broke into its pieces (or was hidden) kept this fire for the rest of its 5 s on a hull that was no longer drawn: licks, light and smoke in the air where it WAS (View/OzFireSource.cs) */
                 if (b.touched && b.simId >= 0) { var so = ZGame.I && ZGame.I.World != null ? ZGame.I.World.Get(b.simId) : null; if (so == null || so.Destroyed) { burns.Remove(key); continue; } }
                 if (b.small)
-                {
-                    var sc = b.go.transform.TransformPoint(b.local); b.at = sc;
+                {   // task_damage_fire_fix: ONE small fire at its spot (engine deck / roof), a small dim light, thin dark smoke, the heat plume
+                    var sc = b.go.transform.TransformPoint(b.local); if (!OzFireSource.Small(b.go, b.view, b.structure, ref sc)) { burns.Remove(key); continue; } /* 1.5 N33: on a hull a Bizon dented the spot stayed at the old deck height */ b.at = sc;
                     if (!OnScreen(sc, 0.08f)) continue;
                     float spread = b.structure ? 0.6f : 0.3f;
                     if (emitSticky && fill <= 0.9f)
@@ -601,7 +688,7 @@ namespace OpenZ
                             pool.Spawn(p, new Vector3((Rand() - 0.5f) * 0.12f, 0.5f, (Rand() - 0.5f) * 0.12f), 0.7f, b.structure ? 0.45f : 0.4f, G(p.x, p.z)   /* Play check: 0.32 read as a spark by day */, G(p.x, p.z), 0.25f, 0.5f, 1f, b.go.transform);
                         }
                     AddLightCand(2_000_000 + key, sc + Vector3.up * 0.3f, BurnLightThree * SmallLight * (0.8f + 0.2f * Mathf.Sin((now + b.phase) * 9f)), LightRange * SmallRange, 1.5f);
-                    if (shimmer) AddShimmer(sc + Vector3.up * 0.2f, b.structure ? 2.2f : 1.8f, 1f,   /* Play check: 1.3 m hid in the hull at h 70 */ Vector3.SqrMagnitude(sc - Focus) * 1.2f);
+                    if (shimmer) AddShimmer(sc + Vector3.up * 0.2f, b.structure ? 2.2f : 1.8f, 1f,   /* Play check: 1.3 m hid in the hull at h 70 */ Vector3.SqrMagnitude(sc - Focus) * 1.2f, !b.structure && b.obj != null && !b.obj.IsShuttle);
                     if (smoke && now >= b.nextSmoke && OpenZFxPlayer.I)
                     {
                         b.nextSmoke = now + 0.45f * (0.8f + 0.4f * Rand());
@@ -613,20 +700,21 @@ namespace OpenZ
                 Vector3 spotW = default, spotN = default;
                 bool atSpot = b.structure && b.surf.LatestSpot(now, out spotW, out spotN);
                 if (atSpot) c = spotW + spotN * 0.6f;
-                b.at = c;
-                if (!OnScreen(c, 0.08f)) continue;
-                int n = b.structure && !b.surf.Whole ? Mathf.Min(6, b.licks * Mathf.Max(1, b.surf.SpotCount(now))) : b.licks;
+                OzFireSource.Centre(b.go, b.view, b.structure || b.surf.Skinned, ref c); /* 1.5 N33 (kit fire_no_source_n33): the fire light, dark smoke and heat shimmer of a wreck started at the middle of the box of the model as it was built: in the air between the hull and a turret lying metres away */ b.at = c;
+                if (!OnScreen(c, 0.08f)) continue;                                              // The shooter project: off-screen burners pause
+                int n = b.structure && !b.surf.Whole ? Mathf.Min(6, b.licks * Mathf.Max(1, b.surf.SpotCount(now))) : b.licks;   // a small whole prop: the shooter project's 2 per model
                 if (fill > 0.9f) n = 1;
                 if (emitSticky)
                     for (int i = 0; i < n; i++)
                     {
                         if (!b.surf.Sample(camPos, GroundF, now, out var p, out var nrm, out var anchor)) continue;
+                        if (!OzFireSource.Lick(b.go, b.view, b.structure || b.surf.Skinned, ref p)) continue;   /* 1.5 N33 (kit fire_no_source_n33): the lick of a wreck or of a dented hull is sampled on the box of the whole model as it was built: with air where the turret, the gun or the dent is. Brought onto the nearest drawn part */
                         // spawn(p, n.x .16, .6 + max(0, n.y) .12, n.z .16, .85 s, .52, ground, boost .25, spin .5, soft 1, anchor)
                         pool.Spawn(p, new Vector3(nrm.x * 0.16f, 0.6f + Mathf.Max(0f, nrm.y) * 0.12f, nrm.z * 0.16f), 0.85f, 0.52f, G(p.x, p.z), G(p.x, p.z), b.structure || b.surf.Skinned ? 0.25f : hullBoost, 0.5f, 1f, anchor);
                     }
                 // the burning actor's light: 8 x (.8 + .2 sin 9t)
                 AddLightCand(2_000_000 + key, c + Vector3.up * 0.3f, BurnLightThree * (0.8f + 0.2f * Mathf.Sin((now + b.phase) * 9f)), LightRange, 2f);
-                if (shimmer) { float bs = atSpot ? 1.6f : Mathf.Clamp(b.surf.Size, 0.8f, 2.8f); AddShimmer(c + Vector3.up * (atSpot ? 0.7f : bs * 0.45f), bs * 1.1f, Mathf.Clamp01((b.until - now) / 1.5f) * 0.9f, Vector3.SqrMagnitude(c - Focus) * 1.2f); }
+                if (shimmer) { float bs = atSpot ? 1.6f : Mathf.Clamp(b.surf.Size, 0.8f, 2.8f); AddShimmer(c + Vector3.up * (atSpot ? 0.7f : bs * 0.45f), bs * 1.1f, Mathf.Clamp01((b.until - now) / 1.5f) * 0.9f, Vector3.SqrMagnitude(c - Focus) * 1.2f); }   // task_pyro_heat_haze: burning units / wrecks / props
                 if (smoke && now >= b.nextSmoke && OpenZFxPlayer.I)
                 {
                     b.nextSmoke = now + (b.structure ? 0.35f : 0.5f) * (0.8f + 0.4f * Rand());
@@ -638,13 +726,14 @@ namespace OpenZ
         }
 
         // ================================================================================================ things the stream touches
-        /// <summary>
-        /// flamer set everything in its cone alight that can burn: players, vehicles, crates and walls (fireFlamethrower:
-        /// cone radius flameRadiusAt(along) .25 -> 1.77 m over 15 m; igniteFlameTarget OBSTACLE = 12.5 s; never the shooter's own
-        /// walls). Zod's pyro hits only its target and the sim stays Zod's, so the rest burns as VISUAL sticky fire only: decor props
-        /// (DEC_* under Environment: cacti, crates, barrels, sandbags, supply / solar / service / settlement sets) and static map
-        /// objects (the other sides' buildings, huts / base prop sets, grenade and rocket crates: ZGame.StaticViews) that the DRAWN
-        /// crackle. No damage, no char. Never units (the sim did not hit them), rocks, cliffs, bridges, flags, lamps or water.</summary>
+                                                                                                                                                          
+                                                                                                                                     
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                                 
+                                                                                                                                         
         sealed class Touchable { public int key, simId; public GameObject go; public Bounds b; public OpenZPyroBurnSurface surf; }   // surf: built once (triangle cache)
         readonly List<Touchable> touchables = new List<Touchable>(256);
         bool touchBuilt; float touchRetryAt;
@@ -710,6 +799,7 @@ namespace OpenZ
         }
 
         /// <summary>Walks the drawn stream from the muzzle to the arrival point and on through the splash in .5 m steps; anything
+        /// registered whose box comes within the shooter project's cone radius at that distance (and is not under / over the fire) catches fire
         /// at its closest point.</summary>
         void TouchAlong(Vector3 from, Vector3 end, Team shooter, float now)
         {
@@ -726,7 +816,7 @@ namespace OpenZ
                 if (tc.simId >= 0)
                 {
                     var o = game && game.World != null ? game.World.Get(tc.simId) : null;
-                    if (o == null || o.Destroyed || (o.Kind == ZKind.Building && o.Owner == shooter)) continue;
+                    if (o == null || o.Destroyed || (o.Kind == ZKind.Building && o.Owner == shooter)) continue;   // The shooter project: never the shooter's own walls
                 }
                 int n = Mathf.CeilToInt(total / 0.5f);
                 for (int k = 1; k <= n; k++)
@@ -780,10 +870,13 @@ namespace OpenZ
         void StepGround(float dt, float now)
         {
             ground.Step(dt, now, tongueHeight);
+            patchesOn = 0;
             int rebuilds = 0;
             foreach (var p in ground.patches)
             {
                 if (!p.active) continue;
+                patchesOn++;
+                                                                                                                                        
                 // patch's grid, and under the per-frame budget it was drawn for a frame or more at the OLD place
                 if (OpenZPyroGroundFire.NeedsRebuild(p) && (p.surf == null || p.builtR < 0f || rebuilds < MaxGridRebuildsPerFrame))
                 {   // grew / drifted: new tongue roots + ground grid (a brand-new patch always builds at once; the rest queue a frame)
@@ -793,7 +886,7 @@ namespace OpenZ
                 }
                 bool vis = OnScreen(p.c, 0.1f);
                 if (smoke && vis && now - p.lastSmoke >= 0.5f && OpenZFxPlayer.I && p.Remaining(now) > 0.5f)
-                {   // every .5 s, golden-angle ring 1.1 (x patch scale), .6 m up, 'dark' (.12, 1.6, .06) 1.6 s 1.1
+                {   // major-effects.js:168: every .5 s, golden-angle ring 1.1 (x patch scale), .6 m up, 'dark' (.12, 1.6, .06) 1.6 s 1.1
                     p.lastSmoke = now;
                     float a = (now - p.start) * 2.399f, k = Mathf.Sqrt(p.r / OpenZPyroGroundFire.NapalmRadius);
                     var sp = p.c + new Vector3(Mathf.Cos(a) * 1.1f * k * 1.6f, 0f, Mathf.Sin(a) * 1.1f * k * 1.6f);
@@ -801,8 +894,8 @@ namespace OpenZ
                     OpenZFxPlayer.I.EmitChannel("m12_smoke", sp, new Vector3(0.12f, 1.6f, 0.06f), 1.6f, Mathf.Clamp(2.2f * k * 1.4f, 0.8f, 2.2f), SmokeDark, 0.54f);
                 }
                 p.halo = 0.6f;                                                                  // its own ground glow unless it gets a real light (StepLights)
-                AddLightCand(3_000_000 + p.id, p.c + Vector3.up * 0.9f, PatchLightThree * p.fadeX * (0.85f + 0.15f * Mathf.Sin((now + p.seed) * 7.3f)), LightRange * 0.8f, 2.2f);
-                if (shimmer && vis) AddShimmer(p.c + Vector3.up * (0.45f + p.r * 0.12f), 1.0f * p.r, p.fadeX * 0.85f, Vector3.SqrMagnitude(p.c - Focus) * 1.5f);
+                AddLightCand(3_000_000 + p.id, p.c + Vector3.up * 0.9f, PatchLightThree * p.fadeX * (0.85f + 0.15f * Mathf.Sin((now + p.seed) * 7.3f)), LightRange * 0.8f, 2.2f);   // bundle_exe2_fx: prio 1 -> 2.2 (a real light per patch, day and night)
+                if (shimmer && vis) AddShimmer(p.c + Vector3.up * (0.45f + p.r * 0.12f), 1.0f * p.r, p.fadeX * 0.85f, Vector3.SqrMagnitude(p.c - Focus) * 1.5f);                                                                                       
             }
         }
 
@@ -853,7 +946,7 @@ namespace OpenZ
             }
             int on = 0;
             float gain = OpenZFxCatalog.ThreeToUrpLight * OpenZFxCatalog.LightGain * lightGain * LightMatch
-                         * Mathf.Lerp(dayLightBoost, nightLightBoost, Mathf.Clamp01(NightGrade.NightK));
+                         * Mathf.Lerp(dayLightBoost, nightLightBoost, Mathf.Clamp01(NightGrade.NightK));                                                                            
             foreach (var s in slots)
             {
                 s.k = Mathf.MoveTowards(s.k, s.wanted ? 1f : 0f, dt / (s.wanted ? 0.12f : 0.18f));
@@ -867,9 +960,32 @@ namespace OpenZ
         }
 
         // ================================================================================================ heat shimmer
-        struct Shim { public Vector3 pos; public float size, alpha, d2; }
+        // Engine heat should ripple the air above the deck. A fixed fraction
+        // of the screen can tear up a whole neighbouring vehicle on long shots.
+        // Keep this separate from the block used for regular fire and blasts.
+        static readonly int DeckNoiseId = Shader.PropertyToID("_NoiseScale"),
+            DeckSpeedId = Shader.PropertyToID("_Speed"), DeckStrengthId = Shader.PropertyToID("_Strength");
+        MaterialPropertyBlock deckHeat;
+        internal static MaterialPropertyBlock DeckHeat(ref MaterialPropertyBlock block, Camera camera,
+            Vector3 delta, float span, float strength, float alpha, float fraction = .032f)
+        {
+            if (block == null)
+            {
+                block = new MaterialPropertyBlock();
+                // Three broader cells, same upward speed across the quad as 8 cells at 3.
+                block.SetFloat(DeckNoiseId, 3f);
+                block.SetFloat(DeckSpeedId, 1.125f);
+            }
+            float distance = camera.orthographic ? 1f : Mathf.Max(.1f, delta.magnitude);
+            float heightFraction = Mathf.Abs(camera.projectionMatrix.m11) * .5f * span / distance;
+            block.SetFloat(DeckStrengthId, Mathf.Min(strength, fraction * heightFraction));
+            block.SetFloat(AlphaId, Mathf.Clamp01(alpha));
+            return block;
+        }
+
+        struct Shim { public Vector3 pos; public float size, alpha, d2; public bool deck; }
         readonly List<Shim> shims = new List<Shim>(16);
-        void AddShimmer(Vector3 pos, float size, float alpha, float d2) { if (shims.Count < 32) shims.Add(new Shim { pos = pos, size = size, alpha = alpha, d2 = d2 }); }
+        void AddShimmer(Vector3 pos, float size, float alpha, float d2, bool deck = false) { if (shims.Count < 32) shims.Add(new Shim { pos = pos, size = size, alpha = alpha, d2 = d2, deck = deck }); }
         sealed class NearFirst : IComparer<Shim> { public int Compare(Shim a, Shim b) => a.d2.CompareTo(b.d2); }
         static readonly NearFirst DistCmp = new NearFirst();
 
@@ -877,17 +993,22 @@ namespace OpenZ
         {
             if (!shimmerMat || !cam || shims.Count == 0 || maxShimmer <= 0) { shims.Clear(); PlumesDrawn = 0; return; }
             shims.Sort(DistCmp);
-            shimmerMat.SetFloat("_Strength", shimmerStrength);
             int n = Mathf.Min(maxShimmer, shims.Count);
             var cp = cam.transform.position;
             for (int i = 0; i < n; i++)
             {
                 var s = shims[i];
-                shimmerBlock.SetFloat(AlphaId, Mathf.Clamp01(s.alpha));
+                // Several tongues can overlap the same face. Bound the lens
+                // displacement to the projected plume width. A close fire
+                // can still reach full strength. Preserve the engine setting.
+                var heatProps = s.deck
+                    ? DeckHeat(ref deckHeat, cam, s.pos - cp, s.size, shimmerStrength, s.alpha)
+                    : DeckHeat(ref shimmerBlockF, cam, s.pos - cp, s.size, shimmerStrength, s.alpha, .022f);
+                // task_pyro_heat_haze: a camera-facing plume STANDING on the fire (its bottom edge at s.pos, rising up the screen)
                 var rot = Quaternion.LookRotation(s.pos - cp, Vector3.up);
                 float h = s.size * plumeHeight;
                 var centre = s.pos + rot * Vector3.up * (h * 0.5f);
-                var rp = new RenderParams(shimmerMat) { layer = 0, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, matProps = shimmerBlock };
+                var rp = new RenderParams(shimmerMat) { layer = 0, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, matProps = heatProps };
                 Graphics.RenderMesh(rp, quad, 0, Matrix4x4.TRS(centre, rot, new Vector3(s.size, h, 1f)));
             }
             PlumesDrawn = n; PeakPlumes = Mathf.Max(PeakPlumes, n);
@@ -920,16 +1041,17 @@ namespace OpenZ
             {
                 var j = audibleJets[i];
                 if (i >= n) { if (j.loopOn) { ad.StopLoop(j.loopKey, 0.3f); j.loopOn = false; } continue; }
-                if (j.loopOn && !ad.LoopActive(j.loopKey)) j.loopOn = false;
+                if (j.loopOn && !ad.LoopActive(j.loopKey)) j.loopOn = false;                                                                                                                                  
                 if (!j.loopOn)
                 {
-                    int ok = ad.StartLoop(j.loopKey, "wpn_pyro_flame_loop", j.at, j.shooter ? j.shooter.transform : j.hatch && ZGame.I && ZGame.I.Views.TryGetValue(j.id, out var hatchView) && hatchView ? hatchView.transform : null, loopVol * norm, 1f);   // DV87: a hatch driver's flame loop rides his tank
+                    int ok = ad.StartLoop(j.loopKey, "wpn_pyro_flame_loop", j.at, j.soundAt ? j.soundAt : j.shooter ? j.shooter.transform : j.hatch && ZGame.I && ZGame.I.Views.TryGetValue(j.id, out var hatchView) && hatchView ? hatchView.transform : null, loopVol * norm, 1f);   // DV87: a hatch driver's flame loop rides his tank
                     if (ok > 0) { j.loopOn = true; LoopsStarted++; OzSoundLog.Add("PY", "wpn_pyro_flame_loop", "flame_loop", "PLAY loop " + j.loopKey, loopVol * norm, j.at); }
                     else { j.fallbackAudio = true; OzSoundLog.Add("PY", "wpn_pyro_flame_loop", null, "DROP loop (no clips: AudioDirector patch missing?) -> CombatAudio one-shots", 0f, j.at); }
                 }
                 else ad.SetLoop(j.loopKey, loopVol * norm, 1f);
                 if (j.loopOn) loops++;
             }
+            // the nearest burning ground patch on screen: the shooter project's napalm loop (one loop for the nearest pool)
             bool gFound = false; float gBest = float.MaxValue;
             foreach (var p in ground.patches)
             {
@@ -967,12 +1089,13 @@ namespace OpenZ
             float dt = Time.deltaTime, now = Time.time;
             if (!cam) cam = Camera.main;
             if (warmFrames > 0 && cam) { warmFrames--; Prewarm(); }
-            if (!rts && Time.unscaledTime >= nextRtsSearch) { rts = FindFirstObjectByType<RtsCamera>(); nextRtsSearch = Time.unscaledTime + 1f; }   // review: no full-scene search every frame when a scene has no RtsCamera
+            if (!rts && Time.unscaledTime >= nextRtsSearch) { rts = FindFirstObjectByType<RtsCamera>(); nextRtsSearch = Time.unscaledTime + 1f; }                                                                            
             var camPos = cam ? cam.transform.position : Vector3.up * 50f;
             StepPending(now);
             StepJets(dt, now);
             StepBurns(dt, now, camPos);
             StepGround(dt, now);
+            StepHeat(dt, now);
             pool.splashAgeRate = splashAgeRate; pool.splashKeep = splashSpeedKeep;
             pool.Step(dt);
             PeakSprites = Mathf.Max(PeakSprites, pool.Count);
@@ -996,6 +1119,7 @@ namespace OpenZ
             foreach (var j in jets.Values) if (ad && j.loopOn) ad.StopLoop(j.loopKey, 0.1f);
             if (ad) { ad.StopLoop(GroundLoopKey, 0.2f); ad.StopLoop(BurnLoopKey, 0.2f); }
             jets.Clear(); burns.Clear(); pending.Clear(); pool?.Clear(); ground?.Clear(); groundLoopOn = burnLoopOn = false;
+            HeatClear();
             foreach (var s in slots) { s.l.enabled = false; s.key = -1; s.k = 0f; }
         }
 

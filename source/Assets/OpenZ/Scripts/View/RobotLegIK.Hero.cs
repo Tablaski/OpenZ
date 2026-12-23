@@ -2,31 +2,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Hero legs (DV108 hero squads, owner items 184 and 185.
-    /// The heroes play the grunt's own clips through the humanoid retarget, and RobotLegIK pins their feet to the clips' foot goals. Those
-    /// goals are relative to the body and scale with the human scale (the hips height), so on a body built unlike the BS-01 they land
-    /// wrong:
-    /// <list type="bullet">
-    /// <item><b>Sideways.</b> The walk's body is turned ~16 deg against the walking line (the rifle stance), so the left foot's swing
-    /// passes the body's middle line (the grunt's own walk does it too, by about a boot's width). Alan's hip joints are half as far
-    /// apart for his size as a grunt's, so the same goals put his feet outside his hips at the touch-down and across his other foot in
-    /// the swing: bow-legged with crossing feet. The goals' sideways offsets from the body are scaled by the hero's own hip width per leg
-    /// length against the BS-01's (<see cref="RefHipPerLeg"/>; never wider, at least <see cref="HeroSideMin"/>), then each foot is
-    /// kept on its own side, at least <see cref="HeroFeetGap"/> x his hip joint's distance from the middle and at most
-    /// <see cref="HeroFeetOut"/> x it (a smooth clamp over <see cref="HeroFeetSoft"/> x it: no kink in the path).</item>
-    /// <item><b>Size.</b> The stance lock, the swing lift and the pelvis drop work in metres sized for a grunt (MaxPelvisDrop 0.2 m,
-    /// SwingLift 0.13 m, x the unit root's scale, which is 1 for the heroes: their size sits in the model). The heroes are 1.3-1.4 x a
-    /// grunt with relatively longer legs and lower ankles, so a 0.2 m drop could not bend their legs enough: the legs locked straight
-    /// and the ankles stopped up to 9 cm short of their goals. For a hero those distances are scaled by his leg length against the
-    /// BS-01's (<see cref="RefLeg"/>, at most <see cref="HeroSizeMax"/>).</item>
-    /// </list>
-    /// Heights need no change: RobotLegIK already puts every foot at the robot's own bind ankle height (stance pins, the swing lift,
-    /// landing, the ground clamp). Worked out off the engine on the walking clip (kit KH: legs/walk_sim.py, out/walk_counts.txt):
-    /// before (Brad, Alan): a foot over the middle on 31 of 164 frames, ankles up to 9 cm short; after: 0 and 0, knees out of their
-    /// bending plane 0 frames over 3 cm. Only robots that are heroes (ZObject.IsHero); every other robot is untouched. A/B in Play:
-    /// <see cref="HeroFeet"/>.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                      
+              
+                            
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                          
+                                                                                                                                   
+                                                                                                                       
+                                                                                                                         
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                   
+                                                                                 
+               
+                                                                                                                                     
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                    
+                               
+                  
     public partial class RobotLegIK
     {
         /// <summary>KH: the hero leg correction on (A/B in Play: false = the grunt's goals as they come).</summary>

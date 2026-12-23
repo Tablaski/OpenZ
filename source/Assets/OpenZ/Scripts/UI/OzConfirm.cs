@@ -5,17 +5,18 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// One self-contained premium modal for both scenes (the HUD's HudButton poll does not run in the menu scene): its own overlay
-    /// canvas above everything, a GM_950 scrim, the kit plate with an amber tab, the title, one line on what happens, YES (danger,
-    /// ENTER) and NO (ESC). It polls the mouse itself (left release over the pressed button, like the HUD), so it works with the
-    /// game paused (unscaled time). While it is open the menus below take no input (OpenZHud / OpenZPauseMenu / OpenZMainMenu check
-    /// <see cref="IsOpen"/>). Sounds: ui_panel_open on open, ui_hover on hover, ui_confirm on YES, ui_cancel on NO (the caller's sfx).
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                                       
+                  
     public sealed class OzConfirm : MonoBehaviour
     {
         public static bool IsOpen => current && current.open;
-        /// <summary>Proof / checks: opens, answers (YES / NO).</summary>
+                                                                         
         public static int Opened, Yes, No;
         /// <summary>The frame the modal was answered: the ESC / click that closed it must not also reach the menu below.</summary>
         public static int ClosedFrame = -1;
@@ -40,7 +41,7 @@ namespace OpenZ
             current.Show(what, line, onYes, onNo, sfx, sortingOrder);
         }
 
-        /// <summary>Proof hook: answer the open modal as a click would.</summary>
+                                                                                  
         public static void ProofAnswer(bool y) { if (IsOpen) current.Answer(y); }
 
         void Build(int order)
@@ -52,7 +53,7 @@ namespace OpenZ
             cg = root.gameObject.AddComponent<CanvasGroup>(); cg.blocksRaycasts = false;
             scrim = Hud.Img(root, "Scrim", OzUi.A(OzUi.GM950, 0.7f)); scrim.rectTransform.Fill();
             panel = Hud.Node("Panel", root).Place(new OzRect(OzAnchor.C, OzLayout.RefW * 0.5f - W * 0.5f, OzLayout.RefH * 0.5f - H * 0.5f, W, H));
-            var back = Hud.Img(panel, "Back", OzUi.A(OzUi.GM950, 0.97f)); back.rectTransform.Fill(4, 4, 4, 4);
+            var back = Hud.Img(panel, "Back", OzUi.A(OzUi.GM950, 0.97f)); back.rectTransform.Fill(4, 4, 4, 4);                                                                          
             Hud.Plate(panel, "md", 0f, OzUi.Alert);
             Hud.Label(panel, "Stencil", "CONFIRM", 9, OzUi.Muted, 0.3f, OzStyle.Plain).At(28, 22);
             title = Hud.Label(panel, "Title", "ARE YOU SURE?", 26, OzUi.Ink, 0.06f).At(28, 40, OzH.L, false, W - 56);

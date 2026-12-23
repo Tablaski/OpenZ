@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K256e (FIX_LIST S2, "the ramp hardly reads by day": a dark-grey ramp on a black hull): the shuttle's ramp leaf gets a light-grey metal
-    /// tread on its INNER face (albedo about 0.6, fine tread lines) with yellow / black hazard stripes along its two sides and its tip, so the
-    /// open ramp reads at 70 m like the APC's door. View only. How: the leaf's mesh (ShuttleRearDoor's DR_RampLeaf) is copied once per
-    /// shape with a second part: its inner triangles again, 5 mm toward the inside, with flat texture coordinates across and along the
-    /// deck, drawn with a light painted copy of the hull's own material. The original triangles stay as they were (part 0, the hull's
-    /// paint), so whatever reads the leaf's mesh with its first material alone (the break-up's piece) still has a whole leaf. The outer
-    /// skin keeps the hull's paint and team mask. Added by OzShuttleNightLights at the ship's bind; it waits for the door's kit.
-    /// </summary>
+                 
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                 
+                  
     [DisallowMultipleComponent]
     public sealed class OzShuttleRampPaint : MonoBehaviour
     {
         public static float Grey = 0.60f, Lines = 0.50f, Lift = 0.005f, SideBand = 0.11f, TipBand = 0.09f, StripeK = 9f;
         public static Color HazardYellow = new Color(1f, 0.78f, 0.10f), HazardBlack = new Color(0.07f, 0.07f, 0.07f);
-        /// <summary>Proof: leaves painted, their inner triangles; the last line.</summary>
+                                                                                           
         public static int Painted, InnerTris; public static string LastLog = "-";
 
         static readonly Dictionary<Mesh, Mesh> meshes = new Dictionary<Mesh, Mesh>();

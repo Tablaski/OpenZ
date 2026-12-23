@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K420, the route proofs' landing points (test only; K410 Route Proof, K387 Route Proof). Their fixed points on level 16 can no longer
-    /// be landed on: P0 (118, -82) lies over water and C (180, -82) (K387's A) has closed tiles in its footprint ("blocked"); the rules then
-    /// hover over the goal as they should, so no landing came and Q2 / Q5 / Q6 / R11 failed (the headless
-    /// rules give the same: out/hl_live_k410_1.txt). <see cref="Near"/> moves such a point to the nearest spot the ship can land on (the rules'
-    /// ShuttleLandSpot on the ship's heading and the view's landing test, rings of 2 m out to maxM), so each route still ends with a landing.
-    /// Points in the air (the middle points) are not moved.
-    /// </summary>
+                 
+                                                                                                                                            
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                                
+                                                                                                                                              
+                                                            
+                  
     public static class OzProofLandSpot
     {
-        /// <summary>The proofs' px of a world point (x, z) (their own Px: the tile's middle).</summary>
+                                                                                                        
         public static int Px(float m) => Mathf.Clamp(Mathf.FloorToInt(m * 8f / 16f), 1, 400) * 16 + 8;
 
         /// <summary>The nearest landable spot to the world point w (x, z), at most maxM away; w itself when it is landable or none is found.</summary>

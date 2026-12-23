@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1 item 202 ("I saw an MLRS shot in an area, it did not even hit the light tank visually, but 1.2 s later it exploded for no
-    /// visual reason"): the sim's MLRS shot is one missile (rocket 1) whose 10 m splash hurts every vehicle in it on rocket 1's tick; rockets
-    /// 2-8 are drawn only. A vehicle 5-10 m from rocket 1 (often the target itself, dodging out of rocket 1's point during the flight) blew
-    /// up with no drawn rocket near it, and the ripple rocket that came down beside it landed 0.1-1.7 s later.
-    ///
-    /// Now, at the shot, every vehicle and gun the shot's splash can reach (the sim's own point, radius and team filter of rocket 1, plus
-    /// MarkMarginPx for one that drives in) gets the ripple rocket that would have landed nearest to it ("marked"): it leaves the rack
-    /// first (MarkedGap apart), FOLLOWS its vehicle in flight (OpenZFxPlayer.Steer: its end point moves with the hull, a few cm a frame)
-    /// and lands on it on the sim's blast frame (rocket 1's frame, the frame the vehicle's death plays). A vehicle or gun that stands still
-    /// within StayCoreM of rocket 1's point is left to rocket 1. The other ripple rockets fill the disc after them, as before.
-    /// Filler timing: the n marked rockets go first (MarkedGap apart, at most the ripple's spacing), so a filler rocket whose slot came
-    /// before the slots the marked ones took now leaves (and lands) up to n x MarkedGap later (n = 1-4: 0.15-0.6 s at 1x); the volley's last
-    /// rocket leaves no later than before. A robot thrown by a filler rocket (BlastWave, item 169) waits that much longer.
-    /// Robots beside a marked vehicle: a marked rocket that landed this frame or the frame before still counts as a landing for
-    /// NearestLanding (BlastWave.RobotDelay runs in LateUpdate, after StepMarked landed it), so such a robot flies with that rocket.
-    /// A launcher that dies (or loses its driver) before its rockets leave drops its queued rockets at once (no wait for a rocket that
-    /// never comes). View only: no sim object, event or damage; the volley keeps its 8 rockets.
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                               
+       
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                            
+                                                                                                                               
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                           
+                                                                                                                                
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                
+                  
     public partial class MlrsSalvo
     {
         /// <summary>Off = the old ripple (no rocket follows a vehicle; for the before / after check).</summary>
@@ -39,16 +39,16 @@ namespace OpenZ
         public static int MarkedQueued { get; private set; }
         public static int MarkedFired { get; private set; }
         public static int MarkedLandedOn { get; private set; }
-        /// <summary>Play proof: the farthest a marked rocket's landing point moved with its vehicle during its flight (m).</summary>
+                                                                                                                                     
         public static float MarkedFollowMax { get; private set; }
 
         struct Marked { public int shooter, target, index, proj; public float at, landAt, follow; public double simEnd; public Vector3 to, aimed; public bool launched, steered; }
         readonly List<Marked> marked = new List<Marked>();
         readonly HashSet<int> deadRacks = new HashSet<int>();
 
-        /// <summary>Play proof: one marked rocket that landed: whose, on which vehicle, its drawn body (OpenZFxPlayer serial, -1 = none
-        /// was drawn), the frame and point of its blast, whether its body was steered onto the vehicle every frame of its flight, and
-        /// how far its end point followed the vehicle (m). The last 64.</summary>
+                                                                                                                                        
+                                                                                                                                      
+                                                                                  
         public struct MarkedLanding { public int shooter, target, proj, frame; public Vector3 at; public bool steered; public float follow; }
         public static readonly List<MarkedLanding> MarkedLog = new List<MarkedLanding>();
         /// <summary>vehicle id -> the shooter and frame a marked rocket landed on it.</summary>
@@ -69,11 +69,11 @@ namespace OpenZ
             }
             return false;
         }
-        /// <summary>Play proof: the frame the last marked rocket landed on vehicle `id` (-1 = none).</summary>
+                                                                                                               
         public static int LastHitFrame(int id) => hitOn.TryGetValue(id, out var h) ? h.frame : -1;
 
-        /// <summary>Play proof (the salvo check): unit views whose death start is timed: id -> the frame its view began to die (thrown,
-        /// popped or removed), -1 = not yet. Read in LateUpdate (order 55: after CombatView and the held deaths' coroutines).</summary>
+                                                                                                                                        
+                                                                                                                                        
         static readonly Dictionary<int, int> watched = new Dictionary<int, int>();
         static readonly List<int> watchIds = new List<int>();
         public static void Watch(int id) => watched[id] = -1;
@@ -179,7 +179,7 @@ namespace OpenZ
                 }
                 else
                 {
-                    if (!(live && m.proj >= 0 && z.Steer(m.proj, m.to))) m.steered = false;           // its drawn body follows the hull (proof: every frame)
+                    if (!(live && m.proj >= 0 && z.Steer(m.proj, m.to))) m.steered = false;                                                                  
                     var drift = m.to - m.aimed; drift.y = 0f; m.follow = Mathf.Max(m.follow, drift.magnitude);
                 }
                 if (game.World.Time >= m.simEnd - 1e-5 || now >= m.landAt + OpenZFxPlayer.SimEndGrace)
@@ -227,7 +227,7 @@ namespace OpenZ
             if (!RackLive(m.shooter)) return false;
             var v = game.Views[m.shooter]; var o = v.Obj;
             var from = v.MuzzlePos();
-            v.OnFire();                                                                               // tube empties, rack kick, hull jolt, next tube
+            RippleFiring = true; try { v.OnFire(); } finally { RippleFiring = false; }               // tube empties, rack kick, hull jolt, next tube; 1.2 v2 units: a marked ripple rocket kicks the launcher only, the hull rocks once per salvo (View/MlrsSalvo.Model.cs)
             MlrsSideKick.Kick(v, from, m.to);
             float simLeft = Mathf.Max(0.05f, (float)(m.simEnd - game.World.Time));                   // sim s until rocket 1's blast
             var z = OpenZFxPlayer.I; bool live = z && z.isActiveAndEnabled; int before = live ? z.ProjectileSerial : 0;

@@ -2,21 +2,23 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// View only, pure logic (VehicleLights draws it). Deterministic per vehicle id: which lamp can fail (left / right),
-    /// at what hull health it fails, and how:
-    /// <list type="bullet">
-    /// <item>
-    /// has ONE lamp that fails (NB10 left 30 % without a fault), so below ~40 % hp every vehicle shows one lamp dead or flickering;</item>
-    /// <item>the lamp fails below a per-vehicle threshold (NB10's 45-70 % of max, the former exempt 30 % at 40-43 %): 45 % of the
-    /// vehicles it is dead (a spark + glass tinkle the moment it goes), 55 % it has a loose contact: a 0.3-0.9 s burst of fast
-    /// flicker every 2-5 s (was 3.5-9 s), at 0.8 between the bursts (was 0.86); VehicleLights crackles each burst (ngt_lamp_flicker)
-    /// and the lamp's glow, haze cone, headlamp glass, real spot and ground pool all follow it;</item>
-    /// <item>below 20 % health a flickering lamp gives up for good (dead);</item>
-    /// <item>repaired (repair station / crane: health back over the threshold) = the lamp works again.</item>
-    /// </list>
-    /// The flicker timing uses view time (per-vehicle phase), the choice of lamp / threshold / mode the vehicle id only.
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                                 
+                                              
+                            
+                                                                                                                                
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                     
+                                                                                                       
+                                                                                  
+                                                                                                              
+               
+                                                                                                                         
+                                                                                                            
+                  
     public static class HeadlightFaults
     {
         public static bool Enabled = true;
@@ -52,7 +54,7 @@ namespace OpenZ
             if (p.mode == Mode.Dead || hp < DieBelow) return 0f;                              // lights_tail_v1: DieBelow (0.2)
             // loose contact: bursts of fast flicker now and then, a little dimmer between them. lights_tail_v1: every 2-5 s (NB10
             // 3.5-9 s), 0.3-0.9 s long, 0.8 between the bursts (NB10 0.86): it reads on a damaged vehicle at the RTS camera
-            if (OzMotion.Reduced || !BurstAt(p, now, out _, out uint hk, out float t)) return Between;
+            if (OzMotion.Reduced || !BurstAt(p, now, out _, out uint hk, out float t)) return Between;   // bundle_exe2_fx CALM SCREEN: a steady dim lamp
             int step = (int)MathF.Floor(t * 24f);
             float r = U(Hash((uint)step * 2891336453u + hk));
             return r < 0.5f ? 0.05f : r < 0.75f ? 0.45f : 1f;

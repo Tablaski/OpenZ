@@ -24,7 +24,7 @@ namespace OpenZ
     public class RallyPoints : MonoBehaviour
     {
         public static RallyPoints I { get; private set; }
-        /// <summary>(building, its new rally list) after a successful SetRallyPoints.</summary>
+                                                                                                
         public static event System.Action<ZObject, IReadOnlyList<ZWaypoint>> RallySet;
         public event System.Action<ZObject> SelectedChanged;
 
@@ -35,7 +35,7 @@ namespace OpenZ
         public float dotSpacing = 1.1f;
 
         public ZObject Selected { get; private set; }
-        /// <summary>Shift-chained points not sent yet (Zod's building dev waypoint list).</summary>
+                                                                                                    
         public readonly List<ZWaypoint> Pending = new List<ZWaypoint>();
 
         Vector2 pressPos; bool pressed, rightArmed;
@@ -86,6 +86,7 @@ namespace OpenZ
 
         bool Ready => game != null && game.World != null && input != null && !YieldToHud();
 
+                                                                                                                                  
         // the scene this component steps aside so a right-click never sets the rally twice and nothing is drawn twice.
         static System.Type hudRallyType; static bool hudTypeChecked; float nextHudCheck; bool hudPresent;
         bool YieldToHud()
@@ -110,7 +111,7 @@ namespace OpenZ
             o != null && o.Kind == ZKind.Building && o.IsProducer && !o.Destroyed && game != null && o.Owner == game.player && game.World.Get(o.Id) == o;
 
         // ------------------------------------------------------------------ selection API (HUD production window, factory list)
-        /// <summary>Zod ObjectMakeGuiWindow (zplayer.cpp:3969-3994): own building only; clears the unsent rally points.</summary>
+                                                                                                                                  
         public bool Select(ZObject b)
         {
             if (!IsOwnProducer(b)) return false;
@@ -162,7 +163,7 @@ namespace OpenZ
 
             // armed on the press, so a Z-order that just dropped the last selected unit (PlayerInput.Flush) never also sets a rally
             if (mouse.rightButton.wasPressedThisFrame) rightArmed = Selected != null && input.Selection.Count == 0;
-            if (rightArmed && mouse.rightButton.wasReleasedThisFrame) { rightArmed = false; RightRelease(mp, kb.shiftKey.isPressed); }
+            if (rightArmed && mouse.rightButton.wasReleasedThisFrame) { rightArmed = false; if (OzRightDrag.Click(mouse, OzRightDrag.SiteRally)) RightRelease(mp, kb.shiftKey.isPressed); }   // 1.4: a drag sets no rally point (View/OzRightDrag.cs)
             if (kb.shiftKey.wasReleasedThisFrame && !kb.shiftKey.isPressed && Pending.Count > 0) Send();
         }
 
@@ -247,7 +248,7 @@ namespace OpenZ
             }
         }
 
-        readonly List<Vector3> ptsBuf = new List<Vector3>(), pendingBuf = new List<Vector3>();
+        readonly List<Vector3> ptsBuf = new List<Vector3>(), pendingBuf = new List<Vector3>();   // task_performance_pass: reused every frame (Dotted only reads them)
 
         void Dotted(List<Vector3> pts, Material m, float t)
         {
@@ -263,7 +264,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Four corner brackets on the ground around the building's Zod footprint.</summary>
+                                                                                                      
         void DrawBrackets(ZObject b, float t)
         {
             var a = ZGame.PxToWorld(b.LocX, b.LocY); var c = ZGame.PxToWorld(b.LocX + b.WidthPix, b.LocY + b.HeightPix);

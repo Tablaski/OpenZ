@@ -9,12 +9,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// calls (spawns, orders, damage, sim missiles, production, zone awards) and saves full-look evidence frames (Game view,
-    /// seen during the step and simple PASS/FAIL checks). Started by the editor menu "OpenZ/Gate Battery" through PlayerPrefs
-    /// "oz_gate" = 1 (the menu queues L02, L17 and the main menu). Heat: the run holds a 20 fps cap (the frames are still the
-    /// full look), still shots freeze the sim first, and GpuGuard's pauses simply pause the whole run.
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                             
+                                                                                                                                 
+                                                                                                                              
+                                                                                                                              
+                                                                                                       
+                  
     [DefaultExecutionOrder(44)]   // LateUpdate reads ZWorld.Events before CombatView (50) clears them
     public class GateBattery : MonoBehaviour
     {
@@ -45,7 +47,7 @@ namespace OpenZ
             var go = new GameObject("GateBattery"); DontDestroyOnLoad(go); go.AddComponent<GateBattery>();
         }
 
-        /// <summary>Capture kit F7 + number: 0 = gate battery; &gt; 0 = that showcase scene (no screenshots, no log, units stay).</summary>
+                                                                                                                                            
         public int showcase;
         public static readonly string[] ShowcaseNames = { "", "vehicles manoeuvre", "driver snipe + steal", "rocks + sandbags blasted",
             "flag capture", "blue fort falls", "bot vs bot 4x", "lone robot walks into the blue fort", "robot line-up close",
@@ -86,7 +88,7 @@ namespace OpenZ
             var bf = Find(o => o.Kind == ZKind.Building && o.Owner == Team.Blue && o.Type.StartsWith("fort"));
             if (bf == null) yield break;
             var p = WPos(bf); Rts(p, 55f); yield return Settle(2f);
-            Kill(bf);
+            Kill(bf);                                                                             // the fort's death = the shooter project's nuke (RulesView)
             yield return new WaitForSeconds(8f);
         }
 
@@ -122,9 +124,9 @@ namespace OpenZ
         {
             Running = true;
             yield return new WaitForSecondsRealtime(2f);
-            Application.targetFrameRate = 8; QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 8; QualitySettings.vSyncCount = 0;          // heat: L17 spiked to 80 C at 12 fps
             var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
-            if (urp) savedScale = urp.renderScale;
+            if (urp) savedScale = urp.renderScale;                                                                                                          
             string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             if (scene.ToLower().Contains("menu")) { level = "MENU"; yield return MenuPass(); }
             else
@@ -151,7 +153,7 @@ namespace OpenZ
 
         void Setup()
         {
-            outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../../work/records/gate", level));
+            outDir = OzProofWords.Records(Path.Combine("gate", level));
             Directory.CreateDirectory(outDir);
             var onlyPref = PlayerPrefs.GetString("oz_gate_only", "");
             if (onlyPref.Length > 0) { outDir = Path.Combine(outDir, "recheck_" + DateTime.Now.ToString("HHmm")); Directory.CreateDirectory(outDir); }   // time-stamped: cited evidence is never overwritten
@@ -202,7 +204,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ step runner
         IEnumerator Run(string name, Func<IEnumerator> body)
         {
-            // PlayerPrefs oz_gate_only = "water_wading,boarding": only these steps (re-checks after fixes, less heat)
+                                                                                                                      
             var only = PlayerPrefs.GetString("oz_gate_only", "");
             if (only.Length > 0 && Array.IndexOf(only.Split(','), name) < 0) { ++stepNo; yield break; }
             cur = new Step { n = ++stepNo, name = name, t0 = Time.unscaledTime, sim0 = W != null ? W.Time : 0 };
@@ -246,7 +248,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ capture
         IEnumerator Shot(string name)
         {
-            if (showcase > 0) yield break;                                                        // capture kit showcase: no screenshots
+            if (showcase > 0) yield break;                                                                                               
             yield return new WaitForEndOfFrame();
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
             string file = $"{cur.n:00}_{cur.name}" + (cur.frames.Count == 0 ? "" : "_" + (char)('a' + cur.frames.Count)) + (string.IsNullOrEmpty(name) ? "" : "_" + name) + ".png";
@@ -460,7 +462,7 @@ namespace OpenZ
             Clear();
         }
 
-        static readonly string[] VehicleList = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane" };
+        static readonly string[] VehicleList = { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane", ZMTank.Type };   // DV145: + the medium tank, last (index 3 stays the heavy tank)
 
         IEnumerator Vehicles(Vector2Int home)
         {
@@ -556,9 +558,9 @@ namespace OpenZ
             Check("FlagCaptured event", Count(ZEventType.FlagCaptured) >= 1);
         }
 
-        /// <summary>
-        /// stored, PLACE (placement mode, an invalid tile refused + its error sound, a valid tile), deploy (CannonPlaced, crew, view,
-        /// placed sound) and the cannon fires at an enemy squad.</summary>
+                                                                                                                                     
+                                                                                                                                      
+                                                                           
         IEnumerator CannonFlow(Vector2Int home)
         {
             var fac = Nearest(home, o => (o.Type == "robot_factory" || o.Type == "vehicle_factory") && o.Owner == Team.Red)

@@ -22,8 +22,8 @@ namespace OpenZ
         public static float PhoneLookTiltDeg = 28f, PhoneCallTiltDeg = 4f;
         /// <summary>Phone grip point along its height (0 = bottom, 1 = top): looking / at the ear.</summary>
         public static float PhoneGripLook = 0.2f, PhoneGripCall = 0.42f;
-        /// <summary>The fist counts as "at the ear" when it is more than this far (authored m) to the side of the head and more to the
-        /// side than in front of it; the call screen shows from that point (eased over PhoneCallEase s).</summary>
+                                                                                                                                       
+                                                                                                                   
         public static float PhoneCallSide = 0.16f, PhoneCallEase = 0.25f;
         /// <summary>Phone: the air kept between it and the head / chest / shoulder (authored m); the farthest it is pushed level off the
         /// head (authored m: less than the fist is wide, so it stays in the hand); the lowest point of its height the fist may end up
@@ -67,15 +67,15 @@ namespace OpenZ
 
         public static void Reset() { stats.Clear(); Live.Clear(); fits.Clear(); }
 
-        /// <summary>One held frame: `who` (robot type or "alan" / "brad"), `phase` (can_hold, can_sip, phone_look, phone_call), the
-        /// prop axis angle vs world up and the depth of the move (sip weight; the deepest frame's angle is kept).</summary>
+                                                                                                                                    
+                                                                                                                            
         public static void Note(int id, string who, string phase, float angle, float depth)
         {
             string key = who + "|" + phase;
             if (!stats.TryGetValue(key, out var s)) stats[key] = s = new Stat();
             s.n++; s.sum += angle; s.max = Mathf.Max(s.max, angle);
             if (depth >= s.deepW) { s.deepW = depth; s.atDeep = angle; }
-            Live[id] = $"{who} {phase} {angle:F1} deg (depth {depth:F2})";
+            if (!AnticDirector.FlyoverQuietNotes) Live[id] = $"{who} {phase} {angle:F1} deg (depth {depth:F2})";   // k75c3: no note string a frame while a flyover's hold runs 100+ antics
         }
 
         sealed class Fit { public int n, capped; public float max; }

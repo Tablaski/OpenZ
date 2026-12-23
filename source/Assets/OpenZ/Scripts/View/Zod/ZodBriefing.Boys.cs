@@ -1,11 +1,12 @@
-// OpenZ (GPL-3.0)
-//  - Every transmission (the level briefings, the victory / defeat punchlines, the idle barb, the nuke transmission, the menu
-//    greeting) opens on the backs of the two grunts in his HQ and pushes in to him (ZodStage.BeginBoys, ZodStage.Boys.cs): the
-//    push starts `boysLead` s after his first word and lasts `boysPushSeconds` (0.8). The tiny level-select quip window (136 x 102) keeps
-//    its close-up. Per-window switches below.
-//  - Play checks (an editor script while playing):
-//      return OpenZ.ZodBriefing.DebugBoys();                        state of the boys + the current opening
-//      return OpenZ.ZodBriefing.DebugBoysHold(true);                hold the opening frame (no push) for a screenshot; false = go on
+                                                                                                                                      
+                                                                                                                              
+                                                                                                                               
+                                                                                                                                          
+                                              
+                                                        
+                                                                                                            
+                                                                                                                                     
+                                                                                                                    
 using System;
 using System.IO;
 using UnityEngine;
@@ -56,7 +57,7 @@ namespace OpenZ
             return I.stage.BoysStatus() + (I.perf != null ? $" | line {I.perf.id} t={I.perf.t:F2}" : " | no line playing");
         }
 
-        /// <summary>Play check: hold the opening frame (true) for a screenshot, release it (false).</summary>
+                                                                                                              
         public static string DebugBoysHold(bool hold)
         {
             if (!I || !I.stage) return "no stage";

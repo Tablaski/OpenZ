@@ -4,22 +4,24 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// cuts a building's own model into a RUIN (every triangle below a jagged, blocky cut height: broken walls, corner towers left
-    /// standing taller) and a few BIG PARTS (the triangles above the cut, grouped by sector around the centre and by height band:
-    /// cells, rebuilt from the model). Every piece is double-sided (back faces with flipped normals), so a broken wall shows its
-    /// inside instead of turning invisible. Meshes stay in the source mesh space (a part's pivot is found from its bounds).
-    /// Sources, in order: baked meshes in Resources/OpenZ/Fractures/R_&lt;key&gt;_meshes.asset (OpenZ/Bake Building Ruins, build-safe),
-    /// else built at run time from the model when it is Read/Write (the fort FBX), else null (BuildingBreaker sinks the model).
-    /// Cached per building key; built during OpenZEnding's level-load prewarm, never at the moment of the death.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                                        
+                                                                                                                                
+                                                                                                                 
+                  
     public static class BuildingRuins
     {
         public sealed class Set
         {
             public Mesh ruin;
             public readonly List<Mesh> parts = new List<Mesh>();
-            public string source;                                                              // "baked" / "runtime"
+            public string source;                                                                                    
         }
 
         /// <summary>(cut base, jag amplitude, taller corners, sectors) as fractions of the model height.</summary>
@@ -37,7 +39,7 @@ namespace OpenZ
 
         static readonly Dictionary<string, Set> cache = new Dictionary<string, Set>();
 
-        /// <summary>The ruin + big parts for this building key; null when neither baked nor buildable (cached either way).</summary>
+                                                                                                                                     
         public static Set Get(string key, Mesh source)
         {
             if (cache.TryGetValue(key, out var s)) return s;
@@ -54,7 +56,9 @@ namespace OpenZ
                 else Debug.LogWarning($"[OpenZ] ruin {key}: model not Read/Write and no baked R_{key}_meshes (run OpenZ/Bake Building Ruins); the building sinks instead");
             }
             cache[key] = s;
+#if UNITY_EDITOR || OPENZ_DETAIL_LOG
             if (s != null) Debug.Log($"[OpenZ] ruin {key}: {s.source}, ruin {(s.ruin ? s.ruin.triangles.Length / 3 : 0)} tris, {s.parts.Count} big parts");
+#endif
             return s;
         }
 
@@ -148,7 +152,7 @@ namespace OpenZ
             return set.ruin ? set : null;
         }
 
-        /// <summary>A double-sided mesh from the chosen triangles (same submesh layout, so the building's materials fit).</summary>
+                                                                                                                                    
         static Mesh Make(string name, List<int>[] tris, Vector3[] v, Vector3[] n, Vector2[] uv, Color[] col, Vector4[] tan, int subs)
         {
             var map = new Dictionary<int, int>();
@@ -190,7 +194,7 @@ namespace OpenZ
             return m;
         }
 
-        /// <summary>The building's main model renderer: the largest mesh below root, the fort gun excluded (FortGunView tosses it).</summary>
+                                                                                                                                              
         public static MeshRenderer MainRenderer(Transform root)
         {
             MeshRenderer best = null; float bestV = 0f;

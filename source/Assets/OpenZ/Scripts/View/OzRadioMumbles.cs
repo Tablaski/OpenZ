@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The commander's comms window opens and closes with a short radio call. ZodBriefing.PlayStatic asks here for "open" and "close"
-    /// at every transmission: the menu greeting, the level-card remarks, the level briefing and the victory / defeat / nuke endings.
-    /// - Opening: the first opening call comms_static_open, as it always was.
-    /// - Closing: the first closing call comms_static_close stays the most common call (FirstCallShare of the closings, 1 in 2). The
-    ///   other closings draw one of eight urgent radio transmissions with mumbled words, comms_mumble_urgent_01 .. _08, from a
-    ///   shuffle bag: every call once before any comes back, never the same call twice in a row. The five spoken sign-offs
-    ///   comms_call_a .. comms_call_e stay in the folder, out of the draw.
-    /// - The seven radio mumbles without words (comms_radio_a .. comms_radio_g) stay in the folder, out of the draw while UseMumbles is
-    ///   off (the default). With it on they join the closings' bag, and they take the other half of the openings (a spoken sign-off
-    ///   never opens the window).
-    /// Every call: the radio band, static and squelch, 0.80-1.50 s, at the first calls'
-    /// loudness, so the window's own gain (ZodBriefing.staticEdgeDb) is unchanged. The mid-line static bursts keep their own clips.
-    /// Sound log: source ZodCameo, key comms_radio_open / comms_radio_close, the call's name, its kind, the volume.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                     
+                                                                              
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                           
+                                                                           
+                                                                                                                                        
+                                                                                                                                    
+                                  
+                                                                                        
+                                                                                                                                    
+                                                                                                                    
+                  
     public static class OzRadioMumbles
     {
         public const string Folder = "OpenZ/Zod/Sfx/";
@@ -29,7 +29,7 @@ namespace OpenZ
             "comms_mumble_urgent_05", "comms_mumble_urgent_06", "comms_mumble_urgent_07", "comms_mumble_urgent_08",
             "comms_radio_a", "comms_radio_b", "comms_radio_c", "comms_radio_d", "comms_radio_e", "comms_radio_f", "comms_radio_g",
         };
-        /// <summary>What each spoken call says (empty: no words, or the first calls).</summary>
+                                                                                                
         public static readonly string[] Words = { "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
 
         /// <summary>Extra variety: the seven mumbles join the draw. Off by default.</summary>
@@ -76,7 +76,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>The window's "open" / "close" call; null for anything else or when no take loads (the caller then plays its old clip).</summary>
+                                                                                                                                                     
         public static AudioClip Pick(string edge)
         {
             if (!Owns(edge)) return null;

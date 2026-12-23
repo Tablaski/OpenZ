@@ -4,13 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: the parrots keep away from the fort blast (the nuke's impact, <see cref="OpenZNukeStrike.LastImpactPoint"/>). At the impact
-    /// every parrot group within <see cref="BlastFleeRadius"/> takes off at once (its wing burst and calls) and leaves away from the blast,
-    /// and every flying parrot within it beats hard, climbs and flies out of <see cref="BlastKeepOut"/>. From then on, for the rest of the
-    /// level (the ending included), no flight path, landing spot or perch of a parrot comes within <see cref="BlastKeepOut"/> of the blast.
-    /// Counted for the checks: <see cref="BlastStatus"/> (how many fled, the closest any parrot came in the first 2 s and from 2 to 20 s).
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                           
+                  
     public sealed partial class JungleFauna
     {
         /// <summary>Keep-out circle round the blast (m), the radius that takes fright (m), the fastest a fleeing parrot flies (m/s), how much
@@ -80,8 +80,8 @@ namespace OpenZ
             Debug.Log($"[OpenZ] JungleFauna L16: the fort blast at ({at.x:F0}, {at.z:F0}): {BlastFledGroups} parrot groups ({BlastFledBirds} birds) and {BlastFledFlyers} flying parrots flee; nothing comes within {BlastKeepOut:F0} m of it from now on");
         }
 
-        /// <summary>A flying parrot's place this frame after the blast: never inside the keep-out circle (pushed out to its rim), the fled ones
-        /// climb for a while, and no bird moves faster than <see cref="BlastFleeSpeed"/> (so a bird inside dashes out instead of jumping).</summary>
+                                                                                                                                                
+                                                                                                                                                     
         Vector3 BlastFly(Flyer f, Vector3 p, float dt)
         {
             if (!BlastOn) return p;
@@ -122,8 +122,8 @@ namespace OpenZ
         /// <summary>A group that fled the blast leaves the screen first (no new spot for a while).</summary>
         bool BlastHolds(Group g) => BlastOn && blastGroups.Contains(g) && Time.time - BlastTime < BlastFleeSeconds;
 
-        /// <summary>K271: a group that fled the blast takes off and flies its first <see cref="BlastFastSeconds"/> at <see cref="BlastGroupSpeed"/>,
-        /// then eases back to its own speed over 3 s; any other group: its own speed.</summary>
+                                                                                                                                                     
+                                                                                                
         float BlastPace(Group g, float own) => BlastHolds(g) ? Mathf.Lerp(BlastGroupSpeed, own, Mathf.SmoothStep(0f, 1f, (Time.time - BlastTime - BlastFastSeconds) / 3f)) : own;
 
         /// <summary>One line for the checks.</summary>

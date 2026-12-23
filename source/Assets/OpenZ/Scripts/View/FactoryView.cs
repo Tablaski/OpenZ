@@ -7,10 +7,11 @@ namespace OpenZ
 {
     public enum FactoryDoorStyle { SplitSlide, RollUp }
 
-    /// <summary>
-    /// A rectangle on a imported building's front face, in FRACTIONS of the model's local bounds (Unity axes: x = local min.x
-    /// -> max.x, y = bottom -> top, z = back -> front; the door is on the +Z face). z = the surface depth there. Measured
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                          
+                                                                                                           
+                  
     [System.Serializable]
     public struct FacePatch
     {
@@ -19,12 +20,12 @@ namespace OpenZ
         public bool Valid => x.y > x.x && y.y > y.x;
     }
 
-    /// <summary>Door, lights, vents and ramp of one building model (robot factory, vehicle factory, fort). Tunable in the
-    /// FactoryViews inspector: the fractions follow the model whatever its scale; doorNudge / doorGrow are metres.</summary>
+                                                                                                                          
+                                                                                                                             
     [System.Serializable]
     public class FactoryDoorSpec
     {
-        public string key;                                  // "robot_factory", "vehicle_factory", "fort" (fort_front + fort_back)
+        public string key;                                                                                                        
         public FactoryDoorStyle style;
         public FacePatch door;                              // the door leaf / shutter area (z = the baked door surface)
         [Range(0, 1)] public float split = 0.5f;            // SplitSlide: where the two leaves meet (fraction of the model width)
@@ -34,7 +35,7 @@ namespace OpenZ
         public FacePatch[] windows;                         // glowing team windows (the model's blue glass)
         public FacePatch strip;                             // production progress strip (on the lintel)
         public Vector3[] vents;                             // smoke / steam vents (fractions x, y, z); [0] = the main one
-        public Vector2[] floor;                             // ramp / threshold top in front of the door: (z, y) fractions (tools/floor_profile.py)
+        public Vector2[] floor;                                                                                                                    
         public Color smokeColor = new Color(0.44f, 0.41f, 0.38f, 1f);
         public string doorTexture;                          // Resources path of the baked door texture
 
@@ -79,16 +80,16 @@ namespace OpenZ
         };
     }
 
-    /// <summary>
-    /// View of one producing building (fort, robot factory, vehicle factory), built as a sibling rig over the static model
-    /// (so TeamPaint and BuildingBreaker never touch it): a door panel carrying the baked door texture placed over the
-    /// model's own door (2-10 cm proud, no co-planar faces) that slides apart (robot factory, fort) or rolls up (vehicle
-    /// factory) over a dark opening; team-coloured beacons that blink while the Sim produces, glowing windows, a progress
-    /// strip on the lintel driven by ZObject.ProductionProgress, vent smoke, a warm light while the door is open, and the
-    /// exit staging: a new unit starts inside the opening and walks / rolls out along its Zod force-move path.
-    /// Timing is taken from the Sim only: the door opens doorLead sim-seconds before BFinal (never for cannons or at the
-    /// unit cap), stays open until the new squad / vehicle is out, then closes. View only: nothing here changes the Sim.
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                       
+                                                                                                                         
+                                                                                                                          
+                                                                                                                          
+                                                                                                               
+                                                                                                                         
+                                                                                                                         
+                  
     [DisallowMultipleComponent]
     public class FactoryView : MonoBehaviour
     {
@@ -97,10 +98,10 @@ namespace OpenZ
         public Transform Building { get; private set; }
         /// <summary>Door openness 0 (closed) .. 1 (open).</summary>
         public float Open { get; private set; }
-        /// <summary>The Sim is building a unit here and the owner is below the unit cap.</summary>
+                                                                                                   
         public bool Producing { get; private set; }
         public Bounds ModelBounds => mb;
-        /// <summary>Door opening in rig-local metres (rig = the building's position + yaw, +z = out of the door).</summary>
+                                                                                                                            
         public Vector3 DoorMin => doorMin;
         public Vector3 DoorMax => doorMax;
 
@@ -108,19 +109,23 @@ namespace OpenZ
         Bounds mb; Vector3 doorMin, doorMax; float panelZ, edgeZ;
         Transform leafA, leafB; Material matA, matB; float splitX;
         Renderer interior; Material interiorMat;
+        float interiorOpen = float.NaN;
+        bool lampsSteady, idleOwner, idleOpen, idleDamage;
+        Color idlePaint;
         Mesh lightMesh; MeshRenderer lightRenderer; readonly List<Color> cols = new List<Color>();
         int beaconFirst, beaconCount, windowFirst, windowCount, stripFirst, stripCount;
         Light doorLight;
-        Transform bay; Light bayLamp;
-        /// <summary>
+        Transform bay; Light bayLamp;                                                // bundle_exe2_gameplay (8): the interior bay + its work light
+        /// <summary>bundle_missed_3 B7: the modelled gate kit (GateKitView) replaces the door quads and the code-made bay when the
         /// building model carries it; gateDepth = metres from the door plane back to the lit inner portal (new units start there).</summary>
         GateKitView gate; float gateDepth;
         public GateKitView Gate => gate;
-        /// <summary></summary>
+                                                                                                
         public bool HasBay => bay;
         float[] ventTimer; float flashUnit = -10f, flashCannon = -10f; bool shown = true; float seed;
+                                                                                                                                            
         bool wasProducing; double lastLeft = -1; float burstLeft, burstNext; float lastUnitOut = -10f;
-        /// <summary>FS1 proof counters: chimney bursts started / their sounds.</summary>
+                                                                                         
         public static int ChimneyBursts, ChimneyBurstSounds;
         Vector3 exitDir = Vector3.forward;
         readonly List<Exit> exits = new List<Exit>();
@@ -156,11 +161,13 @@ namespace OpenZ
             }
             if (mgr.doors) BuildDoor();
             if (gate)
-            {
+            {   // bundle_missed_3 B7: the door opening / plane and the portal from the kit's markers (prefab-root metres -> rig-local)
                 Vector3 R(Vector3 p) => transform.InverseTransformPoint(Building.TransformPoint(p));
                 var dp = R(gate.DoorPoint); var ip = R(gate.InPoint);
                 gateDepth = Mathf.Max(0f, Vector3.Dot(dp - ip, exitDir));
+#if UNITY_EDITOR || OPENZ_DETAIL_LOG
                 Debug.Log($"[OpenZ Gates] {b.Type} #{b.Id}: door plane {dp}, portal {ip}, units start {gateDepth:F2} m deeper");
+#endif
             }
             BuildLights();
             ventTimer = new float[spec.vents != null ? spec.vents.Length : 0];
@@ -177,7 +184,7 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>Model bounds in the building root's local space (MeshFilter mesh bounds through their transforms).</summary>
+                                                                                                                                 
         static Bounds LocalBounds(Transform root)
         {
             bool any = false; var b = new Bounds();
@@ -198,6 +205,7 @@ namespace OpenZ
 
         void BuildDoor()
         {
+                                                                                                                                         
             // quads, no dark opening quad and no code-made FactoryInterior bay on top of it (no double walls, no z-fighting)
             gate = GateKitView.Bind(Building, Spec.key);
             if (gate) { ApplyDoor(0); return; }
@@ -209,9 +217,11 @@ namespace OpenZ
             var im = FactoryMeshes.Quad(new Vector3(doorMin.x - 0.004f * w, doorMin.y - 0.004f * h, doorMin.z + InteriorGap), new Vector3(doorMax.x + 0.004f * w, doorMax.y + 0.004f * h, doorMin.z + InteriorGap), Color.white);
             io.AddComponent<MeshFilter>().sharedMesh = im;
             var ir = io.AddComponent<MeshRenderer>(); ir.shadowCastingMode = ShadowCastingMode.Off;
+            interiorOpen = float.NaN;
             interiorMat = FactoryMeshes.InteriorMaterial(); ir.sharedMaterial = interiorMat; interior = ir;
             var tex = FactoryMeshes.DoorTexture(Spec);
             var baseMat = BuildingMaterial();
+            // bundle_exe2_gameplay (8): a real lit bay behind the door instead of the flat dark opening
             bay = FactoryInterior.Build(transform, Building, doorMin, doorMax, baseMat, out bayLamp);
             if (bay) ir.enabled = false;
             if (Spec.style == FactoryDoorStyle.RollUp)
@@ -236,7 +246,7 @@ namespace OpenZ
             return go.transform;
         }
 
-        /// <summary>The building's own TeamLit material (same shading as the model), or null.</summary>
+                                                                                                        
         Material BuildingMaterial()
         {
             foreach (var r in Building.GetComponentsInChildren<MeshRenderer>(true))
@@ -246,6 +256,7 @@ namespace OpenZ
 
         void BuildLights()
         {
+            lampsSteady = false;
             var verts = new List<Vector3>(); var tris = new List<int>(); cols.Clear();
             void Patch(FacePatch p, float shrink, float gap)
             {
@@ -311,7 +322,7 @@ namespace OpenZ
             }
             lastUnitOut = Time.time;
             StartChimneyBurst(false);                                                  // FS1: the exhaust burst (the unit-out sound below)
-            FactoryViews.Sound("factory_unit_out", transform.TransformPoint((doorMin + doorMax) * 0.5f), B.Id, B, 0f);   // hook only: RulesView plays "built"
+            FactoryViews.Sound("factory_unit_out", transform.TransformPoint((doorMin + doorMax) * 0.5f), B.Id, B, 0f);                                        
         }
 
         public void OnCannonStored() { flashCannon = Time.time; }
@@ -327,7 +338,7 @@ namespace OpenZ
             bool own = B.Owner != Team.Neutral;
             bool building = own && B.Building && B.CurUnit != null;
             bool cannon = building && ZBuildLists.IsCannon(B.CurUnit);
-            bool cap = own && W.UnitLimitReached(B.Owner);
+            bool cap = building && AtCapacity(W, B.Owner);
             Producing = building && !cap;
             double left = B.ProductionTimeLeft;
             bool soon = building && !cannon && !cap && left <= mgr.doorLead;
@@ -345,14 +356,33 @@ namespace OpenZ
             if (doorLight)
             {
                 float k = Open * Open * (3f - 2f * Open);
-                doorLight.enabled = k > 0.01f; doorLight.intensity = 2.4f * k * (0.92f + 0.08f * Mathf.PerlinNoise(seed * 10f, Time.time * 3f));
+                if (doorLight.enabled != (k > 0.01f)) doorLight.enabled = k > 0.01f;
+                if (k != 0f) doorLight.intensity = 2.4f * k * (0.92f + 0.08f * Mathf.PerlinNoise(seed * 10f, Time.time * 3f));
+                else if (doorLight.intensity != 0f) doorLight.intensity = 0f;
             }
-            if (interiorMat) interiorMat.SetColor(FactoryMeshes.BaseColorId, Color.Lerp(FactoryMeshes.InteriorDark, FactoryMeshes.InteriorLit, Open));
+            if (interiorMat && interiorOpen != Open)
+            {
+                interiorMat.SetColor(FactoryMeshes.BaseColorId, Color.Lerp(FactoryMeshes.InteriorDark, FactoryMeshes.InteriorLit, Open));
+                interiorOpen = Open;
+            }
             if (bayLamp)
             {   // the bay's work light comes up with the door (a faint glow stays while it is shut: nobody sees it)
                 float k = Mathf.Clamp01(Open * 1.6f);
-                bayLamp.enabled = k > 0.01f; bayLamp.intensity = 3.2f * k * (0.95f + 0.05f * Mathf.PerlinNoise(seed * 7f, Time.time * 2f));
+                if (bayLamp.enabled != (k > 0.01f)) bayLamp.enabled = k > 0.01f;
+                if (k != 0f) bayLamp.intensity = 3.2f * k * (0.95f + 0.05f * Mathf.PerlinNoise(seed * 7f, Time.time * 2f));
+                else if (bayLamp.intensity != 0f) bayLamp.intensity = 0f;
             }
+        }
+
+        // Match ZWorld.UnitCount, including dead units waiting for removal.
+        static bool AtCapacity(ZWorld world, Team owner)
+        {
+            if (!OzViewLoops.MinimapUnits) return world.UnitLimitReached(owner);
+            if (owner == Team.Neutral) return false;
+            int n = 0;
+            foreach (var o in world.UnitObjects)
+                if (o.Owner == owner && !o.IsFortDefender && ++n >= ZWorld.MAX_UNITS_PER_TEAM) return true;
+            return false;
         }
 
         Vector3 DoorWorld() => transform.TransformPoint((doorMin + doorMax) * 0.5f);
@@ -374,6 +404,7 @@ namespace OpenZ
         {
             if (on == shown) return;
             shown = on;
+            lampsSteady = false; interiorOpen = float.NaN;
             foreach (Transform c in transform) c.gameObject.SetActive(on);
         }
 
@@ -401,16 +432,22 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ lights
-        static Color Lin(Color srgb, float gain) { var c = srgb.linear * gain; c.a = 1f; return c; }
+        static Color Lin(Color linear, float gain) { var c = linear * gain; c.a = 1f; return c; }
 
         void UpdateLights(bool own, bool building, bool cannon, bool cap, double left)
         {
             if (lightRenderer && lightRenderer.enabled != mgr.lights) lightRenderer.enabled = mgr.lights;
-            if (!lightMesh || !mgr.lights) return;
-            float t = Time.time + seed * 3f;
-            var team = TeamColors.Of(B.Owner);
-            Color bright = Lin(team, 2.6f), mid = Lin(team, 1.1f), dim = Lin(team, 0.22f), off = new Color(0.035f, 0.035f, 0.04f, 1f);
+            if (!lightMesh || !mgr.lights) { lampsSteady = false; return; }
+            var paint = TeamColors.Of(B.Owner);
             bool dmg = B.MaxHealth > 0 && B.Health < B.MaxHealth * 0.4f && Mathf.PerlinNoise(seed * 7f, Time.time * 6f) < 0.3f;   // damaged: lights drop out
+            // Production, post-build flashes and damage flicker keep their original clock.
+            // Only reuse an idle, fully painted mesh when every color input still matches.
+            bool steady = !building && (stripCount == 0 || (Time.time - flashUnit >= 0.5f && Time.time - flashCannon >= 0.5f));
+            bool open = Open > 0.05f;
+            if (steady && lampsSteady && idleOwner == own && idleOpen == open && idleDamage == dmg && idlePaint.Equals(paint)) return;
+            float t = Time.time + seed * 3f;
+            var team = paint.linear;
+            Color bright = Lin(team, 2.6f), mid = Lin(team, 1.1f), dim = Lin(team, 0.22f), off = new Color(0.035f, 0.035f, 0.04f, 1f);
             float realLeft = (float)left / Mathf.Max(0.25f, game.gameSpeed);
             // beacons: alternate while producing, fast in the last 5 s, both on while the door is open, slow pulse at the unit cap
             for (int i = 0; i < beaconCount; i++)
@@ -455,6 +492,8 @@ namespace OpenZ
                 }
             }
             lightMesh.SetColors(cols);
+            lampsSteady = steady;
+            if (steady) { idleOwner = own; idleOpen = open; idleDamage = dmg; idlePaint = paint; }
         }
 
         void SetQuad(int q, Color c) { int v = q * 4; if (v + 3 >= cols.Count) return; cols[v] = cols[v + 1] = cols[v + 2] = cols[v + 3] = c; }
@@ -528,7 +567,7 @@ namespace OpenZ
         {
             visitors.Clear();
             if (!B.IsFort || !B.GetCreationMovePoint(out int gx, out int gy)) return false;
-            foreach (var o in game.World.Objects)
+            foreach (var o in OzViewLoops.MinimapUnits ? game.World.UnitObjects : game.World.Objects)
             {
                 if (!o.IsMobile || o.Waypoints.Count == 0 || o.Destroyed) continue;
                 var w = o.Waypoints[0];
@@ -558,7 +597,7 @@ namespace OpenZ
             var c = new Vector3((doorMin.x + doorMax.x) * 0.5f, 0f, doorMin.z);
             float halfW = (doorMax.x - doorMin.x) * 0.5f + Side;
             var wc = transform.TransformPoint(c);
-            foreach (var o in game.World.Objects)
+            foreach (var o in OzViewLoops.MinimapUnits ? game.World.UnitObjects : game.World.Objects)
             {
                 if (o.Destroyed || (o.Kind != ZKind.Robot && o.Kind != ZKind.Vehicle)) continue;
                 var sp = ZGame.PxToWorld(o.CenterX, o.CenterY);
@@ -609,7 +648,7 @@ namespace OpenZ
                 if (w > 0f) lp.x = Mathf.Lerp(lp.x, room <= 0f ? cx : Mathf.Clamp(lp.x, cx - room, cx + room), w);
             }
             var wp = transform.TransformPoint(lp);
-            if (straight && FloorAt(lp.z, out float fy, out float wr))
+            if (straight && !v.EntryDeck.Active && FloorAt(lp.z, out float fy, out float wr))
             {
                 float want = transform.TransformPoint(new Vector3(lp.x, fy, lp.z)).y - 0.03f;
                 if (want > wp.y) wp.y = Mathf.Lerp(wp.y, want, wr);
@@ -707,7 +746,7 @@ namespace OpenZ
             return m;
         }
 
-        /// <summary>The baked door texture (Resources, tools/door_textures.py) or a procedural stand-in.</summary>
+                                                                                                                   
         public static Texture2D DoorTexture(FactoryDoorSpec s)
         {
             if (doorTex.TryGetValue(s.key, out var t) && t) return t;
@@ -748,10 +787,10 @@ namespace OpenZ
             return tex;
         }
 
-        /// <summary>Door panel material: a copy of the building's own TeamLit material (identical shading) with the door texture
-        /// and no team recolour; else URP Lit. _Degreen keeps the building's value (1): the model de-greens leftover olive
-        /// tints on its own door, so the panel must too (the olive PAINT is already recoloured to the neutral paint in the
-        /// baked texture, tools/door_neutral.py), else the closed panel shows a green seam the model does not have.</summary>
+                                                                                                                                 
+                                                                                                                           
+                                                                                                                           
+                                                                                                                              
         public static Material DoorMaterial(Material building, Texture tex)
         {
             Material m;
@@ -766,6 +805,7 @@ namespace OpenZ
             if (m.HasProperty("_BaseColor")) m.SetColor(BaseColorId, Color.white);
             if (m.HasProperty("_TeamMode")) m.SetFloat("_TeamMode", 0f);
             if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
+                                                                                                                               
             // maps (fort v2: emission x2.6 at night, mask, normal), which the door panel's own UVs sampled at random: lit specks
             // all over the dark door. The panel has its own texture only: no atlas emission, mask or normal map.
             if (m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", null);

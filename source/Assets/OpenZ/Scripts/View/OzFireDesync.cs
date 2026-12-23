@@ -2,23 +2,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// A burning wreck draws its fire in bursts: every beat a few flame tongues and a short fire light (0.3 s, a steep
-    /// fall). Every wreck fire used the same fixed beat (0.25 s; the shuttle's three fires started within 0.15 s of each other on the
-    /// same frame-rounded beat, the fort cannon's pieces on the same frame), so their lights rose and fell together: the wreck
-    /// field blinked like one lamp. Each fire now keeps its own beat, drawn once per death from a seed (the same death draws the
-    /// same numbers again):
-    /// <list type="bullet">
-    /// <item>its own beat rate (x 0.75-1.25) and every beat jittered (x 0.8-1.2), so no two fires keep a common rhythm;</item>
-    /// <item>its own size (flame tongues x 0.85-1.15) and light (x 0.8-1.2 brighter, x 0.85-1.3 longer);</item>
-    /// <item>its own light flicker (phase and rate x 0.75-1.25; the pooled fire lights used the slot's fixed phase);</item>
-    /// <item>a staggered start (0-0.6 s) and burn-out (the shuttle's main fire 1 s earlier to 0.4 s later, the others +-1.2 s);</item>
-    /// <item>the ember rim on the cut edges of the shuttle's pieces: its own phases and rates (both waves were shared).</item>
-    /// </list>
-    /// Users: the shuttle's pieces (OzShuttleBreakup.FireBeat.cs), the fort cannon's pieces (OzFortGunBreakup.FireBeat.cs), the
-    /// vehicle / cannon wrecks (UnitView.Deaths), the burning pieces of a vehicle that broke apart (WreckPieces), the burning ruins' light (OzRuinFires), the fort's wrecked cannon mount
-    /// (FortGunMount). The fire light takes its style in OpenZFxPlayer.FireBeat.cs. Nothing here allocates per frame.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                               
+                                                                                                                                 
+                            
+                            
+                                                                                                                               
+                                                                                                                
+                                                                                                                            
+                                                                                                                                       
+                                                                                                                               
+               
+                                                                                                                                
+                                                                                                                                                                                          
+                                                                                                                      
+                  
     public static class OzFireDesync
     {
         /// <summary>Tuning switch for side-by-side checks: false = every fire on the old common beat again.</summary>

@@ -3,11 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// born inside a building's footprint (factory / fort creation point) is drawn at <see cref="ExitStartScale"/> and grows smoothly to
-    /// full size as its drawn centre leaves that footprint (by how deep inside it still is, eased, never shrinking again); safety: full
-    /// size after <see cref="ExitMaxSeconds"/>. The sim, pick boxes and paths are unchanged.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                        
+                                                                                             
+                  
     public partial class UnitView
     {
         public const float ExitStartScale = 0.87f, ExitMaxSeconds = 15f;
@@ -16,23 +17,23 @@ namespace OpenZ
         public const float ExitDoorAirM = 0.08f, ExitMinScale = 0.62f, ExitGrowRunM = 2.5f;
         /// <summary>Check: the smallest doorway fit scale used so far and how many exits needed one below 1.</summary>
         public static float ExitFitMin = 1f; public static int ExitFitted;
-        /// <summary>Proof: vehicles that started the grow / finished it.</summary>
+                                                                                   
         public static int ExitGrowStarted, ExitGrowDone;
-        /// <summary>Check: vehicles whose hull was held on the door axis / released, and the largest turn (deg) the path steering asked
-        /// for while a hull was held.</summary>
+                                                                                                                                        
+                                                
         public static int ExitStraightStarted, ExitStraightDone; public static float ExitStraightMaxOffDeg;
-        /// <summary>Proof: the scale factor this view draws at now (1 = full).</summary>
+                                                                                         
         public float ExitScaleNow => exitGrowing ? exitCur : 1f;
 
         bool exitGrowing; float exitCur = 1f, exitDepth0, exitAge; Vector3 exitBase = Vector3.one; ZObject exitFrom;
         bool exitStraight; float exitYaw, exitStraightAge;
         bool exitDoor, exitLane; Vector3 exitDir, exitDrawn; float exitRear, exitDoorAlong, exitFit = ExitStartScale;
-        /// <summary>Check: units the building push-out left alone while they were on their exit move.</summary>
+                                                                                                                
         public static int ExitLaneSkips;
 
-        /// <summary>True while this unit (vehicle or robot) is still on the exit move out of the building that made it. The view's
-        /// building push-out skips it: inside the vehicle factory it shoved a new hull up to 3 m to the side, so the hull slid
-        /// through a door post as soon as it was past the door.</summary>
+                                                                                                                                   
+                                                                                                                               
+                                                                          
         bool ExitInside()
         {
             if (!exitLane) return false;
@@ -64,7 +65,7 @@ namespace OpenZ
                 if (b.Kind == ZKind.Building && !b.Destroyed && !b.IsBridge && b.Contains(cx, cy)) { exitFrom = b; break; }
             if (exitFrom == null) return;
             exitLane = true;
-            if (Obj.Kind != ZKind.Vehicle) return;
+            if (Obj.Kind != ZKind.Vehicle) { EvilExitBind(); return; }                         // 1.3 row 78: EvilZod out of a fort's gate grows like a vehicle (View/UnitView.EvilExitGrow.cs); every other robot as before
             exitDepth0 = Mathf.Max(0.5f, Depth(transform.position));
             exitBase = transform.localScale; exitAge = 0f; exitCur = ExitStartScale; exitGrowing = true;
             transform.localScale = exitBase * exitCur;
@@ -77,6 +78,7 @@ namespace OpenZ
         /// below ExitMinScale; a hull that fits keeps its full size) and grows back only when its tail is through the door.</summary>
         void ExitDoorFit()
         {
+            if (ExitFitBind()) return;                                                            // k93, item 150: the modelled gate's profile, width and height (View/UnitView.ExitFit.cs)
             if (!exitStraight || !ExitDoorOf(exitFrom.Type, out float doorW, out float inset)) return;
             exitDir = Quaternion.Euler(0f, exitYaw, 0f) * Vector3.forward; bool alongX = Mathf.Abs(exitDir.x) > Mathf.Abs(exitDir.z);
             transform.localScale = exitBase;                                                     // measured at full size, on the door axis
@@ -99,8 +101,8 @@ namespace OpenZ
             if (exitFit < 0.999f) { ExitFitted++; ExitFitMin = Mathf.Min(ExitFitMin, exitFit); }
         }
 
-        /// <summary>A vehicle born inside a building starts with its hull on the door axis (creation point -> exit point; the repair
-        /// bay: centre -> entrance) and keeps it there while the exit move runs (ExitHull).</summary>
+                                                                                                                                     
+                                                                                                      
         void ExitStraightBind()
         {
             int ax = 0, ay = 0, bx = 0, by = 0;
@@ -124,7 +126,7 @@ namespace OpenZ
             exitStraightAge += dt;
             bool exiting = false;
             if (Obj != null) foreach (var w in Obj.Waypoints) { exiting = w.mode == WpMode.ForceMove; break; }
-            if (!exiting || exitFrom == null || exitFrom.Destroyed || exitStraightAge > ExitMaxSeconds) { exitStraight = false; ExitStraightDone++; return steer; }
+            if ((!exiting && !ExitTailInGate()) || exitFrom == null || exitFrom.Destroyed || exitStraightAge > ExitMaxSeconds) { exitStraight = false; ExitStraightDone++; return steer; }   // k102: held until the drawn tail has left the gate (View/UnitView.ExitFit.K102.cs)
             ExitStraightMaxOffDeg = Mathf.Max(ExitStraightMaxOffDeg, Mathf.Abs(Mathf.DeltaAngle(steer, exitYaw)));
             if (hullSteer != null) hullSteer.Adopt(exitYaw);
             return exitYaw;
@@ -149,6 +151,7 @@ namespace OpenZ
 
         void ExitGrowStep(float dt)
         {
+            if (exitProfiled) { EvilExitFrame(); ExitFitStep(dt); EvilExitDone(); return; }   // k93, item 150: grown up to the gate's ceiling (View/UnitView.ExitFit.cs); 1.3 row 78: EvilZod's drawn place and finish (View/UnitView.EvilExitGrow.cs)
             exitAge += dt;
             float k = exitFrom == null || exitFrom.Destroyed || exitAge > ExitMaxSeconds ? 1f
                 : exitDoor ? Mathf.Clamp01((Vector3.Dot(exitDrawn, exitDir) - exitRear * exitCur - exitDoorAlong) / ExitGrowRunM)   // the drawn tail through the door first

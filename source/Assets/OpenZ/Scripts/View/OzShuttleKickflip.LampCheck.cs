@@ -7,21 +7,21 @@ using System.Text;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K344 (test only, never in a player build): the drawn shuttle read from the project's own model files, in the ship's root space, and
-    /// ray and cone tests against it. The counted check (Editor/OzShuttleKickflipCount.cs, also outside the editor) and the Play proof
-    /// (View/OzShuttleKickflipProof.cs, K5 at night) count with it every frame in which a lamp's drawn beam passes through the ship.
-    /// <list type="bullet">
-    /// <item>The parts in a beam's way in flight: the hull (with the door kit's doorway, and the plain hull as well: the union is the safe
-    /// side), the two engine pods, the four legs (from Models/L16/Shuttle/L16_Shuttle.fbx); the lift nozzles, the two belly lamp housings,
-    /// the closed ramp leaf and the bay (the door kit, Resources/OpenZ/Vehicles/L16_ShuttleKit.fbx); and, for the belly lamps, the nose
-    /// searchlight's head (its drum and yoke inside 0.25 m of the drum's pivot, its post up to the hull: spheres).</item>
-    /// <item>The model files are Blender exports (Z up, the model node turned -90 deg about x): root = (-x, z, -y); the door kit's markers
-    /// (MK_Search_L / _R ...) are read the same way.</item>
-    /// <item>A probe per lamp: every triangle's angular cap seen from the lamp (widened for a beam that starts up to `reach` m in front of it)
-    /// sorted into 5 deg bins of directions, so a ray only meets the triangles of its own bin.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                       
+                                                                                                                                     
+                            
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                          
+                                                                                                                                           
+                                                            
+                                                                                                                                               
+                                                                                                      
+               
+                  
     public sealed class OzKickflipShipModel
     {
         public const string ShipFbx = "Assets/OpenZ/Models/L16/Shuttle/L16_Shuttle.fbx", KitFbx = "Assets/OpenZ/Resources/OpenZ/Vehicles/L16_ShuttleKit.fbx";

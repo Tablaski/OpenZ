@@ -26,35 +26,37 @@ namespace OpenZ.Sim
         public double time, phase;
     }
 
-    /// <summary>
-    /// board a squad in ONE tick at the ramp foot and let a squad out in one tick onto its back slots (DV15's passenger rule); the view then
-    /// walks each figure up or down the ramp at the moments the rules give (ZObject.ShuttleFootTimes). Before this rule a kill in those few
-    /// seconds took the whole boarding squad (some still drawn walking to the ramp) and left every exiting robot alive (some still drawn on
-    /// their seats). Now the rules agree with what is drawn:
-    ///  * Walking IN: member k reaches the ramp foot at ShuttleFootTimes[k] and passes the doorway (into the bay) <see cref="ZWorld.ShuttleBoardDoorSec"/>
-    ///    later (the view times its walk up the ramp to that). Destroyed before that moment, it SURVIVES: it is made again as a normal robot
-    ///    (its type, its hit points, a hero as himself) standing on the ground on the back axis behind the wreck (back slots 1, 2 ..: clear of
-    ///    the hull and the ramp, in the order they walked), with no order; together the saved make one squad (the first in the file leads;
-    ///    a hero leads by his rank). Only the members past the doorway are lost with the ship. The squad's grenade pool goes with the saved
-    ///    when the squad's leader is among them; a saved pilot-to-be (the leader of a squad that took an EMPTY ship) brings his rank back.
-    ///  * Walking OUT: member k leaves its seat at ShuttleFootTimes[k] - ZWorld.ShuttleRampOutSec and reaches the doorway
-    ///    <see cref="ZWorld.ShuttleExitDoorSec"/> later. Destroyed before that moment (still seated or walking down the aisle) it is lost with
-    ///    the ship (its robot is taken off the map at once, one ZWorld.ShuttleLostCrew row for the view's body); in the doorway, on the ramp
-    ///    or already on the ground it lives (it stands on its back slot: a normal unit).
-    ///  * Everything else is unchanged: a kill in the air, before the squad got to the ramp foot or after it sat down, a kill with nobody on
-    ///    the ramp: everyone aboard is lost, robots outside live. Deterministic: sim time and the rules' foot schedule only; one
-    ///    <see cref="ZShuttleDoorwayRow"/> per robot of the file for the view (it walks a saved figure on to its robot, throws a lost one out
-    ///    with the pieces).
-    /// Switch: <see cref="ZWorld.ShuttleDoorwayDeviation"/> (on; off = DV118 as it was). Matters only while DV118 makes shuttles.
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                            
+                                                             
+                                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                          
+                                                                                                                                               
+                                                                                                                                             
+                                                                                         
+                                                                                                                                             
+                                                                                                                                 
+                                                                                                                                              
+                            
+                                                                                                                                  
+                  
     public sealed partial class ZWorld
     {
         /// <summary>DV126 switch (on; off = everyone listed aboard is lost, every robot let out lives, as before).</summary>
         public static bool ShuttleDoorwayDeviation = true;
-        /// <summary>From the ramp foot to the doorway (walking in) and from the seat to the doorway (walking out), seconds: the view times
-        /// the walks to these moments (View/BoardingView.ShuttleDoorway.cs). Set to the walks' own pace on the kit's ramp (2.51 m from the
-        /// 0.13 s + the ramp at 2.35 m/s 1.07 s + the doorway 0.3 s, 1.5 s (was 1.6); out = up from the bench 0.45 s + the aisle at 2.0 m/s,
-        /// 0.65 - 1.35 s fitted to 0.9 s (was 1.0) within the 2.5 s down to the foot (was 3.2).</summary>
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                             
+                                                                                                          
         public const double ShuttleBoardDoorSec = 1.5, ShuttleExitDoorSec = 0.9;
         /// <summary>The rows of the robots in a ramp's file when its ship was destroyed (at most 64; seq counts up).</summary>
         public readonly List<ZShuttleDoorwayRow> ShuttleDoorwayRows = new List<ZShuttleDoorwayRow>();
@@ -121,6 +123,7 @@ namespace OpenZ.Sim
                 for (int j = i; j > 0 && ZHeroSeat.Rank(order[j].seat) < ZHeroSeat.Rank(order[j - 1].seat); j--) { var t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
             var lead = CreateRobotGroup(string.IsNullOrEmpty(order[0].type) ? "grunt" : order[0].type, o.LocX, o.LocY, team, order.Count);
             var squad = new List<ZObject> { lead }; squad.AddRange(lead.Minions);
+            EvilSeatOut(o, lead);                                                                          // DV161: saved on the ramp, his rank and clocks with him (Sim/ZEvilZod.cs)
             var hp = new List<int>(); var seats = new List<ZHeroSeat>();
             foreach (var s in order) { hp.Add(s.hp); seats.Add(s.seat); }
             if (seats.Exists(x => x != null))

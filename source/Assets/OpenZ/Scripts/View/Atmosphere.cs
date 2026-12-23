@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 
 namespace OpenZ
 {
@@ -14,7 +16,7 @@ namespace OpenZ
     [ExecuteAlways]
     public class Atmosphere : MonoBehaviour
     {
-        public enum Preset { Desert, City, Jungle }
+        public enum Preset { Desert, City, Jungle, Volcanic }
         public Preset preset = Preset.Desert;
         public DayNight dayNight;
         [Tooltip("Parent of DEC_*lamp* objects (the environment root)")] public Transform lampRoot;
@@ -40,19 +42,22 @@ namespace OpenZ
             IdRect = Shader.PropertyToID("_FogMapRect"), IdMask = Shader.PropertyToID("_FogWaterMask"),
             IdLamps = Shader.PropertyToID("_FogLamps"), IdLampCols = Shader.PropertyToID("_FogLampColors"),
             IdLampCount = Shader.PropertyToID("_FogLampCount"), IdShimmer = Shader.PropertyToID("_ShimmerAmount");
-        static readonly int IdLowMode = Shader.PropertyToID("_LowFogMode"), IdLowBanks = Shader.PropertyToID("_LowFogBanks"),
+        static readonly int IdLowMode = Shader.PropertyToID("_LowFogMode"), IdLowBanks = Shader.PropertyToID("_LowFogBanks"),   // audit_E VX6
             IdLowShape = Shader.PropertyToID("_LowFogShape");
+        // l17_night_fog_read: the City (L17) bank look. Statics, so Play can tune them without a rebuild (execute_code), then copy the values here.
         static readonly int IdLowBanks2 = Shader.PropertyToID("_LowFogBanks2");
         public static float BankDensity = 0.075f;      // x mystery (night 1, dawn / dusk less): extinction per metre at the floor
-        public static float BankLand = 0.45f, BankWater = 2.0f;           // density factor over land (car park, streets) / over water (canal, harbour)
+        public static float BankLand = 0.303f, BankWater = 1.53f;           // density factor over land (car park, streets) / over water (canal, harbour)
         public static float BankLandDepth = 2.4f, BankWaterDepth = 4.0f;  // bank top in the cores (m); units stand out of the land banks
-        public static float BankScale = 0.052f, BankThreshold = 0.53f, BankSoftness = 0.14f;
+        // A broad transition keeps the half-covered banks without hard, black voids along the canals.
+        public static float BankScale = 0.052f, BankThreshold = 0.402f, BankSoftness = 0.346f;
         public static float BankDrift = 0.7f, BankDetail = 0.36f, BankDetailScale = 2.31f;  // drift x wind (~0.9 m/s), wisp octave share / scale
         public static float NightHaze = 0.00045f;     // City haze at night (was 0.0012: a uniform blue-grey veil); the banks carry the night fog
-        public static float SkyFloorY = -1.7f;        // the depthless L17 sea skirt plane (SKIRT y in L17_CarPark.unity = OpenZSetup city -1.7)
-        /// <summary>A/B reference only (FogReadCheck): 0 normal, 1 banks off (haze on), 2 the whole atmosphere pass off. Not a shipped switch.</summary>
+        public static float SkyFloorY = -1.7f;                                                                                                  
+                                                                                                                                                         
         public static int DebugFog = 0;
         const int MaxLamps = 8;
+        // task_performance_pass: ids for the globals that were set by name every frame, and the nearest-lamp scratch (no LINQ per frame)
         static readonly int IdHorizonColor = Shader.PropertyToID("_HorizonColor"), IdHorizonStart = Shader.PropertyToID("_HorizonStart"),
             IdHorizonEnd = Shader.PropertyToID("_HorizonEnd"), IdSmoothness = Shader.PropertyToID("_Smoothness");
         readonly float[] nearD = new float[MaxLamps]; readonly int[] nearI = new int[MaxLamps];
@@ -61,6 +66,7 @@ namespace OpenZ
         readonly List<Vector3> lamps = new List<Vector3>();
         readonly Vector4[] lampPos = new Vector4[16], lampCol = new Vector4[16];
         ParticleSystem sand; readonly List<ParticleSystem> devils = new List<ParticleSystem>(); readonly List<Vector3> devilDir = new List<Vector3>();
+        Gradient sandFade;                                                                           // 1.5 kit dust_devils_quality: kept for BuildDevils (the old devils when the lit ones cannot be drawn)
 
         [System.Serializable] class MapJson { public int width, height; public int[] classes; }
 
@@ -72,15 +78,93 @@ namespace OpenZ
                 foreach (Transform t in lampRoot)
                     if (t.gameObject.activeInHierarchy && t.name.ToLowerInvariant().Contains("lamp")) lamps.Add(t.position + Vector3.up * 3.6f);
             if (Application.isPlaying && particles && preset == Preset.Desert) BuildDesertParticles();
+            if (Application.isPlaying && particles && preset == Preset.Volcanic) OzVolcanicAir.BuildParticles(transform, ParticleMat());   // level 7: ash motes and embers
         }
 
-        void OnDisable() { Shader.SetGlobalFloat(IdEnabled, 0); }
+        // An optional 3 MiB cache for the procedural haze. Rebase in noise
+        // space, not in camera space, so panning never causes a field update.
+        RenderTexture lattice;
+        ComputeShader fill;
+        bool unsupported;
+        int fillKernel;
+        readonly Vector4[] latticeOrigins = new Vector4[3];
+        Vector4 center;
+        static readonly int Grid = Shader.PropertyToID("_OzFogGrid"), Center = Shader.PropertyToID("_OzGridCenter"),
+            Grid0 = Shader.PropertyToID("_OzGridLo0"), Grid1 = Shader.PropertyToID("_OzGridLo1"),
+            Grid2 = Shader.PropertyToID("_OzGridLo2"), FogShift = Shader.PropertyToID("_OZFogShift");
+        void OnDisable()
+        {
+            Shader.SetGlobalFloat(IdEnabled, 0);
+            ReleaseGrid();
+        }
+
+        void ReleaseGrid()
+        {
+            center = Vector4.zero;
+            Shader.SetGlobalVector(Center, center);
+            if (!lattice) return;
+            if (Shader.GetGlobalTexture(Grid) == lattice) Shader.SetGlobalTexture(Grid, null);
+            lattice.Release();
+            Destroy(lattice);
+            lattice = null;
+        }
+
+        void UpdateGrid()
+        {
+            if (unsupported || !Application.isPlaying || !ZGame.I || ZGame.I.World == null) return;
+            if (!lattice || !lattice.IsCreated())
+            {
+                if (lattice) ReleaseGrid();
+                unsupported = true;
+                const GraphicsFormat format = GraphicsFormat.R32_SFloat;
+                if (!SystemInfo.supportsComputeShaders || !SystemInfo.supports3DTextures ||
+                    SystemInfo.maxTexture3DSize < 192 ||
+                    !SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.LoadStore) ||
+                    !SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Linear)) return;
+                fill = Resources.Load<ComputeShader>("OpenZ/FogLattice");
+                if (!fill || !fill.HasKernel("Fill")) return;
+                fillKernel = fill.FindKernel("Fill");
+                if (!fill.IsSupported(fillKernel)) return;
+                lattice = new RenderTexture(64, 64, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear)
+                {
+                    name = "OpenZ haze lattice", dimension = TextureDimension.Tex3D, volumeDepth = 192,
+                    filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
+                    enableRandomWrite = true, useMipMap = false, autoGenerateMips = false
+                };
+                if (!lattice.Create()) { ReleaseGrid(); return; }
+                unsupported = false;
+            }
+            var map = ZGame.I.World.Map;
+            var wind = (Vector3)Shader.GetGlobalVector(IdWind);
+            var shift = (Vector3)Shader.GetGlobalVector(FogShift);
+            var scale = Shader.GetGlobalFloat(IdNoiseScale);
+            // 16 simulation pixels per two-metre tile. Center above the playfield.
+            var focus = (new Vector3(map.WidthPix / 16f, 50f, -map.HeightPix / 16f) + wind * Time.time + shift) * scale;
+            if (center.w < 0.5f || ((Vector3)center - focus).sqrMagnitude > 4f)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    var q = i == 0 ? focus : i == 1 ? focus * 2.03f + Vector3.one * 11.7f : focus * 4.1f + Vector3.one * 3.1f;
+                    latticeOrigins[i] = new Vector4(Mathf.Floor(q.x)-31, Mathf.Floor(q.y)-31, Mathf.Floor(q.z)-31, 0);
+                }
+                fill.SetVectorArray("_Origins", latticeOrigins);
+                fill.SetTexture(fillKernel, "_Out", lattice);
+                fill.Dispatch(fillKernel, 8, 8, 48);
+                center = new Vector4(focus.x, focus.y, focus.z, 1f);
+                Shader.SetGlobalTexture(Grid, lattice);
+                Shader.SetGlobalVector(Grid0, latticeOrigins[0]);
+                Shader.SetGlobalVector(Grid1, latticeOrigins[1] - new Vector4(0,0,64,0));
+                Shader.SetGlobalVector(Grid2, latticeOrigins[2] - new Vector4(0,0,128,0));
+            }
+            Shader.SetGlobalVector(Center, center);
+        }
 
         void BuildWaterMask()
         {
             var ta = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
             if (!ta) return;
             var m = JsonUtility.FromJson<MapJson>(ta.text);
+            // audit_E VX6: RG. R = water (the old mask, unchanged), G = soft proximity to water: two 11-tile box blurs (about 22 m wide)
             // x 2.5, so the L17 fog banks thin out smoothly from the canal / harbour instead of ending at the quay line
             waterMask = new Texture2D(m.width, m.height, TextureFormat.RG16, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
             int W = m.width, H = m.height;
@@ -97,7 +181,7 @@ namespace OpenZ
             Shader.SetGlobalVector(IdRect, new Vector4(0, -m.height * 2, m.width * 2, m.height * 2));
         }
 
-        /// <summary></summary>
+        /// <summary>audit_E VX6: separable box blur of radius r (tiles), edges clamped.</summary>
         static float[] BoxBlur(float[] src, int w, int h, int r)
         {
             var tmp = new float[w * h]; var dst = new float[w * h]; float n = 2 * r + 1;
@@ -136,7 +220,21 @@ namespace OpenZ
             Shader.SetGlobalColor(IdHorizonColor, RenderSettings.fogColor.linear);   // = camera background (DayNight)
             Shader.SetGlobalFloat(IdHorizonStart, 250f); Shader.SetGlobalFloat(IdHorizonEnd, 1100f);
             float lampK = 0;
-            if (preset == Preset.Desert)
+            if (OzFrontier.Active)
+            {
+                Shader.SetGlobalFloat(IdNoiseScale, .019f);
+                Shader.SetGlobalFloat(IdNoiseAmount, .27f);
+                Shader.SetGlobalVector(IdWind, new Vector4(.58f, 0, .24f, 0));
+                Shader.SetGlobalFloat(IdG, .38f);
+                Shader.SetGlobalFloat(IdLow, 0f);
+                Shader.SetGlobalFloat(IdLowH, 2.5f);
+                Shader.SetGlobalFloat(IdLowW, 3f);
+                Shader.SetGlobalFloat(IdLowMode, -1f);
+                Shader.SetGlobalFloat(IdShimmer, 0f);
+                lampK = night;
+                OzFrontier.Active.Air(night,golden);
+            }
+            else if (preset == Preset.Desert)
             {
                 Color dust = new Color(1.0f, 0.86f, 0.66f), purple = new Color(0.78f, 0.66f, 1.0f);
                 Shader.SetGlobalColor(IdColor, Color.Lerp(dust, purple, blue * 0.8f));
@@ -147,12 +245,14 @@ namespace OpenZ
                 Shader.SetGlobalFloat(IdSun, Mathf.Lerp(1.0f, 1.9f, golden));            // god rays through the canyon
                 Shader.SetGlobalFloat(IdG, Mathf.Lerp(0.35f, 0.65f, golden));
                 Shader.SetGlobalFloat(IdLow, 0.05f * blue); Shader.SetGlobalFloat(IdLowH, 2.5f); Shader.SetGlobalFloat(IdLowW, 3f);
-                Shader.SetGlobalFloat(IdLowMode, 0f);
-                Shader.SetGlobalFloat(IdShimmer, 0f);
+                Shader.SetGlobalFloat(IdLowMode, -1f);   // Analytically integrate the thin river mist, even from a high camera.
+                Shader.SetGlobalFloat(IdShimmer, 0f);                                                                                                        
                 lampK = night * 0.6f;
                 UpdateDesertParticles(1 - night * 0.7f);
             }
+            else if (preset == Preset.Volcanic) lampK = OzVolcanicAir.Apply(t, night, golden, blue);   // level 7: its own air (OzVolcanicAir.cs)
             else if (preset == Preset.Jungle) lampK = OzJungleAir.Apply(this, t, night, golden, blue);   // level 16: its own air (OzJungleAir.cs)
+            else if (OzArcticAir.Live) lampK = OzArcticAir.Apply(t, night, golden, blue);   // 1.6 kit l10_u4: level 10's arctic air (OzArcticAir.cs; switch OzL10Weather.On)
             else
             {
                 Shader.SetGlobalColor(IdColor, Color.Lerp(new Color(0.86f, 0.88f, 0.9f), new Color(0.62f, 0.68f, 0.8f), night));
@@ -162,13 +262,14 @@ namespace OpenZ
                 Shader.SetGlobalVector(IdWind, new Vector4(1.2f, 0, 0.6f, 0));             // slow drift over the canal
                 Shader.SetGlobalFloat(IdSun, 1.0f); Shader.SetGlobalFloat(IdG, 0.4f);
                 float mystery = Mathf.Max(night, golden * 0.35f + blue * 0.7f);
+                                                                                                                                             
                 // old 0.14 to 0.4 is the banned milky wash). Wind-scrolled FBM patches (~45 m) with clear gaps; ~5.5 m deep over the canal /
                 // harbour with a soft falloff from the water (mask G), thin (1.6 m, 0.35x) over the car park and streets; lit by the moon
                 // in-scatter and the FogLampSource lamps; capped by _MinTransmittance. Same night / dawn curve as before: no pop.
                 // l17_night_fog_read: readable banks at the RTS camera (see AtmosphereFullscreen LowBankStep for the why). Same mystery curve:
                 // continuous in the time of day (no pop), 0 by day.
                 Shader.SetGlobalFloat(IdLow, BankDensity * mystery); Shader.SetGlobalFloat(IdLowH, BankLandDepth); Shader.SetGlobalFloat(IdLowW, BankWater);
-                Shader.SetGlobalFloat(IdLowMode, 1f);
+                Shader.SetGlobalFloat(IdLowMode, 2f); // city, use independent wind axes for the two bank scales
                 Shader.SetGlobalVector(IdLowBanks, new Vector4(BankScale, BankThreshold, BankSoftness, BankWaterDepth));   // bank scale 1/m, cover threshold, softness, depth over water (m)
                 Shader.SetGlobalVector(IdLowShape, new Vector4(BankLand, outsideWater >= 0f ? outsideWater : 0.6f, 0.06f, 0.5f));   // land density, outside water, water cover bonus, band step share
                 Shader.SetGlobalVector(IdLowBanks2, new Vector4(BankDrift, BankDetail, SkyFloorY, BankDetailScale));
@@ -181,7 +282,7 @@ namespace OpenZ
             int n = 0;
             if (FogLampSource != null) n = Mathf.Min(FogLampSource(c, lampPos, lampCol), lampPos.Length);   // night package
             else if (lampK > 0.01f)
-            {
+            {   // task_performance_pass: was lamps.OrderBy(dist).Take(8) every frame (a sort + 3 allocations); an insertion top-8 gives the
                 // same lamps in the same order (OrderBy is stable: equal distances keep the list order, and so does this)
                 int nk = 0;
                 for (int li = 0; li < lamps.Count; li++)
@@ -201,6 +302,16 @@ namespace OpenZ
             }
             Shader.SetGlobalVectorArray(IdLamps, lampPos); Shader.SetGlobalVectorArray(IdLampCols, lampCol);
             Shader.SetGlobalFloat(IdLampCount, n);
+            if (!unsupported && Application.isPlaying)
+            {
+                try { UpdateGrid(); }
+                catch (System.Exception ex)
+                {
+                    unsupported = true;
+                    ReleaseGrid();
+                    Debug.LogWarning("[OpenZ] Haze cache unavailable. Using procedural fog. " + ex.Message);
+                }
+            }
             if (DebugFog == 1) Shader.SetGlobalFloat(IdLow, 0f);                          // l17_night_fog_read A/B: banks off (OzWeather's rain x keeps 0)
             else if (DebugFog >= 2) Shader.SetGlobalFloat(IdEnabled, 0f);                  // A/B: the whole atmosphere pass off
         }
@@ -246,8 +357,17 @@ namespace OpenZ
             col.color = g;
             var r = go.GetComponent<ParticleSystemRenderer>(); r.renderMode = ParticleSystemRenderMode.Stretch; r.lengthScale = 14; r.velocityScale = 0.06f;
             r.sharedMaterial = ParticleMat(); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            // two dust devils wandering across the map
-            for (int i = 0; i < 2; i++)
+            sandFade = g;
+            if (OzDustDevils.On) { OzDustDevils.Make(transform, ParticleMat()); return; }   // 1.5 kit dust_devils_quality: the devils as lit swirling dust (View/OzDustDevils.cs); the old ones below only if it cannot draw
+            BuildDevils(g);
+        }
+
+        /// <summary>The dust devils as before 1.5 kit dust_devils_quality (unlit soft round dots, 50 a second): with OzDustDevils off, or when its
+        /// lit dust material never came (OzDustDevils.Failed).</summary>
+        void BuildDevils(Gradient g)
+        {
+            // the dust devils wandering across the map: ONE since 1.5 kit one_dust_devil_r7 (OzDustDevils.Count, the lit devils' number; was two)
+            for (int i = 0; i < OzDustDevils.Count; i++)
             {
                 var d = new GameObject("DustDevil" + i) { hideFlags = HideFlags.DontSave }; d.transform.SetParent(transform, false);
                 d.transform.position = new Vector3(40 + 60 * i, 0, -60 - 50 * i);
@@ -268,16 +388,20 @@ namespace OpenZ
         void UpdateDesertParticles(float strength)
         {
             if (!Application.isPlaying) return;
+            OzDustDevils.Strength = strength;                                                          // 1.5 kit dust_devils_quality: the day / night amount for the lit devils
+            if (devils.Count == 0 && OzDustDevils.Failed && sandFade != null) BuildDevils(sandFade);  // 1.5 kit dust_devils_quality: the lit devils cannot be drawn: the old ones, as before
             var rts = Camera.main ? Camera.main.GetComponent<RtsCamera>() : null;
             if (sand)
             {
                 if (rts) sand.transform.position = rts.focus + Vector3.up * 0.4f;
-                var em = sand.emission; em.rateOverTime = 60 * strength;
+                var em = sand.emission; em.rateOverTime = 60 * strength;                                     
             }
+            var storm = ZGame.I ? ZGame.I.World?.DustStorm : null;
             for (int i = 0; i < devils.Count; i++)
             {
                 var d = devils[i]; if (!d) continue;
-                var p = d.transform.position + devilDir[i] * (2.5f * Time.deltaTime);
+                var p = storm!=null && i<storm.Length ? ZGame.PxToWorld(storm[i].X,storm[i].Y)
+                    : d.transform.position + devilDir[i] * (2.5f * Time.deltaTime);
                 if (p.x < 10 || p.x > 134 || p.z > -10 || p.z < -170) devilDir[i] = -devilDir[i];
                 if (Physics.Raycast(new Vector3(p.x, 200, p.z), Vector3.down, out var hit, 400, Physics.DefaultRaycastLayers & ~OzRockSolid.Mask)) p.y = hit.point.y;
                 d.transform.position = p;

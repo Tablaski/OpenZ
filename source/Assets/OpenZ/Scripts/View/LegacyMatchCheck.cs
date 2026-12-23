@@ -6,12 +6,13 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// legacy_match Play-mode check (README_IMPORT "Check list"). Editor / development builds only, boots itself with ZGame.
-    ///   F6  mix overlay: duck, zoom gain, range scale, voices per bus, engine loops, compressor gain reduction, listener rig
-    ///   F7  explosion line-up at the camera focus, smallest to largest (the LEGACY_MATCH.md size table), label on screen
-    ///       shell, grenade) flying 1.2 s from 22 m left of the focus, landing with its table blast and sound
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                                              
+                                                                                                                          
+                                                                                                                                            
+                                                                                                              
+                  
     public class LegacyMatchCheck : MonoBehaviour
     {
         bool overlay; string label = ""; float labelUntil;

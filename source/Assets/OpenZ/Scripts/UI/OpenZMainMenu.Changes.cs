@@ -9,9 +9,12 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     // ============================================================================================================================
+                                                                                                                                
     // menu's CHANGES & UPDATES screen, the item directly above CREDITS. A centred modal like OPTIONS / CONTROLS (same plate and
     // scrim, 1100 u wide, 864 u tall on the 1080 u canvas: 1100 x 864 px at 1080p, 1630 x 1280 px at 2560x1600) that reads
+                                                                                                                               
     // two paragraphs, then per section a bold amber band and per entry a compact card (bold title, then the labelled lines
+                                                                                                                                
     // row is ever drawn (no label, no gap), `why` stays in ChangesEntry only so an older JSON still parses; the label column
     // is narrowed to the short IN Z / NOW labels and the card spacing tightened). Only title / intro / sections are read: the JSON's not_in_yet list
     // and every entry's `source` have no field here, so they can never show. Every text block is measured (TMP preferred size)
@@ -99,7 +102,7 @@ namespace OpenZ
                             if (s.entries[ei] != null) y += CuCard(s.entries[ei], si + "_" + ei, y, cw) + 12f;
                     y += 22f;
                 }
-                y += FeedbackBlock(cuContent, cuView, y, cw, Side.Changes, "changes & updates") + 26f;
+                y += FeedbackBlock(cuContent, cuView, y, cw, Side.Changes, "changes & updates") + 26f;     // task_menu_version_feedback
                 Hud.Img(cuContent, "EndRule", OzUi.A(OzUi.Amber, 0.55f)).rectTransform.TL(cw * 0.5f - 48f, y + 4f, 96f, 2f);
                 y += 22f;
                 CuTrackRect(Hud.Label(cuContent, "End", "END OF THE LIST", 11, OzUi.Muted, 0.24f, OzStyle.Plain).At(cw * 0.5f, y, OzH.C, false, 400));
@@ -170,7 +173,7 @@ namespace OpenZ
             y += CuBlock("Title" + id, "<b>" + Esc(e.title ?? "") + "</b>", CuTitleSize, OzUi.Ink, CuCardPad, y, cw - 2 * CuCardPad) + 9f;
             y += CuRow(id + "Z", "IN Z", OzUi.Muted, Esc(e.in_z ?? ""), OzUi.Ink2, false, y, cw) + 6f;
             y += CuRow(id + "N", "NOW", OzUi.Ink, Esc(e.now ?? ""), OzUi.Ink, false, y, cw);
-            y += 17f;
+            y += 17f;                                                                                                                                      
             bg.TL(0, y0, cw, y - y0); edge.TL(0, y0, 3f, y - y0);
             return y - y0;
         }
@@ -289,7 +292,7 @@ namespace OpenZ
             }
         }
 
-        // ---------------------------------------------------------------- proof hook (Play only): frames at the current resolution
+                                                                                                                                    
         public float ProofChangesMax => cuContent == null ? 0f : Mathf.Max(0f, cuContent.sizeDelta.y - cuView.rect.height);
         public string ProofChangesInfo => $"sections {cuSectionY.Count}, entries {cuEntries}, texts {cuTexts.Count}, overlaps {cuOverlaps}, overflow {cuOverflow}, scroll {cuScroll:0} / {ProofChangesMax:0} u, side {side}";
         public void ProofChanges(string dir) => StartCoroutine(CuProof(dir));

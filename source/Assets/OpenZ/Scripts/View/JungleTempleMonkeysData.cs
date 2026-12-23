@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16: the monkeys that sit on the two stepped pyramids (JungleFauna.Temple.cs). Written by a tool from the pyramid's own
-    /// source mesh and the monkey's own sit pose; do not edit by hand (run the tool again if the pyramid or the monkey changes).
-    /// Places are in the pyramid's own axes (metres, x east, y up, z north, the small pyramid's three quarters already applied),
-    /// relative to the object named by <see cref="Uids"/>. Every seat was checked on the mesh: the feet 0 to 3 cm over the stone,
-    /// nothing of the stone inside the monkey (its underside, with the laid tail), plants, carved knobs and fire bowls 1 m or more
-    /// away, the monkeys 1 m or more apart, tiers 1 to 3 only (never the platform or the temple on top).
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                         
+                  
     public static class JungleTempleMonkeysData
     {
         /// <summary>The pyramids' object names (ZWorld.L16PyramidUids): 0 the big one, 1 the small one.</summary>

@@ -19,7 +19,7 @@ namespace OpenZ
         public readonly AnticKind Kind;
         public readonly float StartedAt;
         public bool Finished { get; private set; }
-        /// <summary>The current clip state; "start" before the first Tick (a cancel on the start frame read steps[-1] and threw in the log line).</summary>
+                                                                                                                                                            
         public string Step => step < 0 ? "start" : step < steps.Count ? steps[step].state : "end";
         public float Age => Time.time - StartedAt;
         public bool PosesLegs => Kind == AnticKind.Sunbed;
@@ -106,7 +106,8 @@ namespace OpenZ
         public bool Tick(Animator anim, float dt)
         {
             if (Finished) return false;
-            if (step < 0) { if (!HeroStart(anim)) Enter(anim, 0, FirstFade(0.12f)); }                  // KH2: a hero's slower fade into a standing antic (AnticRun.Hero2.cs)                     // DV108: the level-start lounger begins lying (AnticRun.Hero.cs)
+            if (sipPose) RestoreSip();
+            if (step < 0) { if (!HeroStart(anim) && !PrerollStart(anim)) Enter(anim, 0, FirstFade(0.12f)); }   // k75c3: a flyover antic may begin part-way (AnticRun.Flyover.cs)   // KH2: a hero's slower fade into a standing antic (AnticRun.Hero2.cs)   // DV108: the level-start lounger begins lying (AnticRun.Hero.cs)
             else
             {
                 stepT += dt;
@@ -161,6 +162,100 @@ namespace OpenZ
         Vector3 HeadPos => Head() ? headBone.position : Pos + Vector3.up * 1.55f * k;
         string Who => View && View.Obj != null ? View.Obj.Type : "robot";
 
+        // The socket follows the middle of the fist, not the lip. The wrist
+        // animation can lift the top of the can past the face. Fit the near
+        // edge of IC_FuelCan to the mouth for the two glugs, keeping the can
+        // in the hand and keeping the existing maximum tilt.
+        Transform sipArm, sipElbow, sipWrist;
+        bool sipPose, sipKnown;
+        Quaternion sipA, sipB, sipC, resultA, resultB, resultC;
+        void RestoreSip()
+        {
+            sipPose=false;
+            if(!sipArm || !sipElbow || !sipWrist)return;
+            // Do not undo a fresh animator/weapon pose on a cancellation.
+            if(sipArm.localRotation==resultA)sipArm.localRotation=sipA;
+            if(sipElbow.localRotation==resultB)sipElbow.localRotation=sipB;
+            if(sipWrist.localRotation==resultC)sipWrist.localRotation=sipC;
+        }
+        public bool TrySipFace(out Vector3 lip, out Vector3 jaw)
+        {
+            lip=jaw=default;
+            var face=Head();
+            if(!face || !View || View.Obj==null || !OzRobotStyle.Applied(View))return false;
+            // Lower face and chin in the animated head bone's local frame.
+            // The grunt's head pivot leans forward in bind pose. The other
+            // six pivots are upright and their lower faceplates differ.
+            Vector4 p;
+            float x=0f;
+            switch(View.Obj.Type)
+            {
+                case "grunt": x=.010f; p=new Vector4(.136f,.064f,.100f,.091f); break;
+                case "psycho":         p=new Vector4(.113f,.177f,.045f,.190f); break;
+                case "pyro":           p=new Vector4(.125f,.130f,.081f,.127f); break;
+                case "sniper":         p=new Vector4(.111f,.104f,.057f,.119f); break;
+                case "laser":          p=new Vector4(.126f,.123f,.039f,.125f); break;
+                case "electrobot":     p=new Vector4(.152f,.181f,.103f,.204f); break;
+                case "tough":          p=new Vector4(.133f,.119f,.070f,.149f); break;
+                default: return false;
+            }
+            lip=face.TransformPoint(new Vector3(x,p.x,p.y));
+            jaw=face.TransformPoint(new Vector3(x,p.z,p.w));
+            return true;
+        }
+
+        void SeatRim(Vector3 mouth, Vector3 centre, ref Vector3 top, float near)
+        {
+            // Sip sounds land at 20/24 s and 40/24 s. Release before crushing.
+            float ease=Mathf.Min(Mathf.InverseLerp(.30f,.78f,stepT),Mathf.InverseLerp(2.37f,1.8f,stepT));
+            float blend=Mathf.SmoothStep(0f,1f,ease)*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.02f,.86f,near));
+            if(blend<.002f)return;
+            if(!sipKnown)
+            {
+                sipKnown=true;
+                var rig=View.GetComponentInChildren<Animator>();
+                if(rig && rig.isHuman)
+                {
+                    sipArm=rig.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                    sipElbow=rig.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+                    sipWrist=rig.GetBoneTransform(HumanBodyBones.LeftHand);
+                }
+            }
+            if(!sipArm || !sipElbow || !sipWrist || !can.IsChildOf(sipWrist))return;
+            bool fitted=TrySipFace(out var lip,out var jaw);
+            if(fitted)mouth=lip;
+            Vector3 outward=centre-mouth;
+            outward.y=0f;
+            outward=(Front+.15f*outward.normalized).normalized;
+            float tilt=PropUpright.CanSipMaxDeg*Mathf.Deg2Rad;
+            float sin=Mathf.Sin(tilt), cos=Mathf.Cos(tilt);
+            float h=.160f*can.TransformVector(Vector3.up).magnitude;
+            float width=can.TransformVector(Vector3.right).magnitude;
+            float r=(fitted ? .075f : .082f)*width;
+            if(fitted)
+            {
+                // IC_FuelCan has a .075 rim but flares to .085 just below.
+                // Keep its side outside the jaw at each angle of the nod.
+                var side=outward*cos+Vector3.up*sin;
+                float room=Vector3.Dot(jaw-mouth,side)+.010f*width+.001f*k;
+                // A side approach presents more cheek to the flared wall.
+                float cheek=k*(.002f+.035f*Mathf.Abs(Vector3.Dot(outward,headBone.right)));
+                mouth+=outward*(cheek+Mathf.Max(0f,room)/Mathf.Max(.2f,cos));
+            }
+            var target=mouth+outward*(h*sin+r*cos)+Vector3.up*(r*sin-h*cos);
+            var delta=Vector3.ClampMagnitude(target-centre,.274f*k)*blend;
+            var wrist=sipWrist.position;
+            var dest=wrist+delta;
+            if((dest-sipArm.position).sqrMagnitude<.01f*k*k)return;
+            sipA=sipArm.localRotation; sipB=sipElbow.localRotation; sipC=sipWrist.localRotation;
+            var twist=sipWrist.rotation;
+            WeaponHold.TwoBone(sipArm,sipElbow,sipWrist,dest,sipElbow.position);
+            sipWrist.rotation=twist;
+            resultA=sipArm.localRotation; resultB=sipElbow.localRotation; resultC=sipWrist.localRotation;
+            sipPose=true;
+            top=Vector3.Slerp(top,Vector3.up*cos-outward*sin,blend);
+        }
+
         /// <summary>The can (full or crushed, until the toss release) stands upright in world space, the hand's twist kept; while it is
         /// near the mouth (a sip) its top tilts toward the mouth, at most PropUpright.CanSipMaxDeg. The socket's own rotation (the
         /// thumb axis, which turns with the wrist animation) only gives the twist.</summary>
@@ -173,6 +268,8 @@ namespace OpenZ
             var center = can.position;
             float w = PropUpright.SipWeight(Vector3.Distance(center, mouth), k);
             var top = PropUpright.CanTop(center, mouth, Front, w, out _);
+            if (Step=="drink" && !AnticDirector.SimHeldForFlyover && w>.02f)
+                SeatRim(mouth,center,ref top,w);
             PropUpright.AlignAxis(can, localTop, top);
             PropUpright.Note(id, Who, w < 0.2f ? "can_hold" : "can_sip", PropUpright.AxisAngle(can, localTop), w);
         }
@@ -296,7 +393,7 @@ namespace OpenZ
                 case "stow": Stow(); break;
                 case "phone_in": phone = HandProp(AnticDirector.Kit ? AnticDirector.Kit.phone : null, "AnticPhone", true, AnticSockets.PhoneScale, true); if (phone) AnticFx.PopIn(phone, phone.localScale, true, "phone_pop_in", id); break;
                 case "phone_sound": AnticFx.Sound("rob_antic_phone", phone ? phone.position : p, id); break;
-                case "phone_out": if (phone) { AnticFx.PopOut(phone, true, true, "phone_pop_out", id); phone = null; } break;
+                case "phone_out": if (phone) { AnticProps.PopAway(phone, true, "phone_pop_out", id); phone = null; } break;   // k75c3: popped out as always, then back to the prop pool (AnticProps)
                 case "can_in":
                     can = HandProp(AnticDirector.Kit ? AnticDirector.Kit.can : null, "AnticFuelCan", true, AnticSockets.CanScale, false);
                     if (can) AnticFx.PopIn(can, can.localScale, true, "can_pop", id);
@@ -340,8 +437,8 @@ namespace OpenZ
         string StepEvent()
         {
             var g = ZGame.I; if (!g) return "rob_step_sand";
-            if (g.level == "L17") return "rob_step_concrete";
-            if (g.level == "L16") { string jg = AudioDirector.JungleGround(Pos); return jg == "road" ? "rob_step_concrete" : jg == "mud" && AudioDirector.Has("rob_step_mud") ? "rob_step_mud" : AudioDirector.Has("rob_step_grass") ? "rob_step_grass" : "rob_step_sand"; }
+            if (OzCity.Is(g.level)) return "rob_step_concrete";
+            if (AudioDirector.JungleLevel(g.level)) { string jg = AudioDirector.JungleGround(Pos); return jg == "road" ? "rob_step_concrete" : jg == "mud" && AudioDirector.Has("rob_step_mud") ? "rob_step_mud" : AudioDirector.Has("rob_step_grass") ? "rob_step_grass" : "rob_step_sand"; }
             return OpenZFxPlayer.ClassAt(Pos) == ZClass.Road ? "rob_step_concrete" : "rob_step_sand";
         }
 
@@ -374,9 +471,9 @@ namespace OpenZ
             var socket = left ? AnticSockets.LeftProp(View, kit) : AnticSockets.RightWeapon(View);
             if (!socket) { Note("no socket for " + name); return null; }
             bool ownMats = phoneFit && kit.phoneOwnMats;
-            var h = AnticFx.Make(model, name, model == kit.can || model == kit.canCrushed ? kit.canMat : ownMats ? null : kit.propMat);
+            var h = AnticProps.Take(model, name, model == kit.can || model == kit.canCrushed ? kit.canMat : ownMats ? null : kit.propMat);   // k75c3: from the prop pool when it has one
             AnticFx.OnSocket(h, socket, ownMats ? AnticSockets.PhoneV2Scale * AnticSockets.PhoneBodyFor(View) : scale);
-            if (model == kit.can || model == kit.canCrushed) h.localRotation = AnticSockets.CanRot;
+            if (model == kit.can || model == kit.canCrushed) h.localRotation = AnticSockets.CanRot;        // task_owner_1930: upright in the fist (the crushed swap copies it)
             if (phoneFit && !ownMats)
             {   // the screen faces the socket's +X (authored), the phone top along the thumb axis; its GRIP point sits in the fist
                 h.localRotation = AnticSockets.PhoneRot;
@@ -392,7 +489,7 @@ namespace OpenZ
             var h = AnticFx.Make(kit.canCrushed, "AnticFuelCanCrushed", kit.canMat);
             h.SetParent(full.parent, false); h.localPosition = full.localPosition; h.localRotation = full.localRotation; h.localScale = full.localScale;
             h.gameObject.layer = full.gameObject.layer;
-            Object.Destroy(full.gameObject);
+            AnticProps.Release(full);                                                                   // k75c3: the full can back to the pool (the crushed one is thrown and disposed of by AnticCan)
             return h;
         }
 
@@ -402,7 +499,7 @@ namespace OpenZ
             var socket = AnticSockets.RightWeapon(View); if (!socket) return null;
             var h = AnticFx.Make(kit.rod, "AnticRod", kit.propMat);
             AnticFx.OnSocket(h, socket, 1f);
-            h.localRotation = AnticSockets.RodRot;
+            h.localRotation = AnticSockets.RodRot;                                                      // task_owner_1930_alanbrad_spin_antics
             rodTip = AnticFx.Find(h, "ROD_TIP"); reelHandle = AnticFx.Find(h, "REEL_HANDLE");
             if (reelHandle) reelRest = reelHandle.localRotation;
             return h;
@@ -440,6 +537,9 @@ namespace OpenZ
         }
 
         const int LinePoints = 14;
+        Vector3[] curve;
+        float nextLineScale;
+        float lastLineScale;
 
         /// <summary>The rod's tip must be in front of the angler, over the water (at the release and in the hold). RodRot was measured on
         /// the grunt's RightHandWeapon socket; the sniper's socket frame is turned round, so its rod pointed backward over the quay (tip
@@ -505,13 +605,23 @@ namespace OpenZ
                 Vector3 a = rodTip ? rodTip.position : Pos + Vector3.up * 2f * k;
                 Vector3 b = fish && fishOut ? (fishMouth ? fishMouth.position : fish.position) : bobber ? (lineAttach ? lineAttach.position : bobber.position) : a;
                 float len = Vector3.Distance(a, b);
+                if (curve==null)curve=new Vector3[LinePoints];
+                if (Time.unscaledTime>=nextLineScale)
+                {
+                    nextLineScale=Time.unscaledTime+.10f;
+                    var eye=Camera.main;
+                    float dist=eye?Vector3.Distance(eye.transform.position,a):50f;
+                    float width=AnticSockets.LineWidth*Mathf.Max(.5f,k)*Mathf.SmoothStep(.61f,1f,Mathf.InverseLerp(14f,36f,dist));
+                    if(Mathf.Abs(width-lastLineScale)>.00025f){ line.widthMultiplier=width; lastLineScale=width; }
+                }
                 float sag = bobFlyT >= 0f ? 0.01f : Step == "fish_reel" || (fish && fishOut) ? 0.015f : 0.07f;
                 for (int i = 0; i < LinePoints; i++)
                 {
                     float u = i / (float)(LinePoints - 1);
                     var q = Vector3.Lerp(a, b, u); q.y -= sag * len * 4f * u * (1f - u);
-                    line.SetPosition(i, q);
+                    curve[i]=q;
                 }
+                line.SetPositions(curve);
             }
         }
 
@@ -568,13 +678,14 @@ namespace OpenZ
         public void Finish(bool cancelled, bool instant, string reason)
         {
             if (Finished) return;
+            if (sipPose) RestoreSip();
             Finished = true;
             FireLeftoversQuietly();
-            void Off(ref Transform t, string what) { if (t) { if (instant) Object.Destroy(t.gameObject); else AnticFx.PopOut(t, true, true, what, id); } t = null; }
+            void Off(ref Transform t, string what) { if (t) { if (instant) AnticProps.Release(t); else AnticProps.PopAway(t, true, what, id); } t = null; }   // k75c3: a pooled prop goes back to the pool, any other is destroyed as before
             Off(ref phone, "phone_pop_out"); Off(ref can, "can_pop_out"); Off(ref rod, "rod_pop_out"); Off(ref bobber, "bobber_pop_out");
             Off(ref fish, "fish_pop_out"); Off(ref bed, "sunbed_pop_out"); Off(ref parasol, "parasol_pop_out");
             if (line) { Object.Destroy(line.gameObject); line = null; }
-            Unstow(instant);
+            if (!FlyoverKeep()) Unstow(instant);                                                        // k75c3: a flyover antic leaves the weapon stowed for the next of its chain (AnticRun.Flyover.cs)
             Note((cancelled ? "cancel: " : "end: ") + reason);
         }
 

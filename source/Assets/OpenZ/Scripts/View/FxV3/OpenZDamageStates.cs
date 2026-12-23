@@ -6,20 +6,21 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// <list type="bullet">
-    /// <item><b>ZF7 battered / burning vehicles and cannons:</b> at half health the hull darkens (TeamPaint.Charred) and trails grey
-    /// smoke with a metal clank; at a quarter it catches fire (dst_fire_ignite + a following dst_fire_loop), dark smoke, flames,
-    /// rising embers, a heat plume and an oil stain under it when it stands still. A repair that lifts it past 40 % puts the fire
-    /// out: steam hiss + OpenZVoiceV3.SetBurning(false, repaired) = "Fire extinguished!" for the player's units.</item>
-    /// <item><b>ZF24 buildings:</b> at half health they smoke, at a quarter they burn on the roof (fire loop, plume); a destroyed
-    /// fort keeps a slow pulsing orange glow (a point light breathing over ~3 s, embers, a quiet crackle loop).</item>
-    /// <item><b>ZF1 hit flash:</b> a unit that loses health flashes warm white for 0.09 s (TeamLit _EmissionColor through its
-    /// </item>
-    /// <item><b>HX1 heat shimmer:</b> every OpenZFxPlayer blast gets an OpenZ/HeatDistort mode-0 shimmer that swells and fades;
-    /// every fire above (units, buildings, the fort ruin, fresh vehicle wrecks) a mode-2 rising plume. Nearest first, capped.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                         
+                            
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                        
+                                                                                                                                  
+                                                                                                                       
+                                                                                                                              
+                                                                                                                                                      
+                                                                                                                                
+                                                                                                                                     
+               
+                  
     [DefaultExecutionOrder(70)]
     public partial class OpenZDamageStates : MonoBehaviour                                                // K393: the shuttle's points and trail in OpenZDamageStates.Shuttle.cs
     {
@@ -27,10 +28,10 @@ namespace OpenZ
         public static bool Enabled = true;
         const string PrefFlash = "oz_hit_flash", PrefFlashMigrated = "oz_hit_flash_default_off_v1";
         static int flashPref = -1;
-        /// <summary></summary>
+                                                                                                                                       
         public static bool CaptureNoFlash;
-        /// <summary>
-        /// migration sets existing players to off once, after that their own choice stays.</summary>
+                                                                                                                               
+                                                                                                     
         public static bool HitFlash
         {
             get
@@ -48,12 +49,12 @@ namespace OpenZ
             }
             set { flashPref = value ? 1 : 0; PlayerPrefs.SetInt(PrefFlash, flashPref); PlayerPrefs.Save(); Debug.Log("[DamageStates] hit flash " + (value ? "ON" : "OFF")); }
         }
-        public static float SmokeAt = 0.5f, BurnAt = 0.25f, OutAt = 0.4f, BatteredCharred = 0.12f, BurningCharred = 0.19f;
+        public static float SmokeAt = 0.5f, BurnAt = 0.25f, OutAt = 0.4f, BatteredCharred = 0.12f, BurningCharred = 0.19f;   // task_damage_fire_fix: a LIVING unit only a little battered (<= ~15 % darker: TeamPaint k = 1 - .78 x Charred); black = wrecks only
         public static float FlashTime = 0.09f, FlashGap = 0.12f;
         public static Color FlashColor = new Color(0.95f, 0.8f, 0.62f);
-        public static int MaxBlastShimmers = 6, MaxPlumes = 10, MaxFireLoops = 4;
+        public static int MaxBlastShimmers = 6, MaxPlumes = 10, MaxFireLoops = 4;   // bundle_exe2_fx: plumes 6 -> 10 (a plume over every fire on screen)
         public static float ShimmerStrength = 0.012f, RuinGlowPeriod = 3.2f;
-        /// <summary>Proof counters (Play check log).</summary>
+                                                               
         public static int TrackSparks, TrackGrinds, Ignited, Extinguished, Flashes, Battered, BuildingSmoke, BuildingFires, BlastShimmers, PeakShimmers, PeakPlumes, RuinGlows, OilStains;
 
         ZGame game; Camera cam;
@@ -61,7 +62,7 @@ namespace OpenZ
         {
             public int lastHp = -1, stage; public float nextFx, flashUntil = -1f, lastFlash = -10f, nextStain, still; public bool flashing, loop;
             public Renderer[] rends; public readonly List<(Renderer r, int i, Color prev)> saved = new List<(Renderer, int, Color)>();
-            public Vector3 lastPos, deck; public float deadAt = -1f, h = -1f, nextSticky, nextTrack, nextGrind, nextUnchar; public bool sticky, deckDone; public TeamPaint tp; public List<GameObject> gear; public float nextGear;
+            public Vector3 lastPos, deck; public float deadAt = -1f, h = -1f, nextSticky, nextTrack, nextGrind, nextUnchar; public bool sticky, deckDone; public TeamPaint tp; public List<GameObject> gear; public float nextGear;                                                                                                                                                                                      
         }
         sealed class B { public int stage; public float nextFx, nextSticky; public bool sticky; public bool loop, ruin; public Bounds bounds; public bool hasBounds; public Light glow; public Vector3 firePt; public bool hasFirePt; }
         readonly Dictionary<int, U> units = new Dictionary<int, U>();
@@ -71,7 +72,8 @@ namespace OpenZ
         static readonly int EmId = Shader.PropertyToID("_EmissionColor"), AlphaId = Shader.PropertyToID("_Alpha");
         struct Blast { public Vector3 at; public float size, t0, life; }
         readonly List<Blast> blasts = new List<Blast>();
-        struct Plume { public Vector3 at; public float size, alpha, d2; }
+        MaterialPropertyBlock deckHeat;
+        struct Plume { public Vector3 at; public float size, alpha, d2; public bool deck; }
         readonly List<Plume> plumes = new List<Plume>(24);
 
         // ------------------------------------------------------------------------------------------------ install
@@ -103,7 +105,7 @@ namespace OpenZ
                 blastMat = new Material(hd) { name = "BlastShimmer (runtime)" };
                 blastMat.SetFloat("_Mode", 0f); blastMat.SetFloat("_Inner", 0.12f); blastMat.SetFloat("_NoiseScale", 5f); blastMat.SetFloat("_Speed", 3.4f); blastMat.SetFloat("_Strength", ShimmerStrength);
                 plumeMat = new Material(hd) { name = "DamagePlume (runtime)" };
-                plumeMat.SetFloat("_Mode", 2f); plumeMat.SetFloat("_Inner", 0.1f); plumeMat.SetFloat("_NoiseScale", 8f); plumeMat.SetFloat("_Speed", 3.0f);   plumeMat.SetFloat("_Strength", ShimmerStrength);
+                plumeMat.SetFloat("_Mode", 2f); plumeMat.SetFloat("_Inner", 0.1f); plumeMat.SetFloat("_NoiseScale", 8f); plumeMat.SetFloat("_Speed", 3.0f);   /* bundle_exe2_fx: finer waves */ plumeMat.SetFloat("_Strength", ShimmerStrength);   // task_damage_fire_fix: the plume must read (was x0.85 of 0.006)
             }
             quad = BuildQuad();
         }
@@ -151,14 +153,14 @@ namespace OpenZ
                 if (dead)
                 {
                     if (u.deadAt < 0f) { u.deadAt = now; if (u.loop) StopFire(kv.Key, u); if (u.stage >= 2) OpenZVoiceV3.SetBurning(o, false); u.stage = 0; u.sticky = false; }
-                    if (o.Kind != ZKind.Robot && now - u.deadAt < 12f && v.gameObject.activeInHierarchy && !ZodBriefing.EndingHides(v)) AddPlume(v.transform.position + Vector3.up * 0.9f, 2.2f, Mathf.Clamp01((12f - (now - u.deadAt)) / 4f));   // HX1: the fresh wreck fire
+                    if (o.Kind != ZKind.Robot && now - u.deadAt < 12f && v.gameObject.activeInHierarchy && !ZodBriefing.EndingHides(v)) AddPlume(v.transform.position + Vector3.up * 0.9f, 2.2f, Mathf.Clamp01((12f - (now - u.deadAt)) / 4f), !o.IsShuttle);   // HX1: the fresh wreck fire
                     continue;
                 }
                 // ZF1 hit flash: any health drop on a drawn unit
-                if (o.Health < u.lastHp && HitFlash && !OzMotion.Reduced && !CaptureNoFlash && now - u.lastFlash >= FlashGap && v.gameObject.activeInHierarchy) Flash(v, u, now);
+                if (o.Health < u.lastHp && !OzBizonWade.HeatOnly(o, u.lastHp) /* 1.5 DV192 amended N12b (kit sim_notes11): the lava's heat is no hit */ && HitFlash && !OzMotion.Reduced && !CaptureNoFlash && now - u.lastFlash >= FlashGap && v.gameObject.activeInHierarchy) Flash(v, u, now);   // bundle_exe2_fx: none with CALM SCREEN
                 u.lastHp = o.Health;
                 if (o.Kind == ZKind.Robot) { if (now >= u.nextUnchar) UncharLiving(v, u, now); continue; }   // a living robot's flame char fades like a living vehicle's: clean paint again once the fire on it has ended (robots have no battered stage: stage 0)
-                if (now >= u.nextGear) KeepGear(v, o, u, now); if (o.IsShuttle && ShipDefer(kv.Key)) continue;   /* K413: a living shuttle's step after its drawn pose (OpenZDamageStates.ShipLate.cs) */
+                if (now >= u.nextGear) KeepGear(v, o, u, now); if (o.IsShuttle && ShipDefer(kv.Key)) continue;   /* K413: a living shuttle's step after its drawn pose (OpenZDamageStates.ShipLate.cs) */                                             // task_flyby_fixes: a living vehicle never loses its gun
                 float k = o.Health / (float)o.MaxHealth;
                 var pos = v.transform.position;
                 float moved = (pos - u.lastPos).sqrMagnitude; u.lastPos = pos;
@@ -167,7 +169,7 @@ namespace OpenZ
                 int want = k <= BurnAt ? 2 : k <= SmokeAt ? 1 : 0;
                 if (u.stage == 2 && k <= OutAt) want = 2;                                                   // hysteresis: stays lit until repaired past 40 %
                 if (want != u.stage) SetUnitStage(kv.Key, v, o, u, want, pos);
-                if (now >= u.nextUnchar) UncharLiving(v, u, now);
+                if (now >= u.nextUnchar) UncharLiving(v, u, now);                                    // task_damage_fire_fix: pyro-black fades on the living
                 if (u.stage == 0 || !v.gameObject.activeInHierarchy || ZodBriefing.EndingHides(v)) continue;   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs): no smoke, sparks or fire
                 if (o.IsShuttle) { ShipTick(kv.Key, v, o, u, now, fx, fxOn); continue; }                  // K393: the same smoke / fire at the shuttle's own points on its top side, trailing in flight (OpenZDamageStates.Shuttle.cs)
                 if (u.still == 0f && moved > 0.0004f && fxOn && now >= u.nextTrack && TrackedHull(o.Type) && WreckFx.OnScreen(pos, 0.1f))
@@ -185,20 +187,20 @@ namespace OpenZ
                     }
                 }
                 var top = pos + Vector3.up * TopOf(v, u);
-                var deck = v.transform.TransformPoint(DeckOf(v, u));
+                var deck = v.transform.TransformPoint(DeckOf(v, u));                                    // task_damage_fire_fix: the engine deck, not the whole hull
                 bool onScreen = WreckFx.OnScreen(top, 0.1f);
                 if (u.stage == 2 && now >= u.nextSticky)
-                {
+                {   // ZF7 (task_damage_fire_fix): ONE small fire on the engine deck (OpenZPyroFire small: 1 lick, dim small light, thin smoke,
                     // heat plume, no char), re-lit every 2 s; the full body fire only while a real pyro fire burns it (then back to small)
                     u.nextSticky = now + 2f;
                     u.sticky = OpenZPyroFire.KeepBurningSmall(o, v, v.gameObject, false, deck);
                 }
-                if (u.stage == 2 && !u.sticky) AddPlume(deck, 1.8f, 1f);
+                if (u.stage == 2 && !u.sticky) AddPlume(deck, 1.8f, 1f, true);
                 if (!onScreen || !fxOn || now < u.nextFx) continue;
                 if (u.stage == 1)
                 {
                     u.nextFx = now + Random.Range(0.3f, 0.45f);
-                    fx.WreckSmoke(top, 1.1f, false);
+                    fx.WreckSmoke(top, 1.1f, false);                                                    // task_damage_fire_fix: thin grey smoke (was 1.3 every 0.2-0.3 s)
                 }
                 else
                 {
@@ -216,7 +218,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary></summary>
+        /// <summary>task_damage_fire_fix: the small fire's spot, unit-local: the rear engine deck at ~60 % of the drawn height.</summary>
         static Vector3 DeckOf(UnitView v, U u)
         {
             if (u.deckDone) return u.deck;
@@ -227,6 +229,7 @@ namespace OpenZ
             foreach (var r in v.GetComponentsInChildren<Renderer>())
                 if (r is MeshRenderer || r is SkinnedMeshRenderer) { if (!any) { bb = r.bounds; any = true; } else bb.Encapsulate(r.bounds); }
             if (any) half = Mathf.Max(bb.extents.x, bb.extents.z);
+                                                                                                                                        
             // is not the nose), so the engine deck is +z; the side opposite the headlight when there is one
             float rear = 1f;
             foreach (var l in v.GetComponentsInChildren<Light>(true)) if (l.name.StartsWith("VL_Headlight")) { rear = v.transform.InverseTransformPoint(l.transform.position).z > 0f ? -1f : 1f; break; }
@@ -234,21 +237,21 @@ namespace OpenZ
             return u.deck;
         }
 
-        /// <summary>
+        /// <summary>task_damage_fire_fix: a living unit never stays wreck-black: after a pyro fire has ended its paint eases back to the
         /// damage stage's light battering (the charred look stays for wrecks).</summary>
         void UncharLiving(UnitView v, U u, float now)
         {
             u.nextUnchar = now + 0.25f;
             if (!u.tp) u.tp = v.GetComponent<TeamPaint>();
             if (!u.tp) { u.nextUnchar = now + 5f; return; }
-            float want = u.stage == 2 ? BurningCharred : u.stage == 1 ? BatteredCharred : 0f;
+            float want = Mathf.Max(u.stage == 2 ? BurningCharred : u.stage == 1 ? BatteredCharred : 0f, OzBizonWade.CharFloor(v.Obj));   // 1.5 DV192 amended N12b (kit sim_notes11): a Bizon keeps the char lava gave it (View/OzBizonWade.cs)
             if (u.tp.Charred > want + 0.01f && !OpenZPyroFire.FullBurning(v.Obj.Id)) u.tp.Charred = Mathf.Max(want, u.tp.Charred - 0.03f);   // ~5 s back from pyro-black
         }
 
-        /// <summary>
-        /// vehicle / cannon never loses its main gun, barrel, turret, launcher rack or pedestal (heavy hits chip only small parts;
-        /// the gun goes only with the wreck). The gear seen at first sight is checked once a second; anything hidden is shown again
-        /// and logged with its name (GearRestored), anything torn out of the model is logged (GearLost).</summary>
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                   
         void KeepGear(UnitView v, ZObject o, U u, float now)
         {
             u.nextGear = now + 1f;
@@ -274,16 +277,16 @@ namespace OpenZ
         }
         static readonly System.Text.RegularExpressions.Regex GearName = new System.Text.RegularExpressions.Regex("barrel|turret|gun|cannon|rack|launcher|pedestal|recoil|weapon|pod", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex NotGear = new System.Text.RegularExpressions.Regex("rocket|missile|muzzle|flash|glow|shadow|label|headlight|spotlight|cone|lamp|seat|chair|crew|hatch|ladder|rung|rail|OZ_|frag", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        /// <summary></summary>
+                                                               
         public static int GearRestored, GearLost;
 
-        static bool TrackedHull(string t) => t == "light" || t == "medium" || t == "heavy" || t == "missile_launcher";
+        static bool TrackedHull(string t) => t == "light" || t == "medium" || t == ZMTank.Type || t == "heavy" || t == "missile_launcher" || OzBigTanks.Is(t);   // 1.5 DV180 / DV181   // DV145 the medium tank (Sim/ZMTank.cs)
 
         void SetUnitStage(int id, UnitView v, ZObject o, U u, int want, Vector3 pos)
         {
             int was = u.stage; u.stage = want;
             var tp = v.GetComponent<TeamPaint>();
-            float charred = want == 2 ? BurningCharred : want == 1 ? BatteredCharred : 0f;
+            float charred = Mathf.Max(want == 2 ? BurningCharred : want == 1 ? BatteredCharred : 0f, OzBizonWade.CharFloor(o));   // 1.5 DV192 amended N12b (kit sim_notes11)
             if (tp && Mathf.Abs(tp.Charred - charred) > 0.01f) tp.Charred = charred;
             var top = pos + Vector3.up * TopOf(v, u);
             if (want >= 1 && was == 0) { Battered++; AudioDirector.Fire("dst_debris_metal", top, id, 0.45f, 1.15f); }   // the hull gives: a metal clank
@@ -423,7 +426,7 @@ namespace OpenZ
                 if (b.stage < 2) b.hasFirePt = false;
                 if (b.stage == 2 && !b.hasFirePt) { b.hasFirePt = true; b.firePt = top + new Vector3(Random.Range(-span, span), 0f, Random.Range(-span, span)) * 0.5f; }
                 if (b.stage == 2 && now >= b.nextSticky && game.StaticViews.TryGetValue(o.Id, out var sgo) && sgo)
-                {
+                {   // ZF24 (task_damage_fire_fix): ONE small roof fire at one spot, not a blaze; the full structure fire only from a real pyro
                     b.nextSticky = now + 2f;
                     b.sticky = OpenZPyroFire.KeepBurningSmall(o, null, sgo, true, b.firePt);
                 }
@@ -463,10 +466,10 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ HX1 drawing
-        void AddPlume(Vector3 at, float size, float alpha)
+        void AddPlume(Vector3 at, float size, float alpha, bool deck = false)
         {
             if (!plumeMat || !cam || plumes.Count >= 24) return;
-            plumes.Add(new Plume { at = at, size = size, alpha = alpha, d2 = (at - cam.transform.position).sqrMagnitude });
+            plumes.Add(new Plume { at = at, size = size, alpha = alpha, deck = deck, d2 = (at - cam.transform.position).sqrMagnitude });
         }
         sealed class NearFirst : IComparer<Plume> { public int Compare(Plume a, Plume b) => a.d2.CompareTo(b.d2); }
         static readonly NearFirst DistCmp = new NearFirst();
@@ -497,10 +500,11 @@ namespace OpenZ
                 for (int i = 0; i < n; i++)
                 {
                     var s = plumes[i]; if (!WreckFx.OnScreen(s.at, 0.2f)) continue;
-                    shimBlock.SetFloat(AlphaId, Mathf.Clamp01(s.alpha));
+                    var heatProps = s.deck ? OpenZPyroFire.DeckHeat(ref deckHeat, cam, s.at - cp, s.size, ShimmerStrength, s.alpha) : shimBlock;
+                    if (!s.deck) heatProps.SetFloat(AlphaId, Mathf.Clamp01(s.alpha));
                     var rot = Quaternion.LookRotation(s.at - cp, Vector3.up);
                     float h = s.size * 1.8f;
-                    var rp = new RenderParams(plumeMat) { layer = 0, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, matProps = shimBlock };
+                    var rp = new RenderParams(plumeMat) { layer = 0, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, matProps = heatProps };
                     Graphics.RenderMesh(rp, quad, 0, Matrix4x4.TRS(s.at + rot * Vector3.up * (h * 0.5f), rot, new Vector3(s.size, h, 1f)));
                     drawn++;
                 }

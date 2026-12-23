@@ -3,14 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// (BarrelRecoil, mesh howitzer_recoil, 878 vertices) is rebuilt once per source mesh: thicker around its own bore axis
-    /// (principal axis of the vertices), but only where it leaves the cradle: the cradle (howitzer_pitch) sleeves the first
-    /// 0.69 m = 28 % of the 2.48 m barrel with a bore of the barrel's own radius (tools/toy_barrel_check.py), so the barrel stays
-    /// as it is up to 29 % of its length, swells to the full factor by 38 %; and 12 % longer, measured from the breech. Node pivots stay; the Muzzle socket moves
-    /// with the longer barrel so shells, flashes and UnitAim's aim still leave the real tip. View only, materials untouched.
-    /// Called by UnitView.Bind before UnitAim measures the gun. PlayerPrefs oz_toy_barrels = 0 turns it off.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                            
+                                                                                                                            
+                                                                                                                                  
+                                                                                                                                                                  
+                                                                                                                             
+                                                                                                             
+                  
     public static class ToyBarrels
     {
         public const float Thick = 1.5f, Long = 1.12f, SleeveEnd = 0.29f, SwellEnd = 0.38f;
@@ -55,7 +56,7 @@ namespace OpenZ
         {
             var v = src.vertices; int n = v.Length;
             var c = Vector3.zero; foreach (var p in v) c += p; c /= Mathf.Max(1, n);
-            // principal axis (power iteration on the covariance)
+                                                                 
             float xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
             foreach (var p in v) { var d = p - c; xx += d.x * d.x; xy += d.x * d.y; xz += d.x * d.z; yy += d.y * d.y; yz += d.y * d.z; zz += d.z * d.z; }
             var a = new Vector3(1f, 1f, 0.1f).normalized;

@@ -2,27 +2,33 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                         
+                                                                                                                             
+                                                                          
+                  
     public static class GameBoot
     {
         public static bool TestMode => PlayerPrefs.GetInt("oz_testmode", 0) == 1;
-        /// <summary>
-        /// >= 57 distinct frames / s in a 60 fps recording). Session only, never saved; the heat guard keeps it (HeatGuardRuntime).</summary>
+                                                                                                                                                 
+                                                                                                                                     
+                                                                                                                                              
         public static int CapFps = 60;
-        public static bool DevArg(string a) { if (global::OpenZ.OzRelease.IsRelease) return false; foreach (var s in System.Environment.GetCommandLineArgs()) if (s.Equals(a, System.StringComparison.OrdinalIgnoreCase)) return true; return false; }
+        public static bool DevArg(string a) { if (global::OpenZ.OzRelease.IsRelease) return false; foreach (var s in System.Environment.GetCommandLineArgs()) if (s.Equals(a, System.StringComparison.OrdinalIgnoreCase)) return true; return false; }   // prebuilt_release_exe_kit: the release exe ignores every dev / take flag (-ozdev, -cap72, -ozend, -ozfast, -ozautopilot)
         /// <summary>-ozdev on the command line (the editor counts as dev): gates the capture cap and the ending hotkeys.</summary>
         public static bool DevCmd => Application.isEditor || DevArg("-ozdev");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Init()
         {
+            OzCapsHonest.ClearStaleTestMode();                                           // 1.6 kit perf16_options: a leftover oz_testmode 1 never makes a normal player start a 30 fps test start (View/OzCapsHonest.cs)
             if (TestMode) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = 30; }
             else
             {
-                CapFps = OzFpsCap.Saved;                                                 // FRAME RATE LIMIT (Options): 60 unless the player chose 30
+                CapFps = OzFpsCap.Saved;                                                 // FRAME RATE LIMIT (Options): 60 unless the player chose 30, or -1 = UNLIMITED (VSYNC) (1.3 item 5)
                 if (!Application.isEditor && DevArg("-ozdev") && DevArg("-cap72")) { CapFps = 72; Debug.Log("[OpenZ] -ozdev -cap72: capture session, 72 fps cap (OBS take recipe)"); }
-                QualitySettings.vSyncCount = 0; Application.targetFrameRate = CapFps;
+                OzFpsCap.ApplyLimit(0);                                                                                                                                                                                                    
             }
         }
 

@@ -3,19 +3,19 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The cells of the gun zone picture (OzGunZone). A cell is one gun: a 2 x 2 tile spot (4 x 4 m, the gun's own footprint) that
-    /// the placement rule allows, never a generic square. The cells never overlap; together they lie on a 2-tile lattice whose
-    /// phase is chosen per zone so that the most cells fit (a tie goes to the lattice that lines up with the building's walls;
-    /// once shown, a zone keeps its phase while that phase holds nearly as many cells as the best one, so the grid never jumps
-    /// by a tile because a gun was put down), and where an object or the zone edge leaves a gap in that lattice, an allowed spot
-    /// one tile off fills it if it overlaps no cell. The "+" in a cell is where the gun's centre stands when it is put into that cell (the ghost snaps there). A joint
-    /// ("+" where two or more cells meet at a corner) is drawn only where the rule also allows a gun centred on that corner, so
-    /// every mark on the ground is a real place for a gun. The area (fill and outline) stays the union of all allowed spots, as
-    /// before. Corner brackets sit on the outer corners of each piece of the area. The objects the rule tests are marked per tile
-    /// round the zone (EncodeObjects): the zone's outline and brackets fade next to them.
-    /// Plain C#, no engine types: the headless proof builds the same cells from the same rule.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                               
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                                                                       
+                                                                                                                                
+                                                                                                                                
+                                                                                                                                  
+                                                                                          
+                                                                                               
+                  
     public sealed class GunCells
     {
         /// <summary>The zone in tiles (local tile (i, j) = map tile (zx + i, zy + j); i east, j south).</summary>
@@ -28,7 +28,7 @@ namespace OpenZ
         public readonly List<int> cells = new List<int>();
         /// <summary>Local tile index -> the cell it belongs to, or -1.</summary>
         public int[] owner;
-        /// <summary>Tile corners (cj * (zw + 1) + ci = the north-west corner of local tile (ci, cj)) that carry a joint "+".</summary>
+                                                                                                                                       
         public readonly List<int> joints = new List<int>();
         /// <summary>Outer corners of the area: corner index (as joints) and kind (0 = north-west corner of the area, 1 = north-east,
         /// 2 = south-west, 3 = south-east).</summary>
@@ -37,10 +37,10 @@ namespace OpenZ
         /// open ground outside the zone; its frame is drawn like a cell border.</summary>
         public bool[] hole;
         public int phaseX, phaseY, lattice, shifted, loose;
-        /// <summary>The phase last built (phaseX | phaseY &lt;&lt; 1), for <see cref="Build"/>'s keepPhase.</summary>
+                                                                                                                      
         public int Phase => (phaseX & 1) | (phaseY & 1) << 1;
-        /// <summary>A kept phase stays while it holds at least the best phase's lattice cells minus this share of them (at least
-        /// <see cref="KeepMinCells"/>).</summary>
+                                                                                                                                 
+                                                  
         public const float KeepShare = 0.1f;
         public const int KeepMinCells = 4;
         /// <summary>Corner brackets need a piece of area at least this many tiles wide and high.</summary>
@@ -58,8 +58,8 @@ namespace OpenZ
         public bool Hole(int i, int j) => i >= 0 && j >= 0 && i < zw && j < zh && hole[j * zw + i];
         public int Owner(int i, int j) => i >= 0 && j >= 0 && i < zw && j < zh ? owner[j * zw + i] : -1;
 
-        /// <summary>prefX / prefY = the lattice phase that lines up with the building (its top-left local tile, modulo 2);
-        /// keepPhase = the phase this zone was shown with before (-1 = none): kept while it holds nearly as many cells as the best.</summary>
+                                                                                                                           
+                                                                                                                                              
         public void Build(int w, int h, bool[] spots, bool[] areaTiles, int prefX, int prefY, bool fillGaps = true, int keepPhase = -1)
         {
             zw = w; zh = h; spot = spots; area = areaTiles;
@@ -187,8 +187,8 @@ namespace OpenZ
 
         bool InPiece(int[] piece, int p, int i, int j) => i >= 0 && j >= 0 && i < zw && j < zh && piece[j * zw + i] == p;
 
-        /// <summary>From the corner tile (i, j) of piece p (the corner on its (ox, oy) side): both edges at that corner run straight for
-        /// <see cref="BracketArmTiles"/> tiles (the tiles along each arm in the piece, the tiles beyond them off the area).</summary>
+                                                                                                                                         
+                                                                                                                                      
         bool ArmsStraight(int[] piece, int p, int i, int j, int ox, int oy)
         {
             for (int t = 0; t < BracketArmTiles; t++)
@@ -199,14 +199,14 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>The shader's data (Shaders/OzGunZoneTiles.shader), after Build. cellTexels: 4 bytes per zone tile, rows from the
-        /// north: r = 1 area, 2 in a cell, 4 east half of its cell, 8 south half, 16 hole, 32 ground beyond the area that may carry the
-        /// outline; g, b, a = the eight neighbours (1 N, 2 S, 4 W, 8 E, 16 NW, 32 NE, 64 SW, 128 SE) in the area, holes, outline
-        /// ground. cornerTexels: 4 bytes per tile corner, r = 1 a joint. bracketData: 4 floats per bracket: the corner (zone metres,
-        /// x east, y south), its kind (+ 4 when the area's tile at the corner is that same corner of a cell: the shader then draws
-        /// a second, inner L on that cell's border), the outline's offset there (outside the area where the ground beyond carries
-        /// it, else inside).
-        /// outlineGround(i, j) = local tile (i, j) (also outside the zone) is plain ground or road.</summary>
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                  
+                             
+                                                                                                              
         public byte[] cellTexels = new byte[0], cornerTexels = new byte[0];
         public float[] bracketData = new float[0];
 
@@ -299,9 +299,9 @@ namespace OpenZ
                 }
         }
 
-        /// <summary>Counted proof of objectTexels: every bit (each zone tile's own and its eight neighbours') against the objects the
-        /// placement rule tests, asked as the rule asks them (does the object's rectangle overlap the tile, in map pixels). Returns
-        /// the wrong bits (must be 0).</summary>
+                                                                                                                                      
+                                                                                                                                    
+                                                 
         public int VerifyObjects(IList<ZObject> objects, int zx, int zy)
         {
             if (objectTexels.Length != zw * zh * 4) return zw * zh * 9;
@@ -328,8 +328,8 @@ namespace OpenZ
             return false;
         }
 
-        /// <summary>Counted proof: every cell is an allowed spot, no two cells share a tile, every cell tile is an area tile, every
-        /// joint is an allowed gun centre. Returns the number of violations (must be 0).</summary>
+                                                                                                                                    
+                                                                                                   
         public int Verify()
         {
             int bad = 0; var seen = new HashSet<int>();

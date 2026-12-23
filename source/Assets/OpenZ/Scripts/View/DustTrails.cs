@@ -4,23 +4,27 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Driven by TrackMarks, which knows the surface and every footfall:
-    /// - vehicles on sand / dirt: puffs behind the rear contact points, alternating sides, spaced 1.4 -> 0.65 m (tracks) or
-    ///   1.1 -> 0.5 m (jeep) as the speed rises, bigger, denser and thrown farther back with speed; none on roads, concrete
-    ///   or water, faint on bridge decks (TrackSurface.DustStrength, TrackMarks.deckDust);
-    ///   fx.dust(at, .5): 5 puffs radial 1.7 m/s, up .4-.72, life 1.1-1.55 s).
-    /// a short fade-in, drag and a drift down the level's wind (Sand.shader _WindAngle). The colour of each puff is the
-    /// rendered ground under it (TrackSurface.DustColor: L02 golden sand / tan dirt, L17 rust-brown dirt), so the dust always
-    /// FxManager and FactoryViews use), one instanced draw call sorted far to near, no per-frame allocations. It does not
-    /// use FxManager's 160-slot dust pool, so explosions never lose their dust to the traffic.
-    /// </summary>
+                 
+                                                                                                                          
+                                                                         
+                                                                                                                            
+                                                                                                                            
+                                                                                           
+                                                                                                                                
+                                                                                                  
+                                                                                                                                           
+                                                                                                                        
+                                                                                                                              
+                                                                                                                                      
+                                                                                                                          
+                                                                                               
+                  
     [DefaultExecutionOrder(81)]
     public class DustTrails : MonoBehaviour
     {
         public static DustTrails I { get; private set; }
         public static bool Active => I && I.isActiveAndEnabled;
-        public const int Capacity = 1023;                                           // one DrawMeshInstanced batch
+        public const int Capacity = 1023;                                                                         
 
         [Header("Vehicle wake")]
         public float wakeAlpha = 0.34f, wakeSize = 0.95f, wakeLife = 1.6f;
@@ -33,6 +37,8 @@ namespace OpenZ
         [Range(0.5f, 1.5f)] public float brightness = 1.04f;
 
         public int Live { get; private set; }
+                                                                                                                             
+        public static int WakeLitPuffs;
 
         struct Puff { public bool on; public Vector3 p, v; public float age, life, size, alpha, spin; public Quaternion rot; public Vector4 tint; }
 
@@ -68,7 +74,7 @@ namespace OpenZ
         }
 
         void InitMesh()
-        {
+        {   // the shooter project's FX_Smoke puff, baked into library space like FxManager.cs:66-70 / FactoryViews.cs:207-217
             var lib = Resources.Load<GameObject>("OpenZ/FX/combat_fx");
             if (lib)
                 foreach (var mf in lib.GetComponentsInChildren<MeshFilter>(true))
@@ -109,11 +115,12 @@ namespace OpenZ
         }
 
         // ================================================================================================ emitters
-        /// <summary>
+        /// <summary>One puff: at = start centre, vel m/s, size = diameter (m) at t = .28 (shooter-project scale: .5x at birth, 2.3x at the end),
         /// alpha = peak opacity, srgb = colour of the ground it came from.</summary>
         public void Emit(Vector3 at, Vector3 vel, float size, float life, float alpha, Color srgb)
         {
             if (!enabled || alpha < 0.004f || life <= 0.05f) return;
+            if (OzLevelDust.Emit(at, vel, size, life, alpha, srgb, brightness)) return;                                                                                                                          
             ref var p = ref puffs[cursor];
             cursor = (cursor + 1) % Capacity;                                                        // ring: the oldest puff goes first
             var c = Color.Lerp(srgb, new Color(0.9f, 0.86f, 0.8f), pale) * brightness;
@@ -132,16 +139,28 @@ namespace OpenZ
                       + Vector3.up * Random.Range(0.3f, 0.6f);
             float size = wakeSize * (wheeled ? 0.85f : 1.1f) * (0.7f + 0.6f * s) * Random.Range(0.85f, 1.15f);
             float life = wakeLife * (0.9f + 0.6f * s) * Random.Range(0.85f, 1.2f);
+            var fx = OpenZFxCatalog.WakeChannel ? OpenZFxPlayer.I : null;                           // 1.5 pass 6b (gate A14): the lit wake channel, not round puffs
+            if (fx && fx.isActiveAndEnabled && fx.HasChannel(OpenZFxPlayer.WakeChannelName))
+            {
+                if (!enabled) return;
+                var c = Color.Lerp(srgb, new Color(0.9f, 0.86f, 0.8f), OpenZFxCatalog.WakePale) * brightness; c.a = 1f;
+                float k = OpenZFxCatalog.WakeAlphaK;
+                fx.EmitChannel(OpenZFxPlayer.WakeChannelName, at + Vector3.up * (0.12f + 0.1f * size), vel, life, size, c, wakeAlpha * strength * (0.3f + 0.7f * s) * k);
+                if (!wheeled && s > 0.6f)
+                    fx.EmitChannel(OpenZFxPlayer.WakeChannelName, at + Vector3.up * 0.08f - dir * 0.3f, vel * 0.6f + sideOut * 0.2f, life * 0.8f, size * 0.7f, c, wakeAlpha * strength * 0.6f * s * k);
+                WakeLitPuffs++;
+                return;
+            }
             Emit(at + Vector3.up * (0.12f + 0.1f * size), vel, size, life, wakeAlpha * strength * (0.3f + 0.7f * s), srgb);
             if (!wheeled && s > 0.6f)                                                                // heavy tracks throw a second, lower puff
                 Emit(at + Vector3.up * 0.08f - dir * 0.3f, vel * 0.6f + sideOut * 0.2f, size * 0.7f, life * 0.8f, wakeAlpha * strength * 0.6f * s, srgb);
         }
 
-        /// <summary></summary>
+        /// <summary>A footfall on loose ground (robot: 2 small puffs; big = the mech: the shooter project's step dust).</summary>
         public void Footfall(Vector3 at, float strength, Color srgb, bool big)
         {
             if (big)
-            {   // dust(at, .5): 5 puffs, a = j x 2.399, radial 1.7, up .4 + .08 j, life 1.1 + .11 j, scale (.4 + .09 j) x .5
+            {   // combat-fx.js:101 dust(at, .5): 5 puffs, a = j x 2.399, radial 1.7, up .4 + .08 j, life 1.1 + .11 j, scale (.4 + .09 j) x .5
                 float a0 = Random.value * 6.2832f;
                 for (int j = 0; j < 5; j++)
                 {
@@ -194,7 +213,7 @@ namespace OpenZ
             {
                 ref var p = ref puffs[order[j]];
                 float k = p.age / p.life;
-                float a = p.alpha * Smooth(0f, 0.08f, k) * (1f - Smooth(0.22f, 1f, k));             // M12 smoke fade + fade-in
+                float a = p.alpha * Smooth(0f, 0.08f, k) * (1f - Smooth(0.22f, 1f, k));             // combat-fx.js:133 + fade-in
                 if (a < 0.002f) continue;
                 float size = p.size * (0.5f + 1.8f * k) * norm;
                 mats[m] = Matrix4x4.TRS(p.p, p.rot * Quaternion.Euler(0f, p.spin * p.age, 0f), new Vector3(size, size, size));
@@ -205,7 +224,7 @@ namespace OpenZ
             if (m == 0) return;
             mpb.SetFloatArray(AlphaId, alphas);
             if (tinted) mpb.SetVectorArray(TintId, tints);
-            Graphics.DrawMeshInstanced(mesh, 0, mat, mats, m, mpb, ShadowCastingMode.Off, false);
+            if (SystemInfo.supportsInstancing) Graphics.DrawMeshInstanced(mesh, 0, mat, mats, m, mpb, ShadowCastingMode.Off, false);   // no instancing (no graphics): skip, never throw
         }
 
         static float Smooth(float e0, float e1, float x) { float t = Mathf.Clamp01((x - e0) / (e1 - e0)); return t * t * (3f - 2f * t); }

@@ -5,16 +5,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The Play proof of the rocket fuel cans that fly out of the dying shuttle (OzFuelCan.cs, OzShuttleBreakup.FuelCans.cs; menu
-    /// OpenZ/V1.1/Shuttle: K397 Fuel Cans Proof, Editor/OzShuttleFuelCanMenu.cs), level 16 in Play. It runs the shuttle death proof's
-    /// own kills (OzShuttleDeathAltitudeProof, fresh level starts; default H2 = hovering, a rocket: the air burst, and G1 = landed,
-    /// destroyed on the ground) and watches every death's cans without touching that proof's camera: pictures from a second camera
-    /// 35 m over the ground at the game camera's own angle (the flight 0.3 / 0.6 / 1.0 s after the break, the rest), each with a crop
-    /// round the cans. Counted lines per death: 5-10 thrown, every can landed, every can lies on the ground (or on something under it)
-    /// or went into water, every dry landing heard (its row in the sound log), never more than two can sounds in 0.1 s, the can's
-    /// drawn size. Output: milestones/shuttle_fuel_cans (proof_log_K397.txt + the pictures). Test only.
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                        
+                  
     public sealed class OzShuttleFuelCanProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -35,7 +35,7 @@ namespace OpenZ
 
         void Start()
         {
-            DontDestroyOnLoad(gameObject);                                                              // the death proof starts the level afresh for every kill
+            DontDestroyOnLoad(gameObject);                                                                                                                       
             dir = Folder(); System.IO.Directory.CreateDirectory(dir);
             StartCoroutine(All());
         }

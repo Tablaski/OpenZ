@@ -7,10 +7,10 @@
 //  - The lens (vertical degrees) blends from key to key. A floor: never under floor_m over the ground (eased lift, snapped at a cut).
 //  - The clearance: a living robot never comes closer than 3 m sideways to the lens (a vehicle or gun 4.5 m): the lens steps aside
 //    to the edge of that ring and up while the unit stands under it, eased; the take log gives the real closest unit and the frames
-//    the lens stepped aside (the capture kit's own 8 m / 13 m lift does not reach this pose).
-//  - A soft handheld drift (drift x the capture kit's own amount) and the shakes of the scenario's cues.
-//  - The eases (floor lift, clearance) move once per captured frame, never again while the capture kit holds for heat.
-//  - The pose is set in Application.onBeforeRender, after the capture kit has placed its own cine camera: this file's path wins.
+                                                                                              
+                                                                                                         
+                                                                                                                       
+                                                                                                                                 
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -64,9 +64,9 @@ namespace OpenZ
             Note("camera: " + txt + "drawn sun heading " + (Mathf.Atan2(sunDir.x, sunDir.z) * Mathf.Rad2Deg).ToString("F1") + " deg, up " + (Mathf.Asin(sunDir.y) * Mathf.Rad2Deg).ToString("F1") + " deg");
         }
 
-        /// <summary>Eight points of the take's path for the capture kit's own spline (it only places the camera before this file's
-        /// pose replaces it every frame; the capture kit's min-distance numbers in its log come from it, not from the real lens: the
-        /// take log's "lens clearance" line has the real one).</summary>
+                                                                                                                                   
+                                                                                                                                     
+                                                                         
         Vector3[] SplineHint(bool camera)
         {
             var a = new Vector3[8];
@@ -132,7 +132,7 @@ namespace OpenZ
             if (ck && (ck.FrameHook == frameHook || ck.FrameHook == wrapped)) ck.FrameHook = null;
         }
 
-        /// <summary>The capture kit calls this before each captured frame (frame i is drawn next).</summary>
+                                                                                                             
         void OnCaptureFrame(int i)
         {
             curI = i; FrameNow = i;
@@ -161,7 +161,7 @@ namespace OpenZ
             if (cut) { lift = need; liftVel = 0f; lastShot = shot; }
             else if (step) lift = Mathf.SmoothDamp(lift, need, ref liftVel, 0.35f, Mathf.Infinity, 1f / fps);
             pos.y += Mathf.Max(lift, need);                                                            // up at once (never under the floor), down eased
-            // the clearance: a living unit never walks through the lens (this pose replaces the capture kit's own 8 m / 13 m lift)
+                                                                                                                                   
             if (cut || step)
             {
                 var want = Clearance(pos);
@@ -267,7 +267,7 @@ namespace OpenZ
             if (rendered % 20 == 0) Drain(false);
         }
 
-        // the sound log of the captured span (every sound the game asked for, per source | key | outcome)
+                                                                                                          
         readonly SortedDictionary<string, int> keyCount = new SortedDictionary<string, int>(); readonly Dictionary<string, float> keyVol = new Dictionary<string, float>();
         float lastDrain = -1f;
         void Drain(bool final)

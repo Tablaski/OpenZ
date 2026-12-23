@@ -6,17 +6,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// In Play, near the camera focus: a small red and blue cast is spawned, then each combat event goes through
-    /// the REAL path (sim events -> CombatView / LegacyMatch / AudioDirector -> CombatAudio): the attacker's shot event, the
-    /// missile that explodes in the sim, the unit / building death. For each event it measures the master's momentary loudness
-    /// (OzLoudnessMeter, after the mix = what the player hears) against the quiet floor measured just before, and lists the sound
-    /// log lines of that window (played / dropped and why). Pause-safe: time only counts while the editor is not paused.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                             
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                         
+                                                                                                                        
+                  
     public class OzCombatSoundCheck : MonoBehaviour
     {
         public static OzCombatSoundCheck Run() => ZGame.I ? ZGame.I.gameObject.AddComponent<OzCombatSoundCheck>() : null;
         public const float QuietBedDbfs = -25f, PassAboveFloorDb = 3f, PassMinLufs = -45f, PassMinDbfs = -42f;
+        // master output sampled directly (AudioListener.GetOutputData): independent of where OzLoudnessMeter sits (13:41 run: the
         // meter's callback delivered nothing and every case read -120)
         readonly float[] bufL = new float[1024], bufR = new float[1024];
         float OutRmsDb() { AudioListener.GetOutputData(bufL, 0); AudioListener.GetOutputData(bufR, 1); double s = 0; for (int i = 0; i < bufL.Length; i++) s += bufL[i] * bufL[i] + bufR[i] * bufR[i]; float r = Mathf.Sqrt((float)(s / (2 * bufL.Length))); return r > 1e-6f ? 20f * Mathf.Log10(r) : -120f; }
@@ -44,7 +47,7 @@ namespace OpenZ
         }
 
         ZObject Mk(string cat, string type, int tx, int ty, Team t) { var o = W.CreateObject(cat, type, tx * 16, ty * 16, t); g.SpawnUnitView(o); Passive(o); return o; }
-        /// <summary>
+        /// <summary>The cast must not fight on its own (13:32 run: the staged units shot each other, events overlapped and the
         /// test tank was already dead when its death case came): no damage, no attack radius, for the unit and its minions.</summary>
         static void Passive(ZObject o) { o.Damage = 0; o.AttackRadius = 0; foreach (var m in o.Minions) { m.Damage = 0; m.AttackRadius = 0; } }
 
@@ -74,6 +77,7 @@ namespace OpenZ
             var tLight = Mk("vehicle", "light", fx + 4, fy - 2, Team.Blue);
             var tGrunt = W.CreateRobotGroup("grunt", (fx + 4) * 16, (fy + 2) * 16, Team.Blue); g.SpawnUnitView(tGrunt); foreach (var m in tGrunt.Minions) g.SpawnUnitView(m); Passive(tGrunt);
             var tGat = Mk("cannon", "gatling", fx + 5, fy + 5, Team.Blue);
+            // the level's own defences must not kill the cast before its case (14:03 run: the DV7 fort gun and a red cannon had
             // already destroyed the blue gatling, its death case measured nothing of its own)
             bool fortGun = ZWorld.FortGunDeviation; ZWorld.FortGunDeviation = false;
             yield return Wait(2.5f);                                                                        // views settle, spawn sounds pass
@@ -89,10 +93,12 @@ namespace OpenZ
             yield return Case("missile cannon rocket", () => Missile(mc, tLight, 40, false), 2.4f);
             yield return Case("grenade (throw whoosh + bounce + blast)", () => Missile(grunt, tGrunt, 24, true), 2.4f);
             if (tGrunt.Destroyed) { tGrunt = W.CreateRobotGroup("grunt", (fx + 4) * 16, (fy + 2) * 16, Team.Blue); g.SpawnUnitView(tGrunt); foreach (var m in tGrunt.Minions) g.SpawnUnitView(m); Passive(tGrunt); report.AppendLine("(blue grunt squad was already dead: respawned)"); yield return Wait(1.5f); }
-            // by the next step before CombatView read its Death event, so no death sound was ever requested)
+                                                                                                                                       
+                                                                                                             
             ZObject victim = null;
             yield return Case("robot death", () => { ZObject m = tGrunt; foreach (var x in tGrunt.Minions) if (!x.Destroyed) { m = x; break; } victim = m;
                 W.AddMissileForTest(new ZMissile { team = grunt.Owner, attackerId = -1, targetId = m.Id, damage = 9999, radius = 4, x = m.CenterX, y = m.CenterY, explodeTime = W.Time + 0.05 }); }, 2.0f);
+                                                                                                           
             bool deathHeard = false; foreach (var e in OzSoundLog.Since(Time.unscaledTime - 3.5f)) if ((e.key == "death" || (e.key != null && (e.key.StartsWith("death_robot") || e.key.StartsWith("death_cry_")))) && e.outcome.StartsWith("PLAY")) deathHeard = true;   // death_voices_v1
             report.AppendLine($"robot death verdict: target {(victim != null && victim.Destroyed ? "died" : "SURVIVED (case inconclusive)")}, death sound {(deathHeard ? "played" : "NOT played")}"); report.AppendLine();
             if (tGat.Destroyed) { tGat = Mk("cannon", "gatling", fx + 5, fy + 5, Team.Blue); report.AppendLine("(blue gatling was already dead: respawned)"); yield return Wait(1.5f); }
@@ -115,8 +121,9 @@ namespace OpenZ
             Destroy(this);
         }
 
-        /// <summary>placepop_v1: a stored gatling placed from the player's own building through the real path (ZWorld.PlaceCannon ->
-        /// player's zones nearest the camera focus; the camera looks at it first (world sounds off screen are dropped by design).</summary>
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                            
         IEnumerator PlacedCase()
         {
             var rts = FindFirstObjectByType<RtsCamera>(); var focus = rts ? rts.focus : Vector3.zero;
@@ -161,7 +168,7 @@ namespace OpenZ
             W.AddMissileForTest(m);
         }
 
-        /// <summary>
+        /// <summary>A death through the sim's real path: SetHealth alone emits no Death event for static objects (14:00 run: the rock
         /// case never reached RockPillar.Break, only the half-health crumble played).</summary>
         void Kill(ZObject o) { o.SetHealth(0); W.UpdateObjectHealth(o); }
 
@@ -170,6 +177,7 @@ namespace OpenZ
             // the player looks at what breaks (off-screen world sounds are dropped by design, Zod PlayWavRestricted)
             if (look != null) { var rts = FindFirstObjectByType<RtsCamera>(); if (rts) { rts.focus = g.CenterWorld(look); rts.Place(); } yield return Wait(1.2f); }
             // floor: 1 s of the current bed right before the event (median master RMS), then the event window (max). A busy bed
+            // (a real fight near the focus, 14:00 run: a vehicle death masked the laser) is waited out, up to 6 s
             float floor = -120f, peak = -120f, dummy;
             yield return Measure(1f, (med, mx) => { floor = med; dummy = mx; });
             for (int k = 0; k < 6 && floor > QuietBedDbfs; k++) yield return Measure(1f, (med, mx) => { floor = med; dummy = mx; });

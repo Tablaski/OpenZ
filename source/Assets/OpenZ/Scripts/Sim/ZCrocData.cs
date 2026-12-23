@@ -2,20 +2,59 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Level 16 "Jungle": the crocodiles' fixed places (map px of the animal's middle, heading in radians with +y = south; kind 0 lurks,
-    /// 1 swims its stretch with head and back showing, 2 swims it nose-only) and the 0.5 m cells the level draws as water (the ground of
-    /// the level's own height field lies 2 cm or more under the pool's surface; one bit per cell, rows from the north-west, lowest bit
-    /// first). Level data like the harbour wrecks (ZWrecksData); written by a tool from the placement list and the ground model:
-    /// if either changes, run the tool again. Rule: ZWorld.Crocodiles.cs.
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                 
+                                                                          
+                  
     public static class ZCrocData
     {
         public const string MapFile = "p02_bb_orig16.map";
         public struct Place { public float x, y, heading; public int kind; }
 
-        public static Place[] For(string mapFile) => string.Equals(mapFile, MapFile, StringComparison.OrdinalIgnoreCase) ? Places : null;
+        public static Place[] For(string mapFile) => string.Equals(mapFile, MapFile, StringComparison.OrdinalIgnoreCase) ? Places :
+            mapFile=="p02_bb_orig13.map"?Temple:mapFile=="p02_bb_orig14.map"?Delta:
+            mapFile=="p02_bb_orig15.map"?Rain:null;
 
+        // Quarter-cell starts measured on each imported shallow-water footprint.
+        // Entries use sim pixels, not camera space. The narrow ruin stream has
+        // just one pool wide enough for a full turn.
+        static readonly Place[] Temple = {
+            new Place{x=898,y=938,heading=1.5708f,kind=1},
+        };
+        static readonly Place[] Delta = {
+            new Place{x=866,y=510,heading=3.14159f,kind=1},
+            new Place{x=1282,y=1426,heading=2.35619f,kind=2},
+            new Place{x=1226,y=894,heading=3.53429f,kind=0},
+            new Place{x=450,y=446,heading=2.74889f,kind=1},
+            new Place{x=730,y=510,heading=0f,kind=2},
+            new Place{x=258,y=1126,heading=2.35619f,kind=0},
+            new Place{x=342,y=814,heading=3.53429f,kind=1},
+            new Place{x=698,y=1482,heading=0f,kind=2},
+            new Place{x=506,y=1466,heading=3.14159f,kind=0},
+            new Place{x=422,y=250,heading=4.71239f,kind=1},
+            new Place{x=1246,y=1902,heading=4.71239f,kind=2},
+            new Place{x=1174,y=474,heading=0f,kind=0},
+        };
+        static readonly Place[] Rain = {
+            new Place{x=1274,y=802,heading=3.14159f,kind=1},
+            new Place{x=778,y=810,heading=1.5708f,kind=2},
+            new Place{x=746,y=302,heading=1.9635f,kind=0},
+            new Place{x=762,y=1206,heading=1.1781f,kind=1},
+            new Place{x=886,y=66,heading=2.74889f,kind=2},
+            new Place{x=1538,y=1578,heading=3.14159f,kind=0},
+            new Place{x=1958,y=1338,heading=1.1781f,kind=1},
+            new Place{x=1462,y=1318,heading=1.9635f,kind=2},
+            new Place{x=1082,y=186,heading=5.49779f,kind=0},
+            new Place{x=1730,y=770,heading=0f,kind=1},
+            new Place{x=1566,y=1026,heading=5.10509f,kind=2},
+            new Place{x=1290,y=1110,heading=5.89049f,kind=0},
+            new Place{x=1522,y=762,heading=1.1781f,kind=1},
+            new Place{x=294,y=1582,heading=3.53429f,kind=2},
+            new Place{x=1630,y=118,heading=5.89049f,kind=0},
+        };
         public static readonly Place[] Places =
         {
             new Place { x = 1486.0f, y = 142.0f, heading = 1.1781f, kind = 0 },   // place lurk_01 (lurk)

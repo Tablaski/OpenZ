@@ -53,12 +53,12 @@ namespace OpenZ
     /// lounger from head end to foot end along its line, to his lyingLength (lying STRAIGHT; at most lengthMost); cushionFlat / footEnd = where the
     /// cushion's flat part and the frame end, from the fold: his knees and boots are past it.</summary>
     [Serializable] public class OzLoungerRatio { public string who; public float length, width, lyingLength, shoulderWidth, cushionLength, cushionWidth, cushionTop, cushionFlat, wholeLength, wholeRatio, footEnd, lengthMost, widthMost; }
-    /// <summary>Round 2: the staging of one ending (set space). fortLeftDeg = ZodBriefing.EndingFortLeftDeg (90 = the fallen fort straight out past the
-    /// smaller robot's side); cam* = the endings' scene camera; push = its push-in (m); mushroomScale = the far cloud's size in the scene's shots.</summary>
+                                                                                                                                                        
+                                                                                                                                                             
     [Serializable] public class OzLoungerEndStage { public float fortLeftDeg, camX, camY, camZ, camLeftDeg, camUpDeg, camFov, push, mushroomScale, fireScale, mushroomLife; public string[] hide; }
     /// <summary>The campfire of the endings: its place in the set's own space, the level's campfire it is a copy of, its burning hours, its light.</summary>
     [Serializable] public class OzLoungerCampfire { public float x, y, z, radius; public string shapeOut, shapeLit, copyOf, kind; public float onAt, offAt, lightX, lightY, lightZ; public string lightColor; public float lightIntensity, lightRange, flicker, flickerSpeed, wander; public string sound; }
-    /// <summary>Round 2: a robot's own straight stance (the model's rest pose) as rotations in his root's space, and his front: the reference of the two turns.</summary>
+                                                                                                                                                                          
     [Serializable] public class OzLoungerRest { public string who; public float hipsX, hipsY, hipsZ, hipsW, chestX, chestY, chestZ, chestW, headX, headY, headZ, headW, frontX, frontZ; }
     /// <summary>Play check: where that robot's joints are in the storyboard at second t of that window shot (metres in his lounger's own space).</summary>
     [Serializable] public class OzLoungerJoints { public int shot; public string who, pose; public float t; public string[] bone; public float[] x, y, z; }
@@ -401,7 +401,7 @@ namespace OpenZ
             return any;
         }
 
-        /// <summary>Play check: this scene ("brief", "win", "lose") has a clip for that beat of that robot.</summary>
+                                                                                                                      
         public bool HasBeat(string sc, string who, string beat)
         {
             if (who == "both") return HasBeat(sc, "alan", beat) && HasBeat(sc, "brad", beat);
@@ -444,14 +444,14 @@ namespace OpenZ
             foreach (var r in robots) { var b = BeatDef(sc, r.who, "lie_can_loop"); Play(r, b != null && !string.IsNullOrEmpty(b.clip) ? b.clip : "lie_can_loop", fade); r.jawExternal = -1f; }
         }
 
-        /// <summary>A beat of a cue sheet: who = alan / brad / both, beat = its name, sc = brief / win / lose.</summary>
+                                                                                                                         
         public bool BeatIn(string sc, string who, string beat, float speed = 1f, float clockT = float.NaN)
         {
             if (!EnsureBuilt()) return false;
             if (who == "both") { bool a = BeatIn(sc, "alan", beat, speed, clockT), b2 = BeatIn(sc, "brad", beat, speed, clockT); return a || b2; }
             var r = Find(who); if (r == null) return false;
             var b = BeatDef(sc, who, beat);
-            if (b == null || string.IsNullOrEmpty(b.clip)) return false;                               // a beat without a move ("no_move")
+            if (b == null || string.IsNullOrEmpty(b.clip)) return false;                                                                   
             bool ok = Play(r, b.clip, b.fade, speed);
             if (ok) BeatLog.Add((clockT, sc, who, beat, b.clip));
             return ok;
@@ -557,7 +557,7 @@ namespace OpenZ
         /// <summary>Every frame from outside (the endings): how far that robot's jaw is open, 0..1.</summary>
         public void Jaw(string who, float open01) { var r = Find(who); if (r != null) r.jawExternal = Mathf.Clamp01(open01); }
 
-        /// <summary>World place of "alan", "brad" or "between" (where the two cans meet) for a sound.</summary>
+                                                                                                                
         public Vector3 Point(string at)
         {
             if (!built) return transform.position;
@@ -579,9 +579,9 @@ namespace OpenZ
                 return;
             }
             if (!AudioDirector.Has(s.ev)) { OzSoundLog.Add("L16Loungers", src + "_" + s.ev, s.ev, "missing event"); Warn("sound event " + s.ev + " missing"); return; }
-            // "2d" = part of the transmission: played at the listener. The briefing's own sounds are all "2d": while the window shows the
-            // set, the main camera flies over another part of the level, and the sound table drops a 3D event of this kind whose place
-            // is not in the MAIN camera's picture ("DROP off screen"): a creak at the robot's head would never be heard.
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                         
             float now = Time.unscaledTime; int n0 = TableLines(s.ev, now, out _);
             if (s.at == "2d") AudioDirector.UI(s.ev, vol);
             else AudioDirector.Fire(s.ev, Point(s.at), s.at == "alan" ? -1611 : s.at == "brad" ? -1612 : -1613, vol);
@@ -613,8 +613,8 @@ namespace OpenZ
                     r.mixer.SetInputWeight(r.cur, k); if (r.slot[1 - r.cur].IsValid()) r.mixer.SetInputWeight(1 - r.cur, 1f - k);
                 }
                 r.clipT += dt;
-                // ROUND 3: a held pose is not a statue. When a move has played out, the pose
-                // goes over into its own loop of small life (breath, head, hands, can, a boot: the data file's clip row "hold"), cross-faded.
+                                                                                                                                             
+                                                                                                                                              
                 if (r.clip != null && !r.clip.loop && !string.IsNullOrEmpty(r.clip.hold) && r.cur >= 0 && r.slot[r.cur].IsValid() && r.slot[r.cur].GetTime() >= r.clip.seconds
                     && !holdLost.Contains(r.who + "/" + r.clip.hold))
                 {

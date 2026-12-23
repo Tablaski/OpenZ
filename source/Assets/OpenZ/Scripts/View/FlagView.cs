@@ -7,33 +7,39 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// ZWorld.Rules.cs CheckFlagCaptures / AwardZone).
-    /// <list type="bullet">
-    /// <item>Every zone flag and both fort flags are waving cloth (OpenZ/FlagCloth: GPU vertex wave from the pole to the fly
-    /// end, wind from the Atmosphere's global _FogWind, per-flag phase, two-sided soft light) in the owner's colour (Z's brick
-    /// red / royal blue / warm grey-white), on a pole with a brass finial. The cloth flies downwind (all flags agree).</item>
-    /// <item>
-    /// out from the flag in ~1 s, and each linked building flashes in the team colour when the sweep reaches it.</item>
-    /// <item>Fort flags wave too (the static flag baked into the imported fort mesh is cut out at run time, the cloth flag
-    /// stands in its roof socket) and dip toward half-mast while the fort is in danger (Zod's rule: an enemy unit within
-    /// 250 px of the fort centre, zmusic_engine.cpp:213-313, or the fort took damage), rising again 3 s after it is calm.</item>
-    /// <item><see cref="Sound"/>
-    /// staged AudioDirector subscribes by reflection and sets <see cref="BuiltInSounds"/> = false (README: its OnFlagSoundObj
-    /// Resources/OpenZ/Sfx through CombatAudio.</item>
-    /// </list>
-    /// View side only: polls the sim every frame (no events consumed, nothing written). No per-frame allocations.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                       
+                                                       
+                            
+                                                                                                                             
+                                                                                                                               
+                                                                                                                                                               
+                                                                      
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                        
+                                                                                                                           
+                                                                                                                         
+                                                                                                                                 
+                                                                                                                             
+                                                                                                                              
+                                                                                                                                          
+                                                       
+               
+                                                                                                                  
+                  
     [DefaultExecutionOrder(120)]   // after ZGame (-50, sim tick), ZoneMarkers (0) and CombatView (50): same-frame reaction
     public partial class FlagView : MonoBehaviour
     {
-        int fortSeen;
+        int fortSeen;                                                                                                                
         // ================================================================== public hooks
         public static FlagView I { get; private set; }
         /// <summary>True while a FlagView runs: RulesView skips its own capture ring and flag sounds.</summary>
         public static bool Active => I != null && I.isActiveAndEnabled;
 
-        /// <summary></summary>
+                                                                                                                                           
         public const string SndCapture = "ter_flag_capture", SndRaise = "ter_flag_raise", SndGained = "ter_zone_gained",
                             SndZoneLost = "ter_zone_lost", SndBuilding = "bld_building_captured",
                             SndCaptured = "ann_territory_captured", SndLost = "ann_territory_lost", SndRadar = "ann_radar_online",
@@ -46,11 +52,11 @@ namespace OpenZ
         }
         public struct CaptureInfo { public ZObject flag; public ZZone zone; public Team from, to; public Vector3 position; }
 
-        /// <summary>Every flag sound moment (AudioDirector subscribes and sets <see cref="BuiltInSounds"/> = false).</summary>
+                                                                                                                               
         public static event Action<SoundEvent> Sound;
         /// <summary>The raise moment of every capture (HUD toast, minimap ping).</summary>
         public static event Action<CaptureInfo> Captured;
-        /// <summary><see cref="Sound"/></summary>
+                                                                                                                                           
         public static bool BuiltInSounds = true;
 
         // ================================================================== settings
@@ -97,13 +103,14 @@ namespace OpenZ
             public ZObject obj; public bool fort; public ZZone zone; public int index;
             public Transform root, pivot, cloth; public Mesh mesh; public Color[] colors; public Renderer clothR, poleR;
             public Vector2 size; public float hoistTop, hoistLow, y, seed;
-            public Team shown;                       // owner the cloth shows (or is animating towards)
-            public Color paint; public float energy; public Color uploadedPaint; public float uploadedEnergy = -1;
+            public Team shown;                                                                         
+            public Color paint; public float energy; public Color uploadedPaint; public float uploadedEnergy = -1, uploadedDay;
             public float capT0 = -1, dropFrom; public Team from, to; public bool swapped;
             public Draped ring; public float ringT0 = -1;
             public Vector3 blockDir; public float blockCos = 2f;          // fort: never fly into the central turret
             public GameObject fortView; public int lastHealth; public float nextCheck, hitUntil, calmSince = -1, dip;
             public bool nearEnemy; public float nearSince = -1, nextAnnounce, deadT = -1; public Vector2Int fortCentre;
+            public OzFlagFace.State face;                                                       // 1.3: the cloth faces the camera (FlagView.Face.cs)
         }
 
         sealed class ZoneFx
@@ -116,6 +123,7 @@ namespace OpenZ
         sealed class Draped
         {
             public int nx, nz; public bool polar, zoneRules; public Vector3[] v; public Color[] c; public int filled;
+            public bool[] off; public float footY;                                              // ue_flag_anywhere: a ring on a ramp platform (FlagView.Deck.cs); null = as before
             public Mesh mesh; public MeshRenderer r; public bool queued;
         }
 
@@ -161,13 +169,14 @@ namespace OpenZ
 
         // ZoneMarkers band alpha (ZoneMarkers.cs:18 Alpha = 0.5, neutral x0.55 at :54)
         const float LineAlpha = 0.5f, NeutralLineK = 0.55f;
-        // Zod: "fort in danger" = an enemy non-building, non-item object within 250 px of the fort centre, checked every
-        // 0.25 s; the danger level changes 3 s later (zmusic_engine.cpp:213-313); the warning repeats every 10 s (zplayer.cpp:1087-1096)
+                                                                                                                         
+                                                                                                                                         
         const int FortDangerPx = 250; const float FortCheck = 0.25f, FortLevelDelay = 3f, FortRepeat = 10f;
         // Cloth energy (vertex alpha) 0..1 boosts the flutter; OpenZ/FlagCloth adds the capture glow only above 0.3, so the old
         // cloth dropping and the fort flag flinching / dipping flutter harder without glowing (team colour stays subtle).
         const float FlutterOnly = 0.3f;
 
+                                                                                                                              
         // at glTF (x 0.0024, z -0.6263), roof socket y 0.2125, pole top 0.5755, cloth x 0.03..0.31. Unity mesh space = glTF
         // with X negated (glTFast). Cut = triangles fully inside the box, plus the pole down to the roof socket.
         static readonly Vector3 BakedBoxMin = new Vector3(-0.325f, 0.30f, -0.705f), BakedBoxMax = new Vector3(0.045f, 0.585f, -0.58f);
@@ -175,6 +184,7 @@ namespace OpenZ
         const float BakedPoleR = 0.036f, BakedPoleY0 = 0.205f, BakedPoleY1 = 0.585f;
         static readonly Dictionary<Mesh, (Mesh cut, float sign)> fortCutCache = new Dictionary<Mesh, (Mesh, float)>();
 
+        // built-in fallback clips (Assets/OpenZ/Resources/OpenZ/Sfx: the shooter project's ones are there today, Rachel's lines arrive with
         // the audio helper under these names; a missing clip is skipped silently)
         static readonly string[] ClipCapture = { "flag-capture-1", "flag-capture-2", "s3_flag_raise_tight", "s3_flag_capture_d" }, ClipRaise = { "v3-capture-raise" }, ClipGained = { "v3-flag-success", "sd_zone_flip_sweep", "s3_zone_gained_c" },   // sound_v3
             ClipCaptured = { "rachel_territory_captured_1", "rachel_territory_captured_2" }, ClipLost = { "rachel_territory_lost_1", "rachel_territory_lost_2" },
@@ -205,6 +215,7 @@ namespace OpenZ
             foreach (var o in owned) if (o) Destroy(o);
             if (root) Destroy(root.gameObject);
             Shader.SetGlobalVector(FlagWindId, Vector4.zero);
+            Shader.SetGlobalVector(FlagLookId, Vector4.zero);                                    // v1.2 looks off (FlagView.Looks.cs)
         }
 
         static FxManager Fxm() => FxManager.I ? FxManager.I : null;   // Unity-null safe (?. skips the destroyed check)
@@ -229,7 +240,8 @@ namespace OpenZ
             if (!fx) Debug.LogWarning("[OpenZ] FlagView: shader OpenZ/FlagCaptureFx missing: flags wave, but no ring / sweep / confetti");
 
             root = new GameObject("OZ_Flags").transform;
-            zonePole = Own(BuildPoleMesh(poleHeight, poleRadius, 0, 0));
+            PrepareSectorFlags();
+            zonePole = Own(BuildPoleMesh(poleHeight, poleRadius, 0, 0, snowFlags));
             fortPole = Own(BuildPoleMesh(fortPoleHeight, fortPoleRadius, fortPoleRadius * 1.7f, 0.35f));
 
             int nZone = 0, nFort = 0;
@@ -245,9 +257,10 @@ namespace OpenZ
                 foreach (var f in flags) if (!f.fort) { f.ring = NewRing(f); EnqueueDrape(f.ring); }
                 foreach (var z in game.World.Zones) if (z.Flag != null) { var zf = GetZone(z); if (zf != null) EnqueueDrape(zf.wash); }
             }
+            LooksStart();                                                                                                                 
             UpdateWind(0f, Time.time);
             foreach (var f in flags) PoseCloth(f, Time.time);
-            Debug.Log($"[OpenZ] FlagView: {nZone} zone flags, {nFort} fort flags (fort flag cut: {fortCutLog}), fx {(fx ? "on" : "off")}");
+            Debug.Log($"[OpenZ] FlagView: {nZone} zone flags, {nFort} fort flags (fort flag cut: {fortCutLog}), fx {(fx ? "on" : "off")}; {LooksDiagnostics()}");
         }
 
         // ================================================================== flag construction
@@ -255,10 +268,14 @@ namespace OpenZ
         {
             if (o == null) return false;
             var basePos = game.CenterWorld(o);
+            DeckFoot(o, ref basePos);                                                            // ue_flag_anywhere: on a ramp platform, its height at the flag (FlagView.Deck.cs)
             if (game.StaticViews.TryGetValue(o.Id, out var go) && go && hidePrefabFlag)
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
             var f = NewFlag(o, basePos - Vector3.up * 0.05f, zonePole, poleHeight, poleRadius, clothSize, false);
             f.zone = game.World.ZoneOf(o);
+            sectors[o] = f;
+            ScaleSector(f);
+            if (OzVolcanic.Here) OzL07FlagBase.Add(f.root, o.Id);                                // 1.3 level 7: a low stone and soot under the flag (View/OzL07FlagBase.cs)
             return true;
         }
 
@@ -307,22 +324,22 @@ namespace OpenZ
             f.cloth = new GameObject("Cloth").transform; f.cloth.SetParent(f.pivot, false);
             f.mesh = Own(BuildClothMesh(size, f.seed, out f.colors));
             f.cloth.gameObject.AddComponent<MeshFilter>().sharedMesh = f.mesh;
-            var cr = f.cloth.gameObject.AddComponent<MeshRenderer>(); cr.sharedMaterial = cloth; cr.shadowCastingMode = ShadowCastingMode.On; f.clothR = cr;
+            var cr = f.cloth.gameObject.AddComponent<MeshRenderer>(); cr.sharedMaterial = fort ? cloth : sectorCloth; cr.shadowCastingMode = ShadowCastingMode.On; f.clothR = cr;
             f.hoistTop = height - (fort ? 0.3f : 0.16f);
             f.hoistLow = Mathf.Min(f.hoistTop, size.y + 0.15f + size.x * 0.25f);
             f.y = f.hoistTop;
             f.cloth.localPosition = new Vector3(radius * 0.6f, f.y, 0);
-            f.paint = ClothColor(o.Owner);
+            f.paint = fort ? ClothColor(o.Owner) : SectorColor(o.Owner);
             flags.Add(f);
             Upload(f);
             return f;
         }
 
-        /// <summary>Owner colour of the cloth (linear): TeamColors brick red / royal blue; neutral = a mid warm grey cloth.</summary>
+                                                                                                                                      
         static Color ClothColor(Team t)
         {
             var c = TeamColors.Of(t).linear;
-            if (t == Team.Neutral) { c = new Color(0.19f, 0.18f, 0.16f, 1f); }   // neutral cloth = mid warm grey (sRGB ~120,118,112), never white
+            if (t == Team.Neutral) { c = NeutralPaint; }   // neutral cloth = mid warm grey (sRGB ~120,118,112), never white
             c.a = 1; return c;
         }
 
@@ -362,9 +379,10 @@ namespace OpenZ
         static readonly Color PolePaint = new Color(0.40f, 0.41f, 0.43f, 0f), PoleDark = new Color(0.22f, 0.22f, 0.23f, 0f),
                               Brass = new Color(0.72f, 0.46f, 0.12f, 0f);
 
-        /// <summary>Pole (tapering shaft, sunk 15 cm), hoist collar, brass ball finial, optional base collar (fort roof socket).
-        /// uv.x = -1 marks rigid vertices for OpenZ/FlagCloth, uv.y = 1 marks brass; colours are linear.</summary>
-        static Mesh BuildPoleMesh(float height, float radius, float baseR, float baseH)
+                                                                                                                                 
+                                                                                                                               
+                                                                                                                      
+        static Mesh BuildPoleMesh(float height, float radius, float baseR, float baseH, bool snow = false)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color>(); var t = new List<int>();
             const int S = 10;
@@ -394,7 +412,7 @@ namespace OpenZ
                     for (int i = 0; i <= S; i++)
                     {
                         float a = i * Mathf.PI * 2f / S; var d = new Vector3(Mathf.Cos(a) * s, y, Mathf.Sin(a) * s);
-                        v.Add(ctr + d * r); n.Add(d); uv.Add(new Vector2(-1, 1)); c.Add(col);
+                        v.Add(ctr + d * r); n.Add(d); uv.Add(new Vector2(-1, 2)); c.Add(col);
                     }
                 }
                 for (int j = 0; j < LA; j++)
@@ -404,13 +422,14 @@ namespace OpenZ
                         t.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
                     }
             }
-            Ring(-0.15f, height, radius, radius * 0.8f, PolePaint, 0, true);                         // shaft
+            Ring(-0.15f, height, radius, radius * 0.8f, snow ? SnowPole : PolePaint, 0, true);                         // shaft
             Ring(height - 0.03f, height + 0.05f, radius * 1.5f, radius * 1.45f, Brass, 1, true);       // hoist truck
             float fr = Mathf.Max(radius * 2.1f, 0.075f);
             Ball(new Vector3(0, height + 0.05f + fr * 0.92f, 0), fr, Brass);                           // finial
             if (baseR > 0) Ring(-0.1f, baseH, baseR, baseR * 0.85f, PoleDark, 0, true);                // roof collar
             var m = new Mesh { name = "FlagPole" };
             m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(t, 0); m.RecalculateBounds();
+            m.SetUVs(1, new Vector4[v.Count]);                                                    // no lamp (FlagView.Looks.cs)
             return m;
         }
 
@@ -476,6 +495,7 @@ namespace OpenZ
         {
             const int seg = 56, rings = 14; float R = pulseRadius + 1f;
             var d = new Draped { nx = seg, nz = rings + 1, polar = true, v = new Vector3[seg * (rings + 1)], c = new Color[seg * (rings + 1)] };
+            DeckRing(f, d);                                                                      // ue_flag_anywhere: on a ramp platform, draped on it (FlagView.Deck.cs)
             var o = f.root.position;
             for (int j = 0; j <= rings; j++)
                 for (int i = 0; i < seg; i++)
@@ -520,7 +540,7 @@ namespace OpenZ
             int n = d.v.Length;
             while (d.filled < n && budget-- > 0)
             {
-                var p = d.v[d.filled]; float y = Mathf.Min(game.GroundY(p.x, p.z), game.TerrainY(p.x, p.z) + 0.3f);   // never above the terrain (no domes over units)
+                var p = d.v[d.filled]; float y = d.off != null ? DeckY(d, p) : Mathf.Min(game.GroundY(p.x, p.z), game.TerrainY(p.x, p.z) + 0.3f);   // never above the terrain (no domes over units); ue_flag_anywhere: a ring on a ramp platform lies on it
                 // ZoneMarkers.cs:89: a surface well above the play floor is a cliff top or rock wall, not zone ground
                 if (d.zoneRules && y > 1.5f) d.c[d.filled].a = 0;
                 d.v[d.filled] = new Vector3(p.x, y + 0.07f, p.z);
@@ -535,6 +555,7 @@ namespace OpenZ
                 {
                     int a = j * d.nx + i, b = j * d.nx + (i + 1) % d.nx, c = a + d.nx, e = b + d.nx;
                     if (d.c[a].a + d.c[b].a + d.c[c].a + d.c[e].a <= 0f) continue;
+                    if (d.off != null && (d.off[a] || d.off[b] || d.off[c] || d.off[e])) continue;   // ue_flag_anywhere: no quad down a platform's wall
                     tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(e);
                 }
             var m = Own(new Mesh { name = d.polar ? "FlagRing" : "ZoneWash" });
@@ -586,8 +607,8 @@ namespace OpenZ
             return ps;
         }
 
-        /// <summary>
-        /// plus team-colour confetti thrown up out of the pole.</summary>
+                                                                                                                                          
+                                                                          
         void Burst(Vector3 at, Team team)
         {
             Color tc = ClothColor(team).gamma, hot = Color.Lerp(tc, Color.white, 0.55f), light = Color.Lerp(tc, Color.white, 0.45f);
@@ -629,6 +650,7 @@ namespace OpenZ
                 PoseCloth(f, now);
                 if (f.ring != null && f.ringT0 >= 0) UpdateRing(f, now);
             }
+            LooksFrame(now, dt);                                                                                                          
             for (int i = 0; i < zones.Count; i++) if (zones[i].t0 >= 0) UpdateZoneFx(zones[i], now);
             for (int i = 0; i < pending.Count; i++)
             {
@@ -645,21 +667,24 @@ namespace OpenZ
 
         void UpdateWind(float dt, float now)
         {
+            // The same clock and fade as LooksFrame. Quantize only the colour upload during twilight.
+            canvasDay = canvasFlags && Looks ? Mathf.Round((1f - NightOf(NightGrade.TimeOfDay)) * 255f) / 255f : 0f;
             Vector4 fw = Shader.GetGlobalVector(FogWindId);
             var wv = new Vector3(fw.x, 0, fw.z);
-            if (wv.sqrMagnitude < 0.01f) { var fb = game.level == "L17" ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
+            if (wv.sqrMagnitude < 0.01f) { var fb = OzCity.Is(game.level) ? fallbackWindCity : fallbackWind; wv = new Vector3(fb.x, 0, fb.z); }
             float speed = Mathf.Max(wv.magnitude, 0.01f); windDir = wv / speed;
             windYaw = Mathf.Atan2(-windDir.z, windDir.x) * Mathf.Rad2Deg;                          // local +x (fly end) points downwind
             float s = Mathf.Clamp(speed / 3.35f, 0.25f, 1.6f) * windStrength;                        // desert (3, 1.5) = 1, city (1.2, 0.6) = 0.4
             float gust = Mathf.Clamp01(0.45f + 0.4f * Mathf.Sin(now * 0.23f) * Mathf.Sin(now * 0.61f + 1.3f) + 0.3f * (Mathf.PerlinNoise(now * 0.37f, 7.1f) - 0.5f));
             windPhase += dt * (3.8f + 3.4f * s + 1.8f * gust);
             if (windPhase > Mathf.PI * 2f) windPhase -= Mathf.PI * 2f;                              // integer multiples in the shader: seamless
-            Shader.SetGlobalVector(FlagWindId, new Vector4(s, gust, windPhase, now));
+            flagWind = new Vector4(s, gust, windPhase, now);
+            Shader.SetGlobalVector(FlagWindId, flagWind);
         }
 
         void PoseCloth(Flag f, float now)
         {
-            float yaw = windYaw + swayDegrees * (0.7f * Mathf.Sin(now * 0.31f + f.seed) + 0.3f * Mathf.Sin(now * 0.83f + f.seed * 2.1f));
+            float yaw = FaceYaw(f) + swayDegrees * (0.7f * Mathf.Sin(now * 0.31f + f.seed) + 0.3f * Mathf.Sin(now * 0.83f + f.seed * 2.1f));   // 1.3: across the view (FlagView.Face.cs); was windYaw
             if (f.blockCos < 1f)
             {   // fort: keep the fly end away from the central turret (62 deg cone)
                 float r = yaw * Mathf.Deg2Rad; var dir = new Vector3(Mathf.Cos(r), 0, -Mathf.Sin(r));
@@ -677,9 +702,13 @@ namespace OpenZ
 
         void Upload(Flag f)
         {
-            if (f.paint == f.uploadedPaint && Mathf.Abs(f.energy - f.uploadedEnergy) < 0.004f) return;
+                                                                                                      
+            float day = canvasDay > 0f && !f.fort && f.paint == NeutralPaint ? canvasDay : 0f;
+            if (day == f.uploadedDay && f.paint == f.uploadedPaint && Mathf.Abs(f.energy - f.uploadedEnergy) < 0.004f) return;
             var c = f.paint; c.a = Mathf.Clamp01(f.energy);
-            for (int i = 0; i < f.colors.Length; i++) f.colors[i] = c;
+            if (day > 0f) PaintCanvas(f.colors, c, day);
+            else for (int i = 0; i < f.colors.Length; i++) f.colors[i] = c;
+            f.uploadedDay = day;
             f.mesh.colors = f.colors;
             f.uploadedPaint = f.paint; f.uploadedEnergy = f.energy;
         }
@@ -712,24 +741,24 @@ namespace OpenZ
         {
             f.from = f.shown; f.to = to; f.shown = to;
             f.capT0 = now; f.dropFrom = f.y; f.swapped = false;
-            var top = f.root.position + Vector3.up * f.y;
+            var top = f.root.position + Vector3.up * (f.y * sectorScale);
             Fxm()?.Dust(f.root.position, 0.35f);
             RaiseSound(SndCapture, top, false, 0.8f, to, f.from, f.obj.Id, ClipCapture);              // Zod: touch = capture, same frame
         }
 
-        /// <summary>The bottom of the drop: new colour, burst, ring, zone sweep, building flashes, sounds and voices.</summary>
+                                                                                                                                
         void Raise(Flag f, float now)
         {
             f.swapped = true;
-            f.paint = ClothColor(f.to);
+            f.paint = SectorColor(f.to);
             var basePos = f.root.position;
-            var clothMid = basePos + Vector3.up * (f.hoistLow - f.size.y * 0.5f);
+            var clothMid = basePos + Vector3.up * ((f.hoistLow - f.size.y * 0.5f) * sectorScale);
             Burst(clothMid, f.to);
             Fxm()?.AddLight(clothMid + Vector3.up * 0.4f, LightColor(f.to), 7f, 9f, 0.75f, 0.15f, true);
             if (f.ring != null) { Ready(f.ring); f.ringT0 = now; if (f.ring.r) f.ring.r.enabled = true; UpdateRing(f, now); }
 
             bool gained = f.to == game.player, lost = f.from == game.player && f.to != game.player;
-            RaiseSound(SndRaise, basePos + Vector3.up * f.hoistTop, false, 0.72f, f.to, f.from, f.obj.Id, AudioDirector.Has(SndRaise) ? null : ClipRaise);
+            RaiseSound(SndRaise, basePos + Vector3.up * (f.hoistTop * sectorScale), false, 0.72f, f.to, f.from, f.obj.Id, AudioDirector.Has(SndRaise) ? null : ClipRaise);    // The shooter project's capture_raise gain .72
             if (gained) RaiseSound(SndGained, basePos, true, 0.55f, f.to, f.from, f.obj.Id, ClipGained);                 // RulesView.cs:52 2D .55
             if (lost && f.to != Team.Neutral) RaiseSound(SndZoneLost, basePos, true, 0.6f, f.to, f.from, f.obj.Id, null);   // new sd_zone_lost_sweep
             // (elimination awards every flag of the dead team to neutral at once, zserver.cpp:1675-1729: no 2D spam then)
@@ -741,7 +770,7 @@ namespace OpenZ
                 if (zf != null) StartSweep(zf, f, now);
             }
             // linked buildings flash (light + bld_building_captured) when the sweep front reaches them, at least 80 ms apart
-            // (sound bible); bridges never change owner (ZWorld.Rules.cs SetOwnerZod) and are skipped
+                                                                                                      
             bool radar = false; links.Clear();
             foreach (var b in f.obj.LinkedObjects)
             {
@@ -760,7 +789,7 @@ namespace OpenZ
                 float d = Mathf.Max(l.delay, lastAt + 0.08f); lastAt = d;
                 Schedule(new Pending { at = now + d, kind = KindBuilding, pos = l.pos, team = f.to, old = f.from, objId = l.id });
             }
-            // Rachel (Zod: capturer hears "territory taken", old owner "territory lost", new owner "radar activated")
+                                                                                                                      
             if (f.to != Team.Neutral)
             {
                 if (gained) Schedule(new Pending { at = now + 0.6f, kind = KindVoice, id = SndCaptured, team = f.to, old = f.from, objId = f.obj.Id });
@@ -803,9 +832,9 @@ namespace OpenZ
             UpdateZoneFx(z, now);
         }
 
-        /// <summary>The zone's ZoneMarkers band ("ZoneBorder" + id, ZoneMarkers.cs:36): a copy shares its mesh and sweeps the
-        /// colour; the original is hidden during the sweep and restored to its own state after (ZoneMarkers.ShowBorders is off by
-        /// default, so usually the band only exists for the sweep; when shown it already has the new colour, ZoneMarkers.cs:46-58).</summary>
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                                              
         void FindBorder(ZoneFx z)
         {
             z.markerLooked = true;
@@ -887,6 +916,7 @@ namespace OpenZ
             f.energy = Mathf.MoveTowards(f.energy, FlutterOnly * ease, dt * 1.2f);           // nervous flutter while dipped, never a glow
 
             // Zod's warning for the player's own fort: after 3 s of danger, then every 10 s (zplayer.cpp:1087-1096)
+                                                                                                                               
             // Zod: after 3 s of danger, then every 10 s (zplayer.cpp:1087-1096)
             if (o.Owner == game.player && (f.nearEnemy || FortAlert.HitRecently))                        // combat_nb_v1 NB31: FortAlert decides (real hits only)
             {
@@ -915,8 +945,8 @@ namespace OpenZ
         }
 
         // ================================================================== sound
-        /// <summary>audio_v2: the same cue for the same flag / building at most every CueDebounce s (a contested flag ping-pongs every
-        /// 0.2 s: T19 zone 1 flipped 14 times in 2.7 s). The visuals keep every flip.</summary>
+                                                                                                                                       
+                                                                                                
         public static float CueDebounce = 1.5f;
         static readonly Dictionary<(string, int), float> cueLast = new Dictionary<(string, int), float>();
         void RaiseSound(string id, Vector3 pos, bool is2D, float vol, Team team, Team old, int objId, string[] clips)
@@ -942,7 +972,7 @@ namespace OpenZ
             // repeats every 10 s (UpdateFort)
             if (id == SndCaptured) au.Voice(id, ClipCaptured, 1f, 6f, false);
             else if (id == SndLost) au.Voice(id, ClipLost, 1f, 3f, false);
-            else if (id == SndRadar) au.Voice(id, ClipRadar, 1f, 0f, false);
+            else if (id == SndRadar) { var line = OzRadarLine.EventFor(game.World, team, objId); if (line != null) au.Voice(line, ClipRadar, 1f, 0f, false); }   // 1.2 item 16: the first radar / back online / another radar line; a ruin: none (View/OzRadarLine.cs)
             else if (id == SndFortAttack) au.Voice(id, ClipFort, 1f, 0f, false);
         }
 
@@ -952,12 +982,12 @@ namespace OpenZ
         /// <summary>World centre of flag i's cloth; false when that flag is hidden (destroyed fort).</summary>
         public bool ClothCentre(int i, out Vector3 p)
         {
-            var f = flags[i]; p = f.cloth.position + f.cloth.rotation * new Vector3(f.size.x * 0.5f, -f.size.y * 0.5f, 0);
+            var f = flags[i]; p = f.cloth.TransformPoint(new Vector3(f.size.x * 0.5f, -f.size.y * 0.5f, 0));
             return f.root.gameObject.activeInHierarchy;
         }
 
-        // ================================================================== test hooks (Inspector context menu, or an editor script)
-        /// <summary>Visual + sound replay of a capture on zone flag `index` (0-based), ending in the sim's real owner.</summary>
+        //                                                                                                                                 
+                                                                                                                                 
         public void ReplayCapture(int index)
         {
             int n = 0;
@@ -967,7 +997,7 @@ namespace OpenZ
                 if (n++ != index) continue;
                 var real = f.obj.Owner;
                 f.shown = real == Team.Red ? Team.Blue : Team.Red;                  // pretend it was the other team's
-                f.paint = ClothColor(f.shown); f.uploadedEnergy = -1;
+                f.paint = SectorColor(f.shown); f.uploadedEnergy = -1;
                 BeginCapture(f, real, Time.time);
                 return;
             }
@@ -979,7 +1009,7 @@ namespace OpenZ
         /// <summary>Both fort flags dip as if the forts were hit for `seconds`.</summary>
         public void ForceFortDanger(float seconds) { foreach (var f in flags) if (f.fort) f.hitUntil = Time.time + seconds; }
 
-        /// <summary>One-line state for tests and the build log.</summary>
+                                                                          
         public string Diagnostics()
         {
             int zf = 0, ff = 0, busy = 0, built = 0;

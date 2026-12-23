@@ -4,14 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// kit's harness). The hull is broken by a few seeded fracture cuts that are never on a grid: one across the hull, turned and tilted;
-    /// one along the bigger half, turned and tilted; a wedge off the other half's upper side; the biggest piece once more on a slant; then a few corner shards off the biggest
-    /// pieces (the cannon's fracture cut, OzFractureCut.Split: jagged, stepped, relief faces with thickness, the painted lip bent in and
-    /// sooted). Both tracks are torn where the hull broke across (OzFractureCut.Tear), each length a plate with a torn wall
-    /// (OzFractureCut.Plate), so it stays with the hull piece over it. Then soot is laid on the paint as patches (vertex colours), so the pieces read charred with traces of their
-    /// own paint, never as one flat black. Mesh space of each part; `sc` = metres per mesh unit.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                                                               
+                                                                                                                                         
+                                                                                                                            
+                                                                                                                                                                                   
+                                                                                                 
+                  
     public static partial class OzTankWreck
     {
         // ------------------------------------------------------------------ tuning (degrees, shares, metres)
@@ -38,7 +39,7 @@ namespace OpenZ
         static float Rf(System.Random r, float a, float b) => a + (float)r.NextDouble() * (b - a);
         static float Sign(System.Random r) => r.Next(2) == 0 ? -1f : 1f;
 
-        /// <summary>v turned by deg degrees about the unit axis k (Rodrigues; no engine call, so it runs on any thread and off-engine).</summary>
+                                                                                                                                                  
         static Vector3 Rot(Vector3 v, Vector3 k, float deg)
         {
             float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);

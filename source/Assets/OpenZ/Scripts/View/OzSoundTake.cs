@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The whole take's sound log for a Play proof (K256e, FIX_LIST M15: the delivered logs stopped at the in-Play sound log's 2000 lines).
-    /// <see cref="Begin"/> starts a take into a file; every <see cref="FlushSec"/> s (and at <see cref="End"/>) the new lines of OzSoundLog
-    /// are appended, so nothing is lost to its ring buffer; <see cref="End"/> also writes the table per action: seen (asked), played,
-    /// dropped (and the most common reason), the lowest and the loudest volume a play had (voices and ambience marked), so "every action
-    /// has a sound" is counted on real plays only. One take at a time; test only (a proof starts and ends it).
-    /// It also keeps every voice line the take played (FIX_LIST M13: Rachel's lines against the shuttle's, counted over the WHOLE take, not
-    /// over the in-Play log's last 2000 lines): <see cref="VoiceOverlaps"/>, and a line of it at the end of the table.
-    /// </summary>
+                 
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                               
+                                                                                                                                            
+                                                                                                                       
+                  
     public sealed class OzSoundTake : MonoBehaviour
     {
         public static float FlushSec = 2f;
@@ -30,7 +30,7 @@ namespace OpenZ
         public int Lines => lines;
         public float T0 => t0;
 
-        /// <summary>Starts a take: the lines from now on go to <paramref name="file"/> (a new file).</summary>
+                                                                                                               
         public static OzSoundTake Begin(string file)
         {
             if (Current) Current.End();
@@ -85,10 +85,10 @@ namespace OpenZ
             }
         }
 
-        /// <summary>The row of one action (null = never asked in this take).</summary>
+                                                                                       
         public Row Of(string key) => rows.TryGetValue(key, out var r) ? r : null;
 
-        /// <summary>Played at least once, and its quietest play at least minVol (0 = any): the "every action has a sound" test.</summary>
+                                                                                                                                          
         public bool Heard(string key, float minVol = 0f) { var r = Of(key); return r != null && r.played > 0 && (minVol <= 0f || r.lo >= minVol); }
 
         /// <summary>FIX_LIST M13 over the whole take since `since` (unscaled s; the lines flushed so far: call Flush first for the latest):

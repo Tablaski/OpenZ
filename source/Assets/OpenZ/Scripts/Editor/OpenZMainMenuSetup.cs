@@ -25,7 +25,7 @@ namespace OpenZ.EditorTools
         public const string MenuScene = ScenesDir + "/MainMenu.unity";
         public const string MenuResources = "Assets/OpenZ/Resources/OpenZ/Menu";
         public const string CreditsAsset = MenuResources + "/credits.txt";
-        static readonly string[] Order = { MenuScene, ScenesDir + "/L02_Desert.unity", ScenesDir + "/L16_Jungle.unity", ScenesDir + "/L17_CarPark.unity" };
+        static readonly string[] Order = { MenuScene, ScenesDir + "/L01_VirginSoldiers.unity", ScenesDir + "/L02_Desert.unity", ScenesDir + "/L03_DeathValley.unity", ScenesDir + "/L04_DesertIslands.unity", ScenesDir + "/L05_Volcanic.unity", ScenesDir + "/L06_Volcanic.unity", ScenesDir + "/L07_Volcanic.unity", ScenesDir + "/L08_Volcanic.unity", ScenesDir + "/L09_Arctic.unity", ScenesDir + "/L10_TheWall.unity", ScenesDir + "/L11_Arctic.unity", ScenesDir + "/L12_Arctic.unity", ScenesDir + "/L13_Jungle.unity", ScenesDir + "/L14_Jungle.unity", ScenesDir + "/L15_Jungle.unity", ScenesDir + "/L16_Jungle.unity", ScenesDir + "/L17_CarPark.unity", ScenesDir + "/L18_BridgeGame.unity", ScenesDir + "/L19_Mayhem.unity", ScenesDir + "/L20_Z.unity" };
 
         [MenuItem("OpenZ/Menu/Build Main Menu Scene", false, 1)]
         public static void BuildMainMenuScene()
@@ -151,7 +151,7 @@ namespace OpenZ.EditorTools
         }
     }
 
-    /// <summary>Every player build ships the current CREDITS.md and warns when the front end is not scene 0.</summary>
+                                                                                                                       
     public sealed class OpenZMenuBuildHook : IPreprocessBuildWithReport
     {
         public int callbackOrder => 0;

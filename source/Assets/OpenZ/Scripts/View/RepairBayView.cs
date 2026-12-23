@@ -6,19 +6,20 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// while a station heals the vehicle on its pad (ZObject.RepairBay.cs: RepairingUnit + RepairOccupantId) the hoist hook is down over it
-    /// (BuildingAnimView), and here the weld work: bursts of 0.5-1.3 s with short pauses, each burst moving to a new spot on the hull (top
-    /// edges, upper flanks), a white-hot core, falling orange sparks and a blue-white arc flicker light every 0.06-0.14 s
-    /// (FxManager.WeldSparks) with the arc crackle (bld_repair_weld, 3D at the spot); every 20 % of health added a green ring pulses out
-    /// from under the vehicle with a green glow and a soft tick (bld_repair_tick). Nothing while the station is idle, neutral or destroyed;
-    /// the work stops the frame the vehicle is called off. View only, the sim is not touched. Boots itself in level scenes (ZGame present).
-    /// </summary>
+                 
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                          
+                                                                                                                                         
+                                                                                                                                            
+                                                                                                                                            
+                  
     [DefaultExecutionOrder(80)]
-    public class RepairBayView : MonoBehaviour
+    public partial class RepairBayView : MonoBehaviour   // 1.6 kit repair16_station: + the orange hologram stream (View/RepairBayView.Holo.cs)
     {
         public static bool AutoBoot = true;
-        /// <summary>Proof counters: weld sparks drawn, weld bursts started, health pulses.</summary>
+                                                                                                     
         public static int Sparks, Bursts, Pulses;
         static bool hooked;
 
@@ -60,13 +61,13 @@ namespace OpenZ
                 bool active = ZWorld.RepairInPlaceDeviation && st.RepairingUnit && st.RepairOccupantId >= 0 && !st.Destroyed && st.Owner != Team.Neutral;
                 var u = active ? W.Get(st.RepairOccupantId) : null;
                 UnitView v = null;
-                if (u == null || u.Destroyed || !g.Views.TryGetValue(u.Id, out v) || !v) { bays.Remove(st.Id); continue; }
+                if (u == null || u.Destroyed || !g.Views.TryGetValue(u.Id, out v) || !v) { bays.Remove(st.Id); HoloIdle(st.Id, now); continue; }
                 if (!bays.TryGetValue(st.Id, out var bay) || bay.vehId != u.Id) bays[st.Id] = bay = new Bay { vehId = u.Id, gapUntil = now + 0.35f };
                 // health tick: a pulse every 20 % of the repair
                 int step = Mathf.FloorToInt(Mathf.Max(0f, st.RepairPadProgress) * 5f + 1e-4f);
                 if (step > bay.lastStep)
                 {
-                    bay.lastStep = step; Pulses++;
+                    bay.lastStep = step; Pulses++; HoloHit(st.Id, now);
                     var gp = g.CenterWorld(u);
                     StartCoroutine(Pulse(gp + Vector3.up * 0.08f, HullRadius(v)));
                     fx?.AddLight(gp + Vector3.up * 1.2f, new Color(0.35f, 1f, 0.45f), 1.6f, 5f, 0.35f, 0.1f, true);
@@ -86,6 +87,7 @@ namespace OpenZ
                     bay.nextSpark = now + Random.Range(0.06f, 0.14f); Sparks++;
                     AudioDirector.I?.Play("bld_repair_weld", p, u.Id);
                 }
+                HoloStep(st, u, v, now);                                                                   // 1.6 kit repair16_station: the orange hologram stream into the hull (View/RepairBayView.Holo.cs)
             }
         }
 
@@ -107,6 +109,7 @@ namespace OpenZ
         static void PickSpot(UnitView v, out Vector3 at, out Vector3 normal)
         {
             var b = HullBounds(v); var c = b.center; var e = b.extents;
+            // bundle_exe2_repair_station rest: the hull side facing the camera (the far side hid the sparks behind the hull)
             var cam = Camera.main; Vector3 tc = cam ? cam.transform.position - c : Vector3.back; tc.y = 0f;
             float camX = tc.x >= 0f ? 1f : -1f, camZ = tc.z >= 0f ? 1f : -1f; bool camSideX = Mathf.Abs(tc.x) > Mathf.Abs(tc.z);
             if (Random.value < 0.4f)

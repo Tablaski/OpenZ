@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Hero legs (item 209), the data side: the baked leg programs of a hero squad member, read from the TextAsset
-    /// Resources/OpenZ/HeroSquad/Legs/&lt;member&gt;_legs.json (JsonUtility, flat arrays). A program is a list of frames; each frame holds
-    /// the Unity LOCAL rotations of the written bones (Hips, the 8 leg bones, and for the lie and its clips the 3 spine bones) and the
-    /// Hips' local position, all under Model/Armature at Model scale 1. Kinds: "gait" (walk, run, back, strafes: the phase advances with
-    /// the distance the body travels), "static" (one frame: the standing pose, the lie), "clip" (the phase follows the Animator's
-    /// normalizedTime: lie-down, get-up, knockdown, deaths, jumps, climb, seats). The "states" table maps the grunt controller's state
-    /// names to programs. Loaded once per member and shared.
-    /// </summary>
+                 
+                                                                                                                   
+                                                                                                                                           
+                                                                                                                                       
+                                                                                                                                         
+                                                                                                                                  
+                                                                                                                                       
+                                                             
+                  
     public sealed partial class OzHeroLegs
     {
         public const string DataDir = "OpenZ/HeroSquad/Legs/";

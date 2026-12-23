@@ -5,36 +5,37 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The URP motion blur (CameraAndObjects) smeared every unit by 20-40 px with a dithered zipper whenever the RTS camera panned
-    /// or zoomed (measured on the T19 take: the camera moves in 19 % of the match; 11 of 34 day close-ups smeared). Fast fire and
-    /// flying debris still streak, so the blur is gated by the camera instead of switched off:
-    /// <list type="bullet">
-    /// <item>the blur is the scene profile's own (OpenZ_PostFX MotionBlur intensity, capped at <see cref="maxIntensity"/>, clamp at
-    /// most <see cref="stillClamp"/>): debris, thrown parts, shells and fire streak; a living unit (robot, vehicle, gun) writes no
-    /// object motion at all (KeepUnitCrisp) and stays crisp at any speed</item>
-    /// <item>the camera never causes blur: every move of it (the player's pan and zoom, a jump of the view, a kick or rumble, the RTS
-    /// camera's own jitter, the ending's camera, a lens change) is kept out of the motion vectors (OpenZFxShake.KeepMotion), so the
-    /// ground, buildings and everything that stands still stay sharp while flying parts, debris and shells blur, and nothing
-    /// holds the blur back</item>
-    /// <item>fallback, only when that is switched off or the pipeline data is not found: a moving camera sets the blur to 0 at once
-    /// (back over <see cref="recover"/> s after it stops), and above <see cref="shakePx"/> px of shake the camera counts as moving</item>
-    /// <item></item>
-    /// </list>
-    /// A priority-25 global runtime Volume (above the scene volume and NightGrade's 20; OpenZBloomDirector's 30 only drives
-    /// Bloom) overrides MotionBlur intensity / clamp every frame. Game levels only (auto-boot like OpenZBloomDirector);
-    /// OpenZ_PostFX.asset is not touched at run time. Off: <see cref="AutoCreate"/> = false or disable the component.
-    /// </summary>
+                 
+                                                                                                                     
+                                                                                                                         
+                                                                                                                                
+                                                                                                                         
+                            
+                                                                                                                                    
+                                                                                                                                   
+                                                                                
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                             
+                                  
+                                                                                                                                    
+                                                                                                                                          
+                                                                                                                                   
+               
+                                                                                                                            
+                                                                                                                        
+                                                                                                                      
+                  
     [DefaultExecutionOrder(140)]
     public sealed class UnitLookMotionGate : MonoBehaviour
     {
         public static UnitLookMotionGate I { get; private set; }
         public static bool AutoCreate = true;
 
-        /// <summary>
-        /// ON, a saved choice wins; main menu + pause menu). On = URP MotionBlur CameraAndObjects at <see cref="OptionIntensity"/> / clamp
-        /// <see cref="OptionClamp"/> (fast debris, shells and explosion parts streak; the camera itself never blurs the picture, see the class comment).
-        /// Off = no motion blur at all (intensity 0 over the scene profile). Applies on the next frame.</summary>
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                                         
+                                                                                                                  
         public const string PrefMotionBlur = "oz_motion_blur";
         public const float OptionIntensity = 0.6f, OptionClamp = 0.02f;
         static int mbPref = -1;
@@ -135,7 +136,7 @@ namespace OpenZ
             I = this;
             prof = ScriptableObject.CreateInstance<VolumeProfile>(); prof.name = "OZ_UnitLookMotionGate (runtime)"; prof.hideFlags = HideFlags.DontSave;
             mb = prof.Add<MotionBlur>(false);
-            mb.mode.Override(MotionBlurMode.CameraAndObjects); mb.quality.Override(MotionBlurQuality.Medium);
+            mb.mode.Override(MotionBlurMode.CameraAndObjects); mb.quality.Override(MotionBlurQuality.Medium);   // task_mblur_sniper_rebuild (a)
             mb.intensity.Override(0f); mb.clamp.Override(stillClamp);
             vol = gameObject.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 25f; vol.weight = 1f; vol.sharedProfile = prof;
         }
@@ -154,6 +155,7 @@ namespace OpenZ
         {
             if (!vol) return;
             if (Time.unscaledTime >= nextScan) { nextScan = Time.unscaledTime + 2f; ScanScene(); }
+                                                                                                                           
             bool opt = MotionBlurOn;
             if (!opt) { vol.weight = 1f; Current = 0f; mb.intensity.Override(0f); return; }
             if (baseIntensity < OptionIntensity) { baseIntensity = OptionIntensity; baseClamp = OptionClamp; }

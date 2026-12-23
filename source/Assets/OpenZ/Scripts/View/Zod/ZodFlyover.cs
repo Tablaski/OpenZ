@@ -1,12 +1,13 @@
-// OpenZ (GPL-3.0) - Commander Zod briefing: the slow map fly-over. Owns the game camera while RtsCamera is disabled and flies
-// between named shots that zod_beats.json anchors on the words of the briefing ("Welcome to the desert" -> establish, "flag"
-// -> the nearest neutral flag, "bridges" -> a bridge, "blue fort" -> the enemy fort, "gears" -> home). Every shot is an orbit
-// (target on the ground, distance, pitch, yaw + a slow yaw drift) and the camera eases to it with SmoothDamp on each
-// parameter, so any timing gives smooth, eased moves. "home" is exactly the RtsCamera pose the level starts with: the hand-back
-// to the player has no jump. The listener rig and the height-based audio / LOD rules follow through rts.focus / rts.height.
-// v2: the briefing is about 8 s now (shots every 1-1.5 s), so the flight may move faster (180 m/s, zoom 240 m/s).
-// level's SHOT LIST now (ZodFlyover.Cine.cs: whole map, sunrise, enemy fort, our base easing into the RTS camera; one slow move per
-// shot, hard cuts or a short dip, the cuts on Zod's line breaks). The orbit flight below stays for UseShotList = false.
+                                                                                                                              
+                                                                                                                             
+                                                                                                                              
+                                                                                                                     
+                                                                                                                                
+                                                                                                                            
+                                                                                                                  
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                        
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -15,6 +16,7 @@ namespace OpenZ
 {
     public sealed partial class ZodFlyover                                                            // cinematic briefing: + ZodFlyover.Cine.cs
     {
+        // audit_E_night_fog_flyby_sky (NB39): tilt = the view looks this many degrees above the orbit target (the horizon shots keep their
         // target, and so rts.focus / the listener, on the map); slide = a dolly velocity (m/s) of the whole shot; low = a horizon shot;
         // sun = the shot faces the sunrise and keeps the rising sun disc in the frame (tilt follows the sun elevation)
         struct Shot { public Vector3 target; public float dist, pitch, yaw, drift, tilt; public Vector3 slide; public bool low, sun; }
@@ -26,9 +28,10 @@ namespace OpenZ
         Shot goal; float smooth = 1.2f, goalYawDrift; string goalName;
         public bool Active { get; private set; }
         public string Current => cine != null ? CineCurrent : goalName;                                   // cinematic briefing: the shot on screen
+        // audit_E_night_fog_flyby_sky (NB39) -------------------------------------------------------------------------------------
         /// <summary>The flyover that owns the camera now (FlybySky reads it), null when none.</summary>
         public static ZodFlyover Live { get; private set; }
-        /// <summary>FlybySky: the painted sky is wanted (a briefing shot, not the hand-back to "home"); it fades out over ~1 s at "home".</summary>
+                                                                                                                                                    
         public bool SkyWanted => Active && camT && (cine != null ? CineSkyWanted : goalName != "home");   // camT gone = its level was unloaded mid-briefing; shot list: until the last shot
         /// <summary>ZodBriefing: Zod's voice is playing (the dip whoosh is ducked under it).</summary>
         public System.Func<bool> VoiceOn;
@@ -51,22 +54,24 @@ namespace OpenZ
         public bool Begin(string first = "overview")
         {
             if (!rts || !camT || game == null || game.World == null) return false;
-            if (game.level == "L16")
+            if (game.level == "L16" || OzVolcanic.Is(game.level))
             {   // the level sets its start hour when it wakes, the sun turns to it only in the day clock's own Update: the jungle's
                 // sunrise shot takes its heading from the sun, so the sun is put where the start hour has it before the shots are built
                 var dn = UnityEngine.Object.FindFirstObjectByType<DayNight>(); if (dn) dn.Apply(dn.timeOfDay);
             }
+            BlueBeforeBegin();                                                                        // a blue level not yet placed over its fort: placed now (ZodFlyover.Blue.cs)
             rts.Place();                                                                              // the pose the level starts with
             homeFocus = rts.focus; homeHeight = rts.height; homePos = camT.position; homeRot = camT.rotation;
             rts.enabled = false;
+            if (OzDesert.IsNew(game.level)) rts.BeginDesertLens();
             ResolveShots();
             var s = shots.TryGetValue(first, out var f) ? f : shots["home"];
             target = s.target; dist = s.dist; pitch = s.pitch; yaw = s.yaw;
             targetVel = Vector3.zero; distVel = pitchVel = yawVel = 0f;
             goal = s; goalName = first; goalYawDrift = 0f;
-            tilt = s.tilt; tiltVel = 0f; lowK = s.low ? 1f : 0f; lowVel = 0f; goalSlide = Vector3.zero;
+            tilt = s.tilt; tiltVel = 0f; lowK = s.low ? 1f : 0f; lowVel = 0f; goalSlide = Vector3.zero;          // audit_E
             Active = true;
-            Live = this; FlybySky.Ensure();
+            Live = this; FlybySky.Ensure();                                                           // audit_E: the flyby sky follows this flight
             if (CineBegin()) return true;                                                             // cinematic briefing: the level's shot list
             Apply();
             return true;
@@ -78,7 +83,7 @@ namespace OpenZ
         {
             if (cine != null) return;                                                                 // cinematic briefing: the json beat shots are superseded (HandBack lands it)
             if (!Active || !shots.TryGetValue(name, out var s)) return;
-            if (s.low && !goal.low) PlayDip();
+            if (s.low && !goal.low) PlayDip();                                                        // audit_E: a soft wind swell on each dip
             goal = s; goalName = name; smooth = Mathf.Max(0.2f, smoothTime); goalYawDrift = 0f; goalSlide = Vector3.zero;
         }
 
@@ -91,7 +96,7 @@ namespace OpenZ
             if (cine != null) { CineTick(dt); return; }                                               // cinematic briefing
             if (goalName != "home") goalYawDrift += goal.drift * dt;
             float maxSpeed = 180f;                                                                    // v2: 70 -> 180 m/s (short briefing)
-            goalSlide += goal.slide * dt;
+            goalSlide += goal.slide * dt;                                                              // audit_E: the low dolly
             target = Vector3.SmoothDamp(target, goal.target + goalSlide, ref targetVel, smooth, maxSpeed, dt);
             tilt = Mathf.SmoothDamp(tilt, goal.sun ? SunTilt(goal) : goal.tilt, ref tiltVel, smooth, 60f, dt);
             lowK = Mathf.SmoothDamp(lowK, goal.low ? 1f : 0f, ref lowVel, smooth, 10f, dt);
@@ -111,9 +116,9 @@ namespace OpenZ
                 float floor = GroundAt(pos) + 28f;                                                    // never skim the cliffs
                 if (pos.y < floor) pos.y = floor;
             }
-            if (lowK > 1e-3f) pos = Vector3.Lerp(pos, InsideMap(pos), Mathf.Clamp01(lowK));
+            if (lowK > 1e-3f) pos = Vector3.Lerp(pos, InsideMap(pos), Mathf.Clamp01(lowK));             // audit_E: never outside the map
             camT.position = pos; camT.rotation = Quaternion.LookRotation(target - pos, Vector3.up);
-            if (Mathf.Abs(tilt) > 1e-3f) camT.rotation = camT.rotation * Quaternion.Euler(-tilt, 0f, 0f);
+            if (Mathf.Abs(tilt) > 1e-3f) camT.rotation = camT.rotation * Quaternion.Euler(-tilt, 0f, 0f);   // audit_E: up to the horizon
             if (rts)
             {   // the audio listener rig, footstep / LOD height rules follow the flight (restored exactly on hand-back)
                 rts.focus = new Vector3(target.x, 0f, target.z);
@@ -129,7 +134,7 @@ namespace OpenZ
             if (!Active) return;
             Active = false;
             CineEnd();                                                                                // cinematic briefing: the game fov back, no dip overlay left
-            if (Live == this) Live = null;
+            if (Live == this) Live = null;                                                            // audit_E: FlybySky finishes its fade
             if (rts)
             {
                 rts.focus = homeFocus; rts.SetHeightImmediate(homeHeight);                              // Place(): the same pose as homePos / homeRot
@@ -169,7 +174,7 @@ namespace OpenZ
             shots["flag_near"] = new Shot { target = f1, dist = 72f, pitch = 50f, yaw = -16f, drift = 1.4f };
             shots["flag_far"] = new Shot { target = f2, dist = 80f, pitch = 52f, yaw = 12f, drift = -1.2f };
 
-            // a neutral factory (producer) near the player
+                                                                                        
             Vector3 fac = Vector3.Lerp(f1, f2, 0.5f); best = float.MaxValue;
             foreach (var o in W.Objects)
             {
@@ -192,6 +197,7 @@ namespace OpenZ
             shots["enemy_zone"] = new Shot { target = Vector3.Lerp(centre, theirFort, 0.55f), dist = Mathf.Clamp(span * 0.7f, 100f, 160f), pitch = 56f, yaw = -8f, drift = 0.8f };
             shots["centre"] = new Shot { target = centre, dist = Mathf.Clamp(span * 0.75f, 110f, 180f), pitch = 55f, yaw = 6f, drift = 0.8f };
 
+                                                                                                                                       
             // vehicles (L17: the 20 in the bottom rows, 2 m per tile); the whole group in frame
             var parked = new List<Vector3>();
             foreach (var o in W.Objects) if (o.Kind == ZKind.Vehicle && o.Owner == Team.Neutral && !o.Destroyed) parked.Add(Ground(o));
@@ -205,9 +211,10 @@ namespace OpenZ
             foreach (var q in parked) if ((q - cp).sqrMagnitude < 75f * 75f) cpR = Mathf.Max(cpR, (q - cp).magnitude);
             shots["carpark"] = new Shot { target = cp, dist = Mathf.Clamp(55f + 1.4f * cpR, 75f, 150f), pitch = 54f, yaw = 12f, drift = -1.0f };
 
-            // The camera sits 6 m inside the map edge, ~30 m over the ground, looks a few degrees under the horizon and dollies inwards:
-            // the frame shows the map, the finished CliffsV3 outside world past the edge (hazed into the sky), the painted sunrise sky
-            // (FlybySky) and, in "horizon", the sun disc on the side the shadows fall away from (right third of the frame).
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                            
             mapSize = size;
             Vector3 sunH = SunFlat();
             float sunYaw = Mathf.Atan2(sunH.x, sunH.z) * Mathf.Rad2Deg;
@@ -216,6 +223,7 @@ namespace OpenZ
             shots["horizon_forts"] = LowShot(myFort, ff.sqrMagnitude > 1f ? Mathf.Atan2(ff.x, ff.z) * Mathf.Rad2Deg : sunYaw, size);
         }
 
+        // ------------------------------------------------------------------------------------------------ audit_E: low horizon shots
         Shot LowShot(Vector3 through, float yawDeg, Vector2 size)
         {
             var fwd = Quaternion.Euler(0f, yawDeg, 0f) * Vector3.forward;
@@ -237,6 +245,7 @@ namespace OpenZ
             if (!camC && camT) camC = camT.GetComponent<Camera>();
             float half = (camC ? camC.fieldOfView : 32f) * 0.5f;
             var sun = RenderSettings.sun;
+            // task_flyby_sunrise: frame the DRAWN sun (FlybySky.VisualSun: the key light's azimuth, held low over the horizon)
             var vs = FlybySky.VisualSun(sun ? -sun.transform.forward : new Vector3(0.94f, 0.16f, -0.3f).normalized);
             float el = Mathf.Asin(Mathf.Clamp(vs.y, -1f, 1f)) * Mathf.Rad2Deg;
             float down = Mathf.Clamp(Mathf.Min(LowViewPitch, SunFrameK * half - el), -LowMaxUp, LowViewPitch);
@@ -267,9 +276,15 @@ namespace OpenZ
             return s.sqrMagnitude > 1e-4f ? s.normalized : Vector3.right;
         }
 
-        void PlayDip()
+        /// <summary>1.5 round 3 (R3.2): a briefing stage may change the whoosh of a cut: the dip's gain for that shot (1 = as before;
+        /// 0 = no dip: the stage plays its own sound there). Null = every dip as before.</summary>
+        public static System.Func<string, float> DipHook;
+
+        void PlayDip(string shot = null)
         {   // sfx_batch_v1 ter_flyby_dip_whoosh (3 soft wind swells, UI bus at the start-whoosh level), a little lower while Zod speaks
-            float duck = VoiceOn != null && VoiceOn() ? DipDuck : 1f;
+            float g = DipHook != null && shot != null ? DipHook(shot) : 1f;
+            if (g <= 0f) return;
+            float duck = (VoiceOn != null && VoiceOn() ? DipDuck : 1f) * g;
             if (AudioDirector.Has("ter_flyby_dip_whoosh")) { AudioDirector.UI("ter_flyby_dip_whoosh", duck); return; }
             AudioDirector.UI("ui_level_preview", duck);
             if (!dipWarned) { dipWarned = true; Debug.LogWarning("[ZodFlyover] ter_flyby_dip_whoosh is not in the sound table (apply sfx_batch_v1): the dip plays the ui_level_preview cue"); }

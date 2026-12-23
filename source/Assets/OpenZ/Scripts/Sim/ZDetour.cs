@@ -23,10 +23,11 @@ namespace OpenZ.Sim
             var (gxp, gyp) = o.PathFinalPoint;
             var pts = Search(o, gxp, gyp, true, out bool found);
             pts = ParkedDetour(o, gxp, gyp, pts, ref found);                                // boarding_nb_v1 DV36: no local way round: the whole map
-            if (DetourTooLong(o, pts) || LongWayToNearGoal(o, pts) || NoWayRound(o, ref pts) || CalmKeepsGoal(o, pts, found)) return false;   // DV44: not a long way round standing units, nor a "detour" straight through them (ZCommit.Settle.cs); b49: nor one that ends short of the point the player ordered (ZCalm.cs)
+            if (DetourTooLong(o, pts) || LongWayToNearGoal(o, pts) || NoWayRound(o, ref pts) || CalmKeepsGoal(o, pts, found)) return false;                                                                                                                                                                                  
             if (pts == null || BridgeRejectsPath(o, pts)) return false;                     // (never back against the flow on a deck, ZBridges.cs)
             pts = NoBackSteps(o, pts);                                                      // DV44 (ZCommit.cs)
             var (endX, endY) = pts[pts.Count - 1]; int nPts = pts.Count;                   // (PathSetPoints takes the first point off the list: a one-point detour left it empty)
+            if (ZWorld.ParkedPathDeviation && o.Waypoints.Count > 0) NotePasses(o, pts);
             o.PathSetPoints(pts);
             Detours++;
             Log(o, $"detour around standing units: {nPts} points to ({endX},{endY}){(found ? "" : " (goal walled in)")}");
@@ -95,7 +96,7 @@ namespace OpenZ.Sim
             {
                 if (u == o || !Separable(u)) continue;
                 bool standing = (Static(u) && !u.Stunned) || u.Waypoints.Count == 0 || BridgeParked(u);   // parked (or waiting for a bridge turn); held units will move on (electrobot_v1 DV45: so does a stunned one with orders)
-                if (!standing) continue;
+                if (!standing || EmptyHull(u)) continue;
                 int r = Radius(u) + 2;
                 for (int ty = (u.CenterY - r) >> 4; ty <= (u.CenterY + r - 1) >> 4; ty++)
                     for (int tx = (u.CenterX - r) >> 4; tx <= (u.CenterX + r - 1) >> 4; tx++)

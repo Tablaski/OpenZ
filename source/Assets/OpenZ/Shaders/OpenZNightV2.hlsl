@@ -1,28 +1,29 @@
-// OpenZ night_v2: shared night terms for OpenZ/TeamLit, OpenZ/Sand and OpenZ/FlagCloth (URP 17). Include AFTER
-// Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl (uses InputData, SurfaceData, BRDFData).
-//
-//  1. Night classes. TeamLit's night rim + moonlit fill (night package) reached every stylized / accent material with a
-//     day rim: since rocks_v2 and cliffs v3 (_RimColor 0.12) that included the rock pillars and the cliffs, and always the
-//     buildings, crates and huts. Now each class has its own rim / fill (NightV2.cs pushes them, defaults below).
-//  2. Day-sky reflections. The environment reflection (reflection probe atlas / skybox cubemap) is generated once from
-//     the day sky; DayNight only recolours the sky material, so every smooth or metallic surface kept reflecting daylight
-//     at night. OZNightEnvFix removes the part of that reflection the current sky no longer gives (ratio from NightV2).
-// Globals only (no material properties): SRP Batcher compatible. While NightV2 is not running the globals are 0: the rim /
-// fill fall back to the built-in defaults and the reflection is left unchanged.
+                                                                                                               
+                                                                                                                     
+  
+                                                                                                                 
+                                                                                                                        
+                                                                                                                           
+                                                                                                                  
+                                                                                                                       
+                                                                                                                          
+                                                                                                                        
+                                                                                                                           
+                                                                                
 #ifndef OPENZ_NIGHT_V2_INCLUDED
 #define OPENZ_NIGHT_V2_INCLUDED
 
 float4 _OZNightV2;      // x = 1 while NightV2 runs, y = sky ratio (current sky ambient / the day sky ambient, 0..1)
 float4 _OZNightRimK;    // night rim per class:  x environment, y unit, z building, w map item
 float4 _OZNightFillK;   // night fill per class: same order
-float4 _OZNightEnvW;
+float4 _OZNightEnvW;    // share of the sky ratio each class's reflection follows (units 0: kept as tuned on 27 Sep)
 
 // class: 0 environment, 1 unit, 2 building, 3 map item
 half OZPick(float4 v, half cls) { return cls < 0.5h ? (half)v.x : cls < 1.5h ? (half)v.y : cls < 2.5h ? (half)v.z : (half)v.w; }
 
 half2 OZNightRimFill(half cls)
 {
-    float4 r = _OZNightV2.x > 0.5 ? _OZNightRimK : float4(0.0, 0.0, 0.3, 0.5);
+    float4 r = _OZNightV2.x > 0.5 ? _OZNightRimK : float4(0.0, 0.0, 0.3, 0.5);                                         
     float4 f = _OZNightV2.x > 0.5 ? _OZNightFillK : float4(0.0, 1.0, 0.0, 0.3);
     return half2(OZPick(r, cls), OZPick(f, cls));
 }

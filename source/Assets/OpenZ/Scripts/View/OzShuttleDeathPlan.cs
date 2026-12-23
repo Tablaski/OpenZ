@@ -1,25 +1,25 @@
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's death at its drawn altitude (rule DV118, view only): the plain part, shared by the game
-    /// (View/OzShuttleBreakup.Altitude.cs, View/OzShuttleCrewLanding.cs, View/OzPlayableShuttle.DeathHold.cs) and the kit's twin. No engine
-    /// type, no clock and no random draw of its own (the caller hands in every number).
-    /// <list type="bullet">
-    /// <item>THE BREAK (<see cref="How"/>): destroyed with its pads on the ground = "ground"; shot down in the air, the ship breaks on the
-    /// drawn kill moment where it is drawn, by what killed it: rifle-class fire (a known killing hit up to the small-arms power: rifles,
-    /// machine guns, lasers, the sniper, flame, tesla) = "crack" (the hull cracks open: a low throw, the pieces tumbling and trailing
-    /// smoke as they fall), a heavy shell = "split" (a second blast throws the panels wide), everything else = "burst". The whole-ship
-    /// "drop" (the hull falling whole and breaking on the ground) only when its switch is on.</item>
-    /// <item>THE CRACK'S THROW (<see cref="Throw"/>): the burst's out-throw x <see cref="CrackOutK"/>, up-throw x <see cref="CrackUpK"/>,
-    /// spin x <see cref="CrackSpinK"/>: the pieces leave the hull slowly and fall from where it was drawn at once.</item>
-    /// <item>A LANDING (<see cref="Lands"/>): a falling piece or body has landed when it touches the ground or the water, when it touches
-    /// anything within a short height of the ground or water under it, or when it comes down ON something that stands or lies still
-    /// (a roof, a rock, a piece that has landed, a body that lies): the contact's normal points up. Touching another piece or body that is
-    /// still flying, high up, is no landing (no landing crash, scorch, dust, camera kick or landing sound up in the air).</item>
-    /// <item>DRAWN UNTIL IT BREAKS (<see cref="KeepDrawn"/>): the ship that is dying and not yet broken (the drawn kill moment still to
-    /// come) or falling whole after a failed break-up is never hidden by its unit view before the break-up takes it.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                      
+                                                                                                                                            
+                                                                                        
+                            
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                     
+                                                                                                                                          
+                                                                                                                          
+                                                                                                                                          
+                                                                                                                                    
+                                                                                                                                           
+                                                                                                                                 
+                                                                                                                                        
+                                                                                                                            
+               
+                  
     public static class OzShuttleDeathPlan
     {
         public const string Ground = "ground", Burst = "burst", Split = "split", Crack = "crack", Drop = "drop";

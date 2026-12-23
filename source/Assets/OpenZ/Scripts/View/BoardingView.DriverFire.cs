@@ -4,38 +4,38 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// DV87 (version 1.1), view side of "hatch drivers fire their own weapon" (rule: Sim/ZObject.DriverFire.cs). Every shot the
-    /// driver of a light / medium / heavy tank fires in the sim (ZEventType.DriverShot) is drawn here from the figure in the hatch
-    /// with the SAME effect and sound his robot type has on foot (no new assets):
-    /// <list type="bullet">
-    /// <item>grunt, psycho, sniper, laser: WeaponsV2Runner, the code that draws these robots on foot (WeaponsV2.Shot, as
-    /// CombatView.DrawShot calls it): the grunt's bolt, the psycho's machine-gun bursts with tracers and the mg clips, the sniper's
-    /// crack with its vapour trail and echo tail, the laser's double tap of green bolts with zip and zap. The runner keeps one rig
-    /// per shooter; a tank's rig has no robot view, so its rounds leave the point this file gives it: the hatch figure's muzzle,
-    /// read again every frame after WeaponHold (<see cref="DriverMuzzleNow"/>), and they stop when he drops back in.</item>
-    /// <item>pyro: OpenZPyroFire's jet (HatchShot): the stream, sticky fire, burning ground, lights and the flame loop, from his
-    /// flamer's muzzle; it ends when he drops back in.</item>
-    /// <item>tough: his bazooka rocket with back-blast, launch and flight sound (it flies for the sim's own flight time and ends
-    /// where the sim's blast is drawn: no second, cosmetic blast). electrobot: his tesla bolt (OpenZElectroFx.DriverBolt; he holds
-    /// no gun in a hatch, the bolt leaves from between his arms).</item>
-    /// </list>
-    /// The 1.0 hatch picture's simple effects (bolt, tracer, FxManager.Flame / Laser with one clip) stay only as the fallback: the
-    /// runner or the jet is switched off or its assets are missing, or the figure is not out in the frame of the shot.
-    /// How often a shot is SEEN (every shot counts in the sim): grunt, laser, tough, electrobot every shot; the psycho on the
-    /// runner's own burst clock; the pyro's jet is re-cued at most every <see cref="DriverRapidGap"/>; the sniper on the on-foot
-    /// aimed cadence (WeaponsV2Logic.SniperCadence, 1.05 to 1.6 s between cracks). A killing shot always shows.
-    /// The figure kicks back on each shot. With the rule off ('Zod exact') nothing arrives here and the commander fires as a
-    /// picture with the tank's own shots as in 1.0.
-    /// The APC's lone driver and the crane's driver need nothing from this file: their shots are their vehicle's own Hitscan /
-    /// MissileFired events and leave the figure's muzzle through UnitView.MuzzlePos (UnitView.CraneHatch.cs).
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                                                   
+                                                                                  
+                            
+                                                                                                                         
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                            
+                                                                                                                                 
+                                                              
+                                                                                                                                 
+                                                                                                                                   
+                                                                         
+               
+                                                                                                                                   
+                                                                                                                       
+                                                                                                                              
+                                                                                                                                 
+                                                                                                                
+                                                                                                                             
+                                                    
+                                                                                                                               
+                                                                                                              
+                  
     public partial class BoardingView
     {
-        /// <summary>DV87 proof counters: driver shots drawn; of those, drawn from the hatch rim because the figure was not out
-        /// (off screen until this frame, a fast game speed); shots not shown on their own (the pyro's jet between two cues, the
-        /// sniper's aimed cadence); tesla bolts handed to OpenZElectroFx; shots handed to WeaponsV2Runner (the on-foot grunt /
-        /// psycho / sniper / laser effect); jet cues handed to OpenZPyroFire; shots drawn with the simple 1.0 fallback effect.</summary>
+                                                                                                                               
+                                                                                                                                
+                                                                                                                               
+                                                                                                                                         
         public static int DriverShotsDrawn, DriverShotsNoFigure, DriverShotsThinned, DriverBolts, DriverShotsOnFoot, DriverJets, DriverShotsFallback;
         /// <summary>DV87, fallback effects only: his shots count now, so they sound like the same weapon on foot (the 1.0 picture
         /// played them at commanderShotGain under the tank's gun). The runner and the jet play at their own on-foot levels.</summary>
@@ -57,6 +57,7 @@ namespace OpenZ
         {
             p = default;
             if (!I || I.game == null || !I.game.Views.TryGetValue(id, out var v) || !v || !I.rigs.TryGetValue(v, out var r)) return false;
+            if (OzVehicleQuiet.Quiet(r.obj)) { OzVehicleQuiet.MuzzleRefused(); return false; }                  // vehicle_exit_jump part B (fix round 1): nobody inside: his weapon is quiet from this frame (the burst, the laser volley, the jet; View/OzVehicleQuiet.cs)
             return I.DriverMuzzle(r, out p);
         }
 
@@ -67,7 +68,7 @@ namespace OpenZ
             p = default;
             if (!r.lid || !r.crew || !r.crew.activeInHierarchy || r.crewPop <= 0.3f) return false;
             float s = r.crewBase * r.crewScale * CrewFit(r, r.crew);
-            bool gun = r.crewWeapon && r.crewWeapon.gameObject.activeSelf;
+            bool gun = r.crewWeapon && r.crewWeapon.gameObject.activeSelf && !LightV2GunHidden(r);           // 1.2 light tank v2: not drawn = in front of his chest
             if (!r.crewMuzzle) r.crewMuzzle = FindMuzzle(r.crew);
             p = gun && r.crewMuzzle ? r.crewMuzzle.position
                                     : r.crew.transform.position + r.root.up * (r.cmdShoulder * s) + (r.crewAim * Vector3.back) * ((gun ? 0.6f : 0.35f) * s);
@@ -83,6 +84,7 @@ namespace OpenZ
             if (!v || v.Obj == null || !v.gameObject.activeInHierarchy) return;
             var r = RigOf(v); if (r == null) return;
             var veh = r.obj; var t = game.World.GetAny(e.otherId);
+            if (OzVehicleQuiet.Quiet(veh)) { OzVehicleQuiet.DriverShotDropped(veh); return; }                    // vehicle_exit_jump part B (fix round 1): the vehicle seen empty: no shot of its hatch driver drawn from this frame (View/OzVehicleQuiet.cs)
             string type = veh.DriverGunType;
             bool killed = t != null && t.Destroyed;
             float now = Time.time;
@@ -116,6 +118,7 @@ namespace OpenZ
                 // inside a vehicle / gun / building footprint on the wall that faces this tank), after the sim's own flight time
                 var land = ZGame.PxToWorld(e.x, e.y); land.y = game.GroundY(land.x, land.z);
                 var end = land + Vector3.up * 0.25f;
+                if (ShotLine.OverWalls) end = OzUePlatformViews.Aim(t, end);                                   // shots_over_walls: at a unit on a deck, never at the wall's foot (CombatView gets this through AirAim)
                 if (t != null && !t.Destroyed && t.Kind != ZKind.Robot && t.Kind != ZKind.MapItem &&
                     Mathf.Abs(e.x - t.CenterX) <= t.WidthPix * 0.44f && Mathf.Abs(e.y - t.CenterY) <= t.HeightPix * 0.44f)
                 {
@@ -123,6 +126,12 @@ namespace OpenZ
                     end = body && HitSurface.OnBody(body, v.transform.position + Vector3.up * 1.2f, land + Vector3.up * 1f, out var wall, out _) ? wall : land + Vector3.up * 0.75f;
                 }
                 if (t != null && t.IsFortDefender) end = FortDefenderView.RoofPoint(end);
+                if (OzTowerAim.On(t))
+                {   // 1.3 item 3: a rocket at a fort tower gun ends on the gun up there, on the point CombatView draws its blast (OnSurface from this tank + 1.2 m; View/OzTowerAim.cs)
+                    var tw = OzTowerAim.Aim(t, land); var tbody = DriverTargetBody(t);
+                    end = tbody && HitSurface.OnBody(tbody, v.transform.position + Vector3.up * 1.2f, tw + Vector3.up * 1f, out var twall, out _) ? twall : tw;
+                }
+                e.driver = true; ShotLine.Cut(ref e, t, FxWeapon.Bazooka, from, ref end);                      // bullets_straight: it ends where its arc meets something, with its burst there (View/ShotLine.cs)
                 var rd = end - from; float rl = rd.magnitude; var rdir = rl > 1e-3f ? rd / rl : -r.root.forward;
                 var flat = new Vector3(rdir.x, 0f, rdir.z); flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward;
                 if (live)
@@ -142,7 +151,7 @@ namespace OpenZ
             bool hit = e.flag || type == ZElectro.Type;
             var aim = t != null ? AimPoint(t) : ZGame.PxToWorld(e.x, e.y) + Vector3.up;
             Vector3 to;
-            if (!hit) to = HitSurface.MissGround(from, aim + new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(-0.4f, 0.8f), Random.Range(-1.6f, 1.6f)));
+            if (!hit) to = OzTowerAim.On(t) ? OzTowerAim.Miss(from, t) : HitSurface.MissGround(from, aim + new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(-0.4f, 0.8f), Random.Range(-1.6f, 1.6f)));   // 1.3 item 3: past a fort tower gun up there
             else
             {
                 to = aim + Random.insideUnitSphere * 0.3f;

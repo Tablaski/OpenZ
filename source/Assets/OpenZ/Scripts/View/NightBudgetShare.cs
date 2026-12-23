@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// vehicle_lights package: real lights owned by other view systems (VehicleLights: the headlight spots of the vehicles
-    /// nearest the camera) compete for the SAME real-light budget as the night package's lamps, floods and searchlights.
-    /// NightLightBudget.Tick merges this list into the one it ranks (a one-line patch: <c>all = NightBudgetShare.Merge(all);</c>),
-    /// so the total number of real URP lights, the heat levels (74 / 77 C) and the frame-time and combat-FX scaling stay
-    /// exactly the night budget's. The owner of an external fixture sets LightOut / Intensity / Range / Priority, reads
-    /// Budgeted / RealK back and drives its own Light (the budget never touches the Light itself).
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                         
+                                                                                                                                   
+                                                                                                                         
+                                                                                                                        
+                                                                                                   
+                  
     public static class NightBudgetShare
     {
         /// <summary>External fixtures (VehicleLights adds / removes them).</summary>

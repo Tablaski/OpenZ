@@ -3,33 +3,33 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// OpenZ deviation DV112 "hero squads stronger" (on top of DV108 hero squads, Sim/ZHeroSquad.cs, and KH2's range, Sim/ZHeroSquad.Kh2.cs).
-    /// ALAN &amp; BRAD, both members, from the numbers they had before:
-    /// <list type="bullet">
-    /// <item><b>Hit points x 1.20</b>: <see cref="ZHeroKind.HealthMul"/> x a grunt's, then x <see cref="ZHeroBoostRow.HealthPct"/> / 100
-    /// (rounded half up): 3 x 1081 = 3243 -> 3892.</item>
-    /// <item><b>Range x 1.15</b>: the member's own attack radius (KH2: Brad a grunt's 120 px, Alan 1.10 x = 132 px) x
-    /// <see cref="ZHeroBoostRow.RangePct"/> / 100 (rounded half up): Brad 138 px (17.3 m), Alan 152 px (19 m). It is the robot's one
-    /// range, as in KH2 (rifle, grenade throws, engage and agro tests, the approach planned with the leader's range).</item>
-    /// <item><b>The strong shot x 1.20</b>: a bullet of theirs that hits removes (<see cref="ZHeroKind.DamageMul"/> x a grunt's hit) x
-    /// <see cref="ZHeroBoostRow.DamagePct"/> / 100 (rounded half up): on a grunt 375 -> 450, on a hull 33 -> 40.</item>
-    /// <item><b>Their thrown grenades x 1.20</b> (Alan's own five and any a hero throws from the squad's pool): the HP a grenade of theirs
-    /// takes x <see cref="ZHeroBoostRow.GrenadePct"/> / 100 (rounded half up), set where the grenade leaves the hand (ZObject.cs
-    /// ProcessAttackDamage): with the game's grenade rule DV104 a direct hit 1916 -> 2299 and an area hit 1499 -> 1799 at the centre of the
-    /// blast (<see cref="ZMissile.areaDamage"/>, read by ZWorld.BlastHit), the same fall-off to the edge; with DV104 off 1666 -> 1999.
-    /// The radius, the scatter, the throw range, the flight and the pause between throws stay every robot's.</item>
-    /// <item><b>Self-repair</b>, the heroes' own ability: while a member is on foot (a robot on the map), alive and below his full health,
-    /// he gets back <see cref="ZHeroBoostRow.RegenPctPerMin"/> % of his full health per minute of the game clock, a little every tick
-    /// (integer maths: full health x per cent x milliseconds, the rest below one hit point carried to the next tick), never above
-    /// his full health. 20 %: 778.4 HP a minute, from half health to full in 150 s. Inside a vehicle, gun or troop carrier the crew list
-    /// keeps his hit points as they were (no repair there); out again he repairs on. A destroyed hero never comes back.</item>
-    /// </list>
-    /// Set where the kind's numbers are set (ZWorld.MakeHero: at the start and every time a member gets out of a crew list), in
-    /// ZObject.HeroHit and in ZObject.HeroGrenade; the self-repair runs once a tick (ZWorld.Tick, before the flag captures). Switch
-    /// <see cref="ZWorld.HeroBoostDeviation"/>: set at every game start (off in 'Zod exact', where no hero squad exists); off by default so
-    /// every headless world and the older counted checks keep the numbers before DV112. No random draw; the game clock only.
-    /// </summary>
+                 
+                                                                                                                                              
+                                                                        
+                            
+                                                                                                                                         
+                                                          
+                                                                                                                      
+                                                                                                                                     
+                                                                                                                             
+                                                                                                                                       
+                                                                                                                        
+                                                                                                                                           
+                                                                                                                                 
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                                    
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                         
+                                                                                                                               
+               
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                                            
+                                                                                                                             
+                  
     public sealed class ZHeroBoostRow
     {
         /// <summary>Per cent of the kind's own hit points, range, strong shot and thrown grenades (100 = unchanged).</summary>
@@ -70,9 +70,9 @@ namespace OpenZ.Sim
         /// <summary>DV112: this robot repairs himself now (a hero of a kind with self-repair, alive, below full health). View: the unit panel.</summary>
         public bool HeroRepairing => Kind == ZKind.Robot && ZHeroBoost.RegenPct(Hero) > 0 && MaxHealth > 0 && !Destroyed && KillAt < 0 && Health < MaxHealth;
 
-        /// <summary>ProcessAttackDamage hook, right after a thrown grenade got the game's numbers: a hero's grenade takes x GrenadePct / 100,
-        /// on a direct hit (its damage) and on an area hit (its own <see cref="ZMissile.areaDamage"/>, only read while DV104 is on). Every
-        /// other robot's grenade, and theirs with the switch off: as it was.</summary>
+                                                                                                                                              
+                                                                                                                                           
+                                                                                       
         void HeroGrenade(ZMissile m)
         {
             if (m == null || ZHeroBoost.Of(Hero) == null) return;

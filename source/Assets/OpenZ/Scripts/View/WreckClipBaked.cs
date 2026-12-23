@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// soak_hitch_fix: the wreck_teeth cut (WreckPieces.ClipSet: the whole fragment set re-cut at the real bin walls, then squashed
-    /// toward its core) made ONCE in the editor (OpenZ/Wreck/Rebake clipped fragments) and stored on the OZ_WreckFragments holder of
-    /// the unit prefab. The frag_ children keep their original fragment meshes (TeamPaint measures its accent bands on them at spawn,
-    /// exactly as before); at the break WreckPieces.Chunkify takes the stored piece instead of cutting the set on the main thread.
-    /// Pure data: no Awake / Update. A set baked with another SquashOuter, a fragment whose mesh was swapped (wheel strip), or a
-    /// parent renderer whose mesh was swapped (its bounds place the bin walls) is ignored and takes the runtime cut as before.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                               
+                  
     [DisallowMultipleComponent]
     public class WreckClipBaked : MonoBehaviour
     {

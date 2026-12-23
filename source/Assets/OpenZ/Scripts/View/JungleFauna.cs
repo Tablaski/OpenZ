@@ -6,31 +6,31 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16 "Jungle": the animals that are decoration (the crocodiles are a rule: CrocodileView.cs). View side only, like the eagles,
-    /// gulls, hares and snakes of the other levels: no game object, no collider, never a target, the simulation knows nothing of them.
-    ///   * GREEN PARROTS IN THE AIR take the eagle's place on this level (AmbientLife spawns no eagle here): three, each circling
-    ///     its own places in turn, a few fast beats now and then, banking into the turn, a soft shadow on the ground, a squawk
-    ///     every 15 to 20 s with one chance in three (the game's bird rule). Like the eagle a flying bird never fills the screen:
-    ///     between 6 and 4 of its wingspans from the lens it shrinks away, nearer it is not drawn, nor its shadow (the birds of a
-    ///     group on their ring keep the same rule; the flyover's own flock and the parrots lent to it do not: it wants them at the lens).
-    ///   * PARROT GROUPS sit on the ground (5 groups) and in trees (5 groups), 3 to 6 birds each: they look round, preen and peck.
-    ///     A group has bird objects only while its spot is inside the camera's view plus a rim of 15 m (at most 3 groups at once).
-    ///     When any robot or vehicle comes within 12 m of a ground group or 8 m of a tree group (or a blast lands within 15 m) the whole
-    ///     group takes off within 0.35 s: one wing burst and two squawks at the group's middle on that frame, a ring over a point away
-    ///     from the threat, then off to the nearest free spot of its kind 30 m or more away, where it lands again when the camera
-    ///     can see it. The spot it left stays empty for 60 s.
-    ///   * MONKEYS: 6 troops of 3 sit in trees. A walking robot within 9 m, a moving vehicle within 13 m, a standing robot within
-    ///     4.5 m or a blast within 14 m of the tree: one stands up (alarm), the troop jumps down one after another and runs on all fours
-    ///     along a way that was laid out on walkable ground (never over water, never through a rock or a building) into dense trees
-    ///     or off the map's edge. After 40 to 70 quiet seconds they run back and climb up again.
-    ///   * SNAKES: 6 dens. A snake comes out, slithers along its bank and, where its den has water to cross, swims it (never more than
-    ///     2 in the water at once); a unit within 6.5 m makes it rear up and hiss, then it goes home.
-    /// Every action asks for its sound through L16AnimalKit (one line of the sound log each); a sound that was not prepared is a named
-    /// event that stays silent (MISSING_SOUNDS.md of the kit). Places: JungleFaunaData.cs. Each animal has its own seeded random source,
-    /// so the level looks the same every run. Boots itself on level 16.
-    /// One hook for the mission-start flyover: <see cref="FlockAcross"/>.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                          
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                                                  
+                                                              
+                                                                                                                                  
+                                                                                                                                         
+                                                                                                                                    
+                                                                                                 
+                                                                                                                                       
+                                                                                                      
+                                                                                                                                       
+                                                                                                                              
+                                                                        
+                                                                          
+                  
     [DefaultExecutionOrder(75)]
     public sealed partial class JungleFauna : MonoBehaviour
     {
@@ -86,7 +86,7 @@ namespace OpenZ
         [Tooltip("monkey fright (m): walking robot, moving vehicle, blast; a standing robot counts half")] public float monkeyRobot = 9f, monkeyVehicle = 13f, monkeyBlast = 14f;
         [Tooltip("snake: rears up within (m); in the water at once")] public float snakeAlert = 6.5f; public int maxSwimming = 2;
 
-        // ------------------------------------------------------------------ proof (Editor/OzL16AnimalsCheck.cs)
+                                                                                                                 
         public static int FlyingParrots, GroupsAlive, BirdObjects, TakeOffs, Landings, MonkeysTotal, MonkeysSitting, MonkeyRuns, MonkeyReturns, SnakesTotal, SnakesOut, SnakesSwimming, MaxSnakesSwimming, Hisses;
         /// <summary>Every take-off: tree group?, the nearest unit's distance from the group's middle on that frame (m), unscaled time.</summary>
         public static readonly List<(bool tree, float dist, float time, int group)> TakeOffLog = new List<(bool, float, float, int)>();
@@ -109,16 +109,17 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || ZGame.I.level != "L16" || FindFirstObjectByType<JungleFauna>()) return;
+            if (!AutoBoot || !ZGame.I || (ZGame.I.level != "L16" && !OzFrontier.Grove(ZGame.I.level)) || FindFirstObjectByType<JungleFauna>()) return;
             new GameObject("JungleFauna").AddComponent<JungleFauna>();
         }
 
         void Awake() { I = this; }
 
+        OzHabitat wild;
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || game.level != "L16") { enabled = false; return; }
+            if (!game || game.World == null || (game.level != "L16" && !OzFrontier.Grove(game.level))) { enabled = false; return; }
             W = game.World; cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>(); mpb = new MaterialPropertyBlock();
             FlyingParrots = GroupsAlive = BirdObjects = TakeOffs = Landings = MonkeysTotal = MonkeysSitting = MonkeyRuns = MonkeyReturns = SnakesTotal = SnakesOut = SnakesSwimming = MaxSnakesSwimming = Hisses = 0;
             TakeOffLog.Clear(); ReturnAfter.Clear();
@@ -127,13 +128,16 @@ namespace OpenZ
             snakeMat = L16AnimalKit.Mat("L16_Snake", "JG_Snake_tex", 0.4f);
             var ov = Shader.Find("OpenZ/Overlay");
             if (ov) { shadowMat = DetailKit.Track(new Material(ov) { name = "L16_BirdShadow" }); shadowMesh = DetailKit.Track(ShadowMesh()); }
+            grove=OzFrontier.Grove(game.level);
+            wild=grove && OzFrontier.Active ? OzFrontier.Active.Wildlife : new OzHabitat();
+            if(wild==null){Debug.LogError("[OpenZ] No habitats for "+game.level);enabled=false;return;}
             if (parrots) MakeFlyers();
             if (perched) MakeGroups();
             if (monkeys) MakeTroops();
-            if (monkeys) MakeTempleApes();                                                     // the monkeys on the pyramids (JungleFauna.Temple.cs)
+            if (monkeys && game.level=="L16") MakeTempleApes();                                                     // the monkeys on the pyramids (JungleFauna.Temple.cs)
             if (snakes) MakeSnakes();
             FxManager.Exploded += OnExplosion; subscribed = true;
-            Debug.Log($"[OpenZ] JungleFauna L16: {flyers.Count} parrots in the air, {groups.Count} parrot groups ({groups.FindAll(g => g.tree).Count} in trees) on {JungleFaunaData.GroundSpots.Length} + {JungleFaunaData.TreeSpots.Length} spots, {apes.Count} monkeys in {JungleFaunaData.TroopTrees.Length} troops, {snks.Count} snakes");
+            Debug.Log($"[OpenZ] JungleFauna {game.level}: {flyers.Count} parrots in the air, {groups.Count} parrot groups ({groups.FindAll(g => g.tree).Count} in trees) on {wild.GroundSpots.Length} + {wild.TreeSpots.Length} spots, {apes.Count} monkeys in {wild.TroopTrees.Length} troops, {snks.Count} snakes");
         }
 
         void OnDestroy()
@@ -164,23 +168,40 @@ namespace OpenZ
         bool CamLow => !rts || rts.height < maxCamHeight;
         bool Seen(Vector3 p, float rim) => CamLow && L16AnimalKit.InView(cam, p, rim);
         void Snd(string evt, Vector3 at, float vol, float min, float max, params string[] files) { if (sounds && !(hush && OzJungleLife.IsLife(evt))) L16AnimalKit.Play(evt, at, vol, min, max, 1f, files); }   // night or rain: no bird or monkey call
-        bool TreeStands(Vector2Int tile) => !W.Path.TilePassable(tile.x, tile.y, true);                  // a felled tree opens its tile
+        bool TreeStands(Vector2Int tile) => !W.Path.TilePassable(tile.x, tile.y, true);                                                 
 
-        /// <summary>The nearest robot or vehicle to a place (flat distance). kind: 0 any, 1 a walking robot, 2 a moving vehicle, 3 a standing robot.</summary>
+                                                                      
+                                                                          
+                                                                          
+        bool grove, sampled;
+        readonly List<(Vector3 pos, int kind)> nearby = new List<(Vector3, int)>(144);
+        void SampleUnits()
+        {
+            nearby.Clear();
+            foreach (var kv in game.LiveViews)
+            {
+                var v = kv.Value;
+                if (!v || !v.isActiveAndEnabled || v.Obj == null || v.Dying) continue;
+                var o = v.Obj;
+                bool robot = o.Kind == ZKind.Robot;
+                if (!robot && o.Kind != ZKind.Vehicle) continue;
+                int kind = robot ? (o.IsMoving ? 1 : 3) : (o.IsMoving ? 2 : 0);
+                nearby.Add((v.transform.position, kind));
+            }
+            sampled = true;
+        }
+
+        // Preserve the live list's order, exact Flat calculation and tie rule.
+        // 0 any, 1 walking robot, 2 moving vehicle, 3 standing robot.
         float NearestUnit(Vector3 c, int kind, out Vector3 at)
         {
+            if (!sampled) SampleUnits();
             float best = float.MaxValue; at = c;
-            foreach (var kv in game.Views)
+            foreach (var v in nearby)
             {
-                var v = kv.Value; if (!v || !v.isActiveAndEnabled || v.Obj == null || v.Dying) continue;
-                var o = v.Obj;
-                bool robot = o.Kind == ZKind.Robot, veh = o.Kind == ZKind.Vehicle;
-                if (!robot && !veh) continue;
-                if (kind == 1 && !(robot && o.IsMoving)) continue;
-                if (kind == 2 && !(veh && o.IsMoving)) continue;
-                if (kind == 3 && !(robot && !o.IsMoving)) continue;
-                float d = Flat(v.transform.position, c);
-                if (d < best) { best = d; at = v.transform.position; }
+                if (kind != 0 && kind != v.kind) continue;
+                float d = Flat(v.pos, c);
+                if (d < best) { best = d; at = v.pos; }
             }
             return best;
         }
@@ -210,12 +231,12 @@ namespace OpenZ
 
         void MakeFlyers()
         {
-            for (int i = 0; i < JungleFaunaData.ParrotRoutes.Length; i++)
+            for (int i = 0; i < wild.ParrotRoutes.Length; i++)
             {
                 var rig = L16AnimalKit.Rig.Make("Parrot_perched", "ParrotAir" + i, transform, new[] { parrotMat }, 1f, false);
                 if (rig == null) return;
                 rig.FaceAhead("head", "tail_2");
-                var f = new Flyer { rig = rig, rng = new System.Random(seed * 31 + i * 7919 + 2), route = JungleFaunaData.ParrotRoutes[i], alt = JungleFaunaData.ParrotAlt[i], dir = i % 2 == 0 ? 1f : -1f };
+                var f = new Flyer { rig = rig, rng = new System.Random(seed * 31 + i * 7919 + 2), route = wild.ParrotRoutes[i], alt = wild.ParrotAlt[i], dir = i % 2 == 0 ? 1f : -1f };
                 f.centre = new Vector2(f.route[0].x, f.route[0].y); f.radius = f.route[0].z; f.ang = R(f.rng, 0f, Mathf.PI * 2f); f.hold = R(f.rng, 25f, 60f);
                 f.speed = 7.4f + R(f.rng, -0.6f, 0.6f); f.burstT = R(f.rng, 1f, 5f); f.callT = 3f + R(f.rng, 0f, 5f);
                 flyers.Add(f);
@@ -305,14 +326,14 @@ namespace OpenZ
 
         void MakeGroups()
         {
-            var d = JungleFaunaData.GroupSize;
-            groundFreeAt = new float[JungleFaunaData.GroundSpots.Length]; treeFreeAt = new float[JungleFaunaData.TreeSpots.Length];
+            var d = wild.GroupSize;
+            groundFreeAt = new float[wild.GroundSpots.Length]; treeFreeAt = new float[wild.TreeSpots.Length];
             for (int i = 0; i < 10; i++)
             {
                 bool tree = i >= 5; int spot = tree ? i - 5 : i;
-                if (spot >= (tree ? JungleFaunaData.TreeSpots.Length : JungleFaunaData.GroundSpots.Length)) continue;
+                if (spot >= (tree ? wild.TreeSpots.Length : wild.GroundSpots.Length)) continue;
                 var g = new Group { id = i, tree = tree, spot = spot, size = d[i % d.Length], rng = new System.Random(seed * 57 + i * 104729 + 9), st = GS.Sitting };
-                if (tree) g.size = Mathf.Min(g.size, JungleFaunaData.TreeSeats[spot].Length);
+                if (tree) g.size = Mathf.Min(g.size, wild.TreeSeats[spot].Length);
                 g.centre = SpotCentre(tree, spot); g.callT = R(g.rng, 6f, 20f);
                 groups.Add(g);
             }
@@ -320,14 +341,14 @@ namespace OpenZ
 
         Vector3 SpotCentre(bool tree, int spot)
         {
-            if (!tree) return OnGround(JungleFaunaData.GroundSpots[spot]);
-            var s = JungleFaunaData.TreeSeats[spot]; var c = Vector3.zero; foreach (var p in s) c += p;
+            if (!tree) return OnGround(wild.GroundSpots[spot]);
+            var s = wild.TreeSeats[spot]; var c = Vector3.zero; foreach (var p in s) c += p;
             return c / s.Length;
         }
 
         Vector3 SeatOf(Group g, int k)
         {
-            if (g.tree) return JungleFaunaData.TreeSeats[g.spot][k % JungleFaunaData.TreeSeats[g.spot].Length];
+            if (g.tree) return wild.TreeSeats[g.spot][k % wild.TreeSeats[g.spot].Length];
             // on the ground: a loose ring of 1.5 m round the spot
             float a = (k + 0.37f * g.id) * Mathf.PI * 2f / Mathf.Max(3, g.size), r = k == 0 ? 0.35f : 1.0f + 0.5f * ((k * 7 + g.id * 3) % 5) / 4f;
             var p = new Vector3(g.centre.x + Mathf.Cos(a) * r, 0f, g.centre.z + Mathf.Sin(a) * r); p.y = Ground(p.x, p.z);
@@ -354,6 +375,7 @@ namespace OpenZ
             {
                 var b = TakeBird(); if (b == null) break;
                 b.seat = SeatOf(g, k); b.pos = b.seat; b.yaw = R(g.rng, 0f, 360f); b.phase = R(g.rng, 0f, 3f); b.move = 0; b.moveT = R(g.rng, 2f, 9f); b.t = 0f;
+                if (grove) b.rig.root.SetPositionAndRotation(b.pos, Quaternion.Euler(0f, b.yaw, 0f));
                 g.birds.Add(b);
             }
             g.alive = g.birds.Count > 0;
@@ -370,11 +392,11 @@ namespace OpenZ
         {
             if (hush) return -1;                                                                // night or rain: off the screen, no landing
             if (BlastHolds(g)) return -1;                                                       // fled the fort blast: off the screen first
-            int n = g.tree ? JungleFaunaData.TreeSpots.Length : JungleFaunaData.GroundSpots.Length; int best = -1; float bd = float.MaxValue;
+            int n = g.tree ? wild.TreeSpots.Length : wild.GroundSpots.Length; int best = -1; float bd = float.MaxValue;
             for (int s = 0; s < n; s++)
             {
                 if (s == g.spot || (g.tree ? treeFreeAt[s] : groundFreeAt[s]) > clock) continue;
-                if (g.tree && !TreeStands(JungleFaunaData.TreeSpotTiles[s])) continue;
+                if (g.tree && !TreeStands(wild.TreeSpotTiles[s])) continue;
                 bool taken = false; foreach (var o in groups) if (o != g && o.tree == g.tree && (o.spot == s || o.toSpot == s)) { taken = true; break; }
                 if (taken) continue;
                 var c = SpotCentre(g.tree, s); float d = Flat(c, g.centre);
@@ -392,6 +414,10 @@ namespace OpenZ
             if (leftNow) { if (g.tree) treeFreeAt[g.spot] = clock + 60f; else groundFreeAt[g.spot] = clock + 60f; }
             if (s >= 0) { g.spot = s; g.centre = SpotCentre(g.tree, s); }
             g.toSpot = -1; g.st = GS.Sitting; g.viaData = true;
+            // All four L15 crowns can be occupied. Do not query for a
+            // replacement every frame while a felled tree has none.
+            if (grove && s < 0 && g.tree && !TreeStands(wild.TreeSpotTiles[g.spot]))
+            { g.st = GS.Away; g.awayT = 1f; }
         }
 
         void Scare(Group g, Vector3 threat, float dist)
@@ -416,6 +442,38 @@ namespace OpenZ
             foreach (var o in groups) if (o != g && o.alive && o.st == GS.Sitting && Flat(o.centre, g.centre) < 14f) { o.checkT = -R(g.rng, 0.3f, 0.5f); o.threat = threat; }
         }
 
+        // A tree can disappear while a flock is on approach, touching
+        // down or still crouching at takeoff. Break off the approach from
+        // the birds' current positions. Keep the usual ship and blast guards.
+        void CheckBranch(Group g)
+        {
+            int index = g.st == GS.Travel ? g.toSpot : g.spot;
+            if (index < 0 || g.st == GS.Ring || TreeStands(wild.TreeSpotTiles[index])) return;
+            if (g.st == GS.Travel || g.st == GS.Landing)
+            {
+                var lost = SpotCentre(true, index);
+                treeFreeAt[index] = clock + 60f;
+                g.toSpot = NextSpot(g);
+                if (g.toSpot >= 0) g.target = SpotCentre(true, g.toSpot);
+                else
+                {
+                    Vector3 away = g.birds[0].pos - lost;
+                    away.y = 0f;
+                    if (away.sqrMagnitude < .01f) away = Vector3.forward;
+                    g.target = lost + away.normalized * 120f;
+                }
+                g.t = 0f; g.st = GS.Travel;
+                return;
+            }
+            if (g.st == GS.Sitting)
+            {
+                if (hush) Leave(g);
+                else Scare(g, g.centre + Vector3.right, 0f);
+            }
+            if (g.st == GS.Fright)
+                foreach (var b in g.birds) { b.delay = 0f; b.t = Mathf.Max(.375f, b.t); }
+        }
+
         void StepGroups(float dt)
         {
             int alive = 0, objects = 0;
@@ -427,8 +485,8 @@ namespace OpenZ
                 {
                     if (g.st == GS.Away) { if ((g.awayT -= dt) <= 0f) { if (backAfterHush.Contains(g)) { g.st = GS.Sitting; g.toSpot = -1; } else Relocate(g, false); } continue; }   // a group away for the night / rain keeps its spot: it flies back in there
                     if (BlastKeeps(g.centre) || BlastHolds(g)) { if (!BlastHolds(g)) Relocate(g, false); continue; }   // its spot is by the fort blast: a spot outside first
-                    if (seen && !hush && alive < maxGroupsAlive && (!g.tree || TreeStands(JungleFaunaData.TreeSpotTiles[g.spot]))) { ComeBack(g); if (g.alive) alive++; }
-                    else if (g.tree && !TreeStands(JungleFaunaData.TreeSpotTiles[g.spot])) Relocate(g, true);     // its tree was felled while nobody looked
+                    if (seen && !hush && alive < maxGroupsAlive && (!g.tree || TreeStands(wild.TreeSpotTiles[g.spot]))) { ComeBack(g); if (g.alive) alive++; }
+                    else if (g.tree && !TreeStands(wild.TreeSpotTiles[g.spot])) Relocate(g, true);     // its tree was felled while nobody looked
                     continue;
                 }
                 if (!seen)
@@ -436,6 +494,7 @@ namespace OpenZ
                     if (g.st != GS.Sitting) { if (g.toSpot >= 0) { g.spot = g.toSpot; g.centre = SpotCentre(g.tree, g.spot); g.toSpot = -1; } g.st = GS.Sitting; }
                     Sleep(g); alive--; continue;
                 }
+                if (grove && g.tree) CheckBranch(g);
                 switch (g.st)
                 {
                     case GS.Sitting: if (hush) { Leave(g); break; } Sitting(g, dt); break;
@@ -489,7 +548,7 @@ namespace OpenZ
                 if (d <= lim) { Scare(g, at, d); return; }
                 if (ShipScares(g, out var sat, out var sd)) { Scare(g, sat, sd); return; }       // DV118: the loud low shuttle frightens from farther
                 if (Time.time - lastBlastT < 0.3f && Flat(lastBlast, g.centre) < blastFright) { Scare(g, lastBlast, Flat(lastBlast, g.centre)); return; }
-                if (g.tree && !TreeStands(JungleFaunaData.TreeSpotTiles[g.spot])) { Scare(g, g.centre + Vector3.right, 0f); return; }
+                if (!grove && g.tree && !TreeStands(wild.TreeSpotTiles[g.spot])) { Scare(g, g.centre + Vector3.right, 0f); return; }
             }
             int busy = 0; foreach (var b in g.birds) if (b.move != 0) busy++;
             foreach (var b in g.birds)
@@ -586,14 +645,14 @@ namespace OpenZ
         sealed class Flock { public Vector3 from, to; public float t, len; public readonly List<ShowBird> birds = new List<ShowBird>(); public bool sound, called; }
         readonly List<Flock> flocks = new List<Flock>();
 
-        /// <summary>
-        /// FLYOVER HOOK 2. A flock of `count` parrots (at most 8 per flock, 16 on screen) flies the straight line from `from` to `to`
-        /// (world points: the flock's middle) in `seconds`, starting `startIn` seconds from now; each bird keeps its own place inside
-        /// the box `spread` (metres right, up, along; default 2.4, 0.9, 2.4) from the seed, beating its wings out of step with the
-        /// others. The birds exist only for this crossing and are gone at its end; the level's own parrots and groups are untouched.
-        /// With `sound` the flock's wing burst and two squawks are asked for at its middle as it starts (off by default: the flyover
-        /// plays its own sounds). False = the parrot model is missing or the flock is too large.
-        /// </summary>
+                     
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                 
+                      
         public static bool FlockAcross(Vector3 from, Vector3 to, float seconds, int count = 6, Vector3? spread = null, int seed = 1, float startIn = 0f, bool sound = false)
         {
             if (!I || seconds <= 0f || count < 1 || count > 8) return false;
@@ -712,17 +771,17 @@ namespace OpenZ
 
         void MakeTroops()
         {
-            int n = JungleFaunaData.TroopTrees.Length;
+            int n = wild.TroopTrees.Length;
             troopCallT = new float[n]; troopCheckT = new float[n]; troopGone = new bool[n];
             for (int i = 0; i < n; i++)
             {
                 troopCallT[i] = 8f + i * 5f;
-                for (int k = 0; k < JungleFaunaData.TroopSeats[i].Length; k++)
+                for (int k = 0; k < wild.TroopSeats[i].Length; k++)
                 {
                     var rig = L16AnimalKit.Rig.Make("Monkey", "Monkey" + i + "_" + k, transform, new[] { monkeyMat }, 1f, true);
                     if (rig == null) return;
                     rig.FaceAhead("head", "tail_2");
-                    var a = new Ape { troop = i, k = k, rig = rig, rng = new System.Random(seed * 131 + i * 7919 + k * 613 + 4), st = MS.Sit, seat = JungleFaunaData.TroopSeats[i][k] };
+                    var a = new Ape { troop = i, k = k, rig = rig, rng = new System.Random(seed * 131 + i * 7919 + k * 613 + 4), st = MS.Sit, seat = wild.TroopSeats[i][k] };
                     a.pos = a.seat; a.yaw = R(a.rng, 150f, 210f); a.idleT = R(a.rng, 1f, 7f); a.t = R(a.rng, 0f, 2f);          // they face the camera's side (south)
                     rig.root.SetPositionAndRotation(a.pos, Quaternion.Euler(0f, a.yaw, 0f));
                     apes.Add(a);
@@ -735,7 +794,7 @@ namespace OpenZ
         /// robot within half the robot distance, a blast within 14 m in the last 1.5 s. Measured flat from the foot of the tree.</summary>
         bool TroopThreat(int troop, out Vector3 at)
         {
-            var foot = OnGround(JungleFaunaData.TroopTrees[troop]);
+            var foot = OnGround(wild.TroopTrees[troop]);
             if (NearestUnit(foot, 1, out at) <= monkeyRobot) return true;
             if (NearestUnit(foot, 2, out at) <= monkeyVehicle) return true;
             if (ShipNear(foot, 16f, out var sAt)) { at = sAt; return true; }                     // DV118: the shuttle in the air, hovering too
@@ -748,8 +807,8 @@ namespace OpenZ
         /// leads away most).</summary>
         Vector2[] PickWay(int troop, Vector3 threat)
         {
-            var ways = JungleFaunaData.TroopWays[troop]; if (ways.Length == 0) return null;
-            var foot = JungleFaunaData.TroopTrees[troop]; var th = new Vector2(threat.x - foot.x, threat.z - foot.y);
+            var ways = wild.TroopWays[troop]; if (ways.Length == 0) return null;
+            var foot = wild.TroopTrees[troop]; var th = new Vector2(threat.x - foot.x, threat.z - foot.y);
             int best = 0; float bs = float.MinValue;
             for (int i = 0; i < ways.Length; i++)
             {
@@ -766,10 +825,14 @@ namespace OpenZ
             for (int i = 0; i < troopGone.Length; i++)
             {
                 if (troopGone[i]) continue;
-                if (!TreeStands(JungleFaunaData.TroopTiles[i]))
+                if (!TreeStands(wild.TroopTiles[i]))
                 {   // their tree was felled: they jump and do not come back
                     troopGone[i] = true;
-                    foreach (var a in apes) if (a.troop == i && (a.st == MS.Sit || a.st == MS.Climb)) Flee(a, a.seat + Vector3.right * 3f, 0f, true);
+                    foreach (var a in apes) if (a.troop == i)
+                    {
+                        if (grove) LostTree(a);
+                        else if (a.st == MS.Sit || a.st == MS.Climb) Flee(a, a.seat + Vector3.right * 3f, 0f, true);
+                    }
                     continue;
                 }
                 if ((troopCheckT[i] -= dt) > 0f) continue;
@@ -795,7 +858,7 @@ namespace OpenZ
             {
                 if ((troopCallT[i] -= dt) > 0f) continue;
                 troopCallT[i] = 20f + ((i * 37 + (int)clock) % 26);
-                var foot = OnGround(JungleFaunaData.TroopTrees[i]);
+                var foot = OnGround(wild.TroopTrees[i]);
                 // the idle troop from close by coos softly (the camera near its tree); from farther away its far call is heard
                 if (!troopGone[i] && !Night && Seen(foot, 4f) && cam && (cam.transform.position - foot).sqrMagnitude < 55f * 55f) Snd("critter_monkey_coo", foot + Vector3.up * 4f, 0.4f, 6f, 60f, "sd_monkey_coo_a", "sd_monkey_coo_b");
                 else if (!troopGone[i] && !Night && ((int)clock & 1) == 0 && Seen(foot, 30f)) Snd("amb_l16_monkey_far", foot + Vector3.up * 4f, 0.45f, 20f, 150f, "sd_monkey_far_a", "sd_monkey_far_b", "sd_monkey_far_c");
@@ -811,6 +874,43 @@ namespace OpenZ
             if (fromGround) { a.st = MS.Run; a.leg = 0; a.legT = 0f; a.from = a.pos; }
             else { a.st = MS.Alarm; a.t = 0f; a.delay = delay; a.from = a.pos; }
             a.awayT = forGood ? float.PositiveInfinity : R(a.rng, 40f, 70f); a.quiet = 0f;
+        }
+
+        // On the return leg the next normal states are Climb and Sit,
+        // both bound to the missing branch. Turn back along the SAME
+        // dry route. A different exit could run straight through water.
+        void LostTree(Ape a)
+        {
+            a.awayT = float.PositiveInfinity;
+            if (a.st == MS.Back)
+            {
+                // On Back, leg is the last waypoint visited, next is leg-1.
+                a.leg = Mathf.Max(0, a.leg - 1);
+                a.st = MS.Run;
+                return;
+            }
+            if (a.st == MS.Gone || a.st == MS.Run || a.st == MS.Jump) return;
+            if (apeHide.TryGetValue(a, out float hide))
+            {
+                apeHide.Remove(a);
+                if (hide >= .999f) { a.rig.Show(false); a.st = MS.Gone; return; }
+            }
+            if (a.st == MS.Climb && a.pos.y - Ground(a.pos.x, a.pos.z) < 1.2f)
+            {
+                a.leg = -1; // start at the foot and go back through waypoint zero
+                a.st = MS.Run;
+                return;
+            }
+            if (a.st == MS.Sit) Flee(a, a.seat + Vector3.right * 3f, 0f, true);
+            // Do not play the one-second stationary alarm in mid-air.
+            if (a.way == null || a.way.Length == 0) { a.rig.Show(false); a.st = MS.Gone; return; }
+            StartJump(a);
+        }
+
+        void StartJump(Ape a)
+        {
+            a.st = MS.Jump; a.t = 0f; a.from = a.pos;
+            Snd("critter_monkey_jump", a.pos, 0.5f, 6f, 60f, "sd_monkey_branch_spring_a", "sd_monkey_branch_spring_b");
         }
 
         void StepApe(Ape a, float dt)
@@ -839,12 +939,13 @@ namespace OpenZ
                     PoseFrames(a.rig, Once(a.rig, AlarmA, AlarmB, a.t), 0f, 0f);
                     if (a.t >= 1f)
                     {
-                        a.st = MS.Jump; a.t = 0f; a.from = a.pos;
-                        Snd("critter_monkey_jump", a.pos, 0.5f, 6f, 60f, "sd_monkey_branch_spring_a", "sd_monkey_branch_spring_b");   // the limb springs back, leaves shake
+                        StartJump(a);
                     }
                     break;
                 case MS.Jump:
                 {
+                    if (grove && troopGone[a.troop] && a.rig.root.localScale.x < 1f)
+                        a.rig.root.localScale = Vector3.one * Mathf.MoveTowards(a.rig.root.localScale.x, 1f, 3f * dt);
                     // an arc from the seat to the landing place of its way, 1 s
                     a.t += dt; float k = Mathf.Clamp01(a.t);
                     var land = OnGround(a.way[0] + a.side);
@@ -884,8 +985,9 @@ namespace OpenZ
                 }
                 case MS.Gone:
                 {
+                    if (troopGone[a.troop]) return;
                     // back after 40 to 70 quiet seconds: no unit and no blast within 14 m of its tree
-                    var foot = OnGround(JungleFaunaData.TroopTrees[a.troop]);
+                    var foot = OnGround(wild.TroopTrees[a.troop]);
                     bool calm = NearestUnit(foot, 0, out _) > 14f && !(Time.time - lastBlastT < 1.5f && Flat(lastBlast, foot) < monkeyBlast);
                     a.quiet = calm ? a.quiet + dt : 0f; a.t += dt;
                     if (a.quiet >= a.awayT && !troopGone[a.troop] && !hush)
@@ -899,7 +1001,7 @@ namespace OpenZ
                 {
                     // to the foot of the trunk, then up to its seat at 1.5 m/s
                     a.t += dt;
-                    var foot = OnGround(JungleFaunaData.TroopTrees[a.troop]); var under = foot;
+                    var foot = OnGround(wild.TroopTrees[a.troop]); var under = foot;
                     float walk = Flat(a.from, under) / 4f, up = Mathf.Max(0.1f, (a.seat.y - foot.y) / 1.5f);
                     if (a.t < walk) { a.pos = Vector3.Lerp(a.from, under, a.t / Mathf.Max(0.01f, walk)); PoseFrames(a.rig, Loop(a.rig, RunA, RunB, a.t, 0.8f), 0f, 0f); }
                     else { a.pos = Vector3.Lerp(under, a.seat, Mathf.Clamp01((a.t - walk) / up)); PoseFrames(a.rig, Loop(a.rig, ClimbA, ClimbB, a.t), 0f, 0f); if (a.t - walk < dt * 1.5f) Snd("critter_monkey_climb", a.pos, 0.4f, 5f, 40f); }
@@ -931,20 +1033,20 @@ namespace OpenZ
         void MakeSnakes()
         {
             flatWater = DetailKit.WaterY(game.level);
-            for (int i = 0; i < JungleFaunaData.Dens.Length; i++)
+            for (int i = 0; i < wild.Dens.Length; i++)
             {
                 var rig = L16AnimalKit.Rig.Make("JG_Snake", "Snake" + i, transform, new[] { snakeMat }, 1f, true);
                 if (rig == null) return;
                 rig.FaceAhead("head", "body_01");
                 var s = new Snake { id = i, rig = rig, rng = new System.Random(seed * 17 + i * 15485863 + 6), st = SS.Den, timer = 3f + i * 7f };
-                s.pos = OnGround(JungleFaunaData.Dens[i]); rig.Show(false);
+                s.pos = OnGround(wild.Dens[i]); rig.Show(false);
                 snks.Add(s);
             }
             SnakesTotal = snks.Count;
         }
 
         float WaterAt(float x, float z) => OzWaterLevel.At(game.level, x, z, flatWater);
-        static bool HasSwim(int den) => !float.IsNaN(JungleFaunaData.DenSwims[den].x);
+        bool HasSwim(int den) => !float.IsNaN(wild.DenSwims[den].x);
 
         void MoveSnake(Snake s, Vector3 to, float speed, float dt, bool water)
         {
@@ -961,7 +1063,7 @@ namespace OpenZ
             foreach (var s in snks) if (s.st == SS.Swim || s.st == SS.SwimBack) swimN++;
             foreach (var s in snks)
             {
-                var den = OnGround(JungleFaunaData.Dens[s.id]); var walk = JungleFaunaData.DenWalks[s.id];
+                var den = OnGround(wild.Dens[s.id]); var walk = wild.DenWalks[s.id];
                 bool vis = Seen(s.pos, 3f);
                 if (s.st != SS.Den && s.st != SS.Swim && s.st != SS.SwimBack && s.st != SS.Rear && s.st != SS.Home)
                 {   // a unit comes near: it rears up and hisses
@@ -1037,7 +1139,7 @@ namespace OpenZ
                     case SS.SwimBack:
                     {
                         // low in the water, head up, 0.6 m/s, a small ring behind it now and then
-                        var far = OnGround(JungleFaunaData.DenSwims[s.id]);
+                        var far = OnGround(wild.DenSwims[s.id]);
                         var to = s.st == SS.Swim ? far : den;
                         MoveSnake(s, to, 0.6f, dt, true);
                         PoseFrames(s.rig, Loop(s.rig, SwimA, SwimB, s.t), 0f, 0f);
@@ -1076,6 +1178,7 @@ namespace OpenZ
             if (!cam) cam = Camera.main;
             float dt = Time.deltaTime; clock += dt;
             if (dt <= 0f) return;
+            sampled = false;
             StepHush(dt);                                                                       // night or rain: the birds and monkeys keep away (JungleFauna.Hush.cs)
             StepBlast();                                                                        // the fort blast: the parrots flee and keep away (JungleFauna.Blast.cs)
             StepFlyers(dt);

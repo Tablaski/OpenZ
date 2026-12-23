@@ -19,7 +19,7 @@ namespace OpenZ
         [System.Serializable] sealed class Rows { public Row[] links = null; }
         static Dictionary<string, string> map;
 
-        /// <summary>Proof switch (session only): log the exact address instead of handing it to the system.</summary>
+                                                                                                                      
         public static bool ProofNoOpen;
         public static string LastOpened, LastKey, LastFrom;
         public static int Opened;
@@ -50,7 +50,7 @@ namespace OpenZ
             return "";
         }
 
-        /// <summary>The site of an address as a link row shows it ("discord.gg").</summary>
+                                                                                            
         public static string Site(string key)
         {
             string u = Get(key); int a = u.IndexOf("://"); if (a >= 0) u = u.Substring(a + 3);

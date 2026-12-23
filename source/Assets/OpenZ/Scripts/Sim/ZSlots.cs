@@ -122,7 +122,7 @@ namespace OpenZ.Sim
                 {
                     if (Reach.Comp(tx, ty, robot, nr) != comp) continue;
                     var (x, y) = ZReach.FootCentre(tx, ty, robot);
-                    if (x == px && y == py) continue;
+                    if (x == px && y == py) continue; if (robot && W.ColdSlotWet(px, py, x, y)) continue;   /* 1.6 kit l10_robot_freeze (N41): a group move to land gives no robot an arrival spot in a snow map's open water (Sim/ZWorld.ColdSwim.cs); off: false */
                     if (KeepClearAt(x, y) is ZLane kc && !(spreadLive && kc.Short)) continue;  // never park the group on a bridge, its approach or its mouth (pathing v3: live spots ignore DV44's short lanes)
                     long d = (long)(x - px) * (x - px) + (long)(y - py) * (y - py);
                     var cl = W.Clearance;                                                       // DV22: spots clear of a building's margin first

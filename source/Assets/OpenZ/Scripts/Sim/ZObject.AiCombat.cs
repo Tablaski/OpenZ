@@ -3,35 +3,36 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// own switch (off = Zod; 'Zod exact' turns them off, ZGame):
-    /// <para>DV53 squad help.
-    /// Zod has no retaliation: a robot only agros on an enemy inside its own attack radius + 40 px,
-    /// so an attacker that out-ranges the squad (sniper 144, laser 136, heavy 144 vs a grunt's 120) kills it member by member.
-    /// Now, when an enemy unit's shot or blast hurts a unit (hitscan hit, missile / grenade damage), every IDLE unit of that side
-    /// (no waypoint, no target, not stunned) that can attack the shooter and sees it - its squad mates always, other units when the
-    /// victim is inside their own agro radius (attack radius + agro_distance) - gets Zod's AGRO waypoint on the shooter with a leash
-    /// long enough to reach it (+32 px): it closes in, fires, and walks back when the shooter leaves the leash (Zod's agro return).
-    /// At most one call per victim per second. Orders, fights and moves in progress are never touched; cannons stay put.</para>
-    /// <para>DV54 capture run. Zod only
-    /// starts a run when the target is within move_speed x stamina and skips one run in five (zobject.cpp:2058-2079). A move onto a
-    /// flag and an enter order now always start the run when the unit has stamina (>= 0.3 s); it runs for its max_run_time (Zod's
-    /// stamina drain, run_unit_speed 1.8x), then walks; recharge unchanged. Zod's 1-in-5 roll is still drawn where Zod draws it.</para>
-    /// <para>DV55 close grab.
-    /// DV38 keeps a player-ordered unit where it was sent (no
-    /// auto-grab); now a held unit still takes an empty vehicle within <see cref="ZWorld.CloseGrabPx"/> (5 tiles) / a flag within
-    /// <see cref="ZWorld.CloseGrabFlagPx"/> (Zod's own flag distance) that it
-    /// sees and can reach, and on a human team only the closest eligible idle unit (squad = one unit) goes for any auto-grab.</para>
-    /// <para>DV56 CPU commits idle groups. The Zod bot orders only a
-    /// 15-35 % wave per round, one unit per target (mutual nearest), so with few targets a big group stands by its fort. Every
-    /// <see cref="ZBot.COMMIT_INTERVAL"/> s, when <see cref="ZBot.COMMIT_MIN"/>+ of its units (leaders / vehicles) have stood idle
-    /// for <see cref="ZBot.COMMIT_IDLE"/> s, the Normal CPU keeps the <see cref="ZBot.COMMIT_KEEP"/> nearest its fort as a defence
-    /// and sends the rest together (attack-move, Zod's bot waypoint) to the foreign flag nearest them, else into the enemy fort
-    /// (robots) / at the nearest enemy (vehicles); same bot regions as MatchTargets_3. The Easy CPU keeps Zod's rounds.</para>
-    /// Laser bots that did not shoot from a bridge were a DV23 fix, not a deviation: the bridge rail tiles (class Impassable along the
-    /// deck) blocked the sight line like a cliff; ZSight now clears every bridge footprint tile and the map's side-face tiles one
-    /// tile round it ("bridges never block").
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                  
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                   
+                                                                                                                                  
+                                                                              
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                               
+                                                                                                                                    
+                                                                                                                                  
+                                              
+                  
     public sealed partial class ZWorld
     {
         /// <summary>DV53 squad help. PlayerPrefs oz_squad_help.</summary>
@@ -42,15 +43,15 @@ namespace OpenZ.Sim
         public static bool CloseGrabDeviation = true;
         /// <summary>DV56 CPU commits idle groups. PlayerPrefs oz_bot_commit.</summary>
         public static bool BotCommitDeviation = true;
-        /// <summary>DV71 the CPU builds Lasers sometimes (ZBot.LaserPick). ZGame turns it on at every start (off in 'Zod exact');
-        /// headless checks keep Zod's picks unless they switch it on.</summary>
+                                                                                                                                  
+                                                                                
         public static bool BotLaserDeviation = false;
         public const int HelpLeashExtra = 32, CloseGrabPx = 80;
         /// <summary>DV55: a held unit (DV38) still takes a FLAG it sees within this many px: Zod's own auto_grab_flag_distance
         /// (zsettings.cpp:277, default_settings.txt:244). Empty vehicles keep CloseGrabPx. One unit per flag, the closest, as before.</summary>
         public static int CloseGrabFlagPx = 220;
         public const double HelpCooldown = 1.0;
-        /// <summary>Statistics (checks / proofs): help calls, AGRO waypoints they gave, capture runs started.</summary>
+                                                                                                                        
         public static int HelpCalls, HelpOrders, CaptureRuns;
 
         /// <summary>DV53: victim v was just hurt by enemy unit a.</summary>
@@ -66,30 +67,30 @@ namespace OpenZ.Sim
             {
                 if (u.Owner != v.Owner || !u.IsMobile || u.Destroyed || u.KillAt >= 0 || u.IsFortDefender || u.Stunned || u.HoldPosition) continue;   // DV68: holding units stay
                 if (CalmStart(u.Owner)) continue;                                                     // DV69 calm start: no walking off to help
-                if (u.Waypoints.Count > 0 || u.AttackObject != null || u.MoveSpeed <= 0 || !u.CanAttack() || !u.CanAttackObject(a)) continue;
+                if (((u.Waypoints.Count > 0 || u.AttackObject != null) && !u.TowerHelpAfterStep(a)) || u.MoveSpeed <= 0 || !u.CanAttack() || !u.CanAttackObject(a)) continue;   // DV153: a unit only stepping aside (a shell's sidestep, a nudge, a rock blasted on the way) answers a fort tower gun after the step (Sim/ZObject.TowerAnswer.cs)
                 bool mate = u == sq || u.Leader == sq;
                 int agro = u.AttackRadius + S.agro_distance;
                 if (!mate && !ZObject.Within(u.CenterX, u.CenterY, v.CenterX, v.CenterY, agro)) continue;
-                if (!u.CanSee(a) || u.PathUnreachable(a)) continue;
+                if (!u.CanSee(a) || u.SkipUnreachable(a)) continue;                                  // DV153: a fort tower gun in reach is never dropped as 'unreachable' (Sim/ZObject.TowerAnswer.cs)
                 double dx = u.CenterX - a.CenterX, dy = u.CenterY - a.CenterY;
                 int leash = Math.Max(0, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy)) - agro) + HelpLeashExtra;
-                u.Waypoints.Add(new ZWaypoint { mode = WpMode.Agro, refId = a.Id, x = a.CenterX, y = a.CenterY, leash = leash });
-                HelpOrders++;
+                u.Waypoints.Add(new ZWaypoint { mode = u.ChaseMode(a), refId = a.Id, x = a.CenterX, y = a.CenterY, leash = leash });   // DV153: a fort tower gun out of reach: an ATTACK to a spot with a clear shot; else Zod's AGRO
+                HelpOrders++; if (u.Waypoints.Count > 1 || u.AttackObject != null) TowerStepHelps++;   // DV153 statistics: the chase went in behind a step aside
             }
         }
     }
 
     public partial class ZObject
     {
-        /// <summary>
-        /// back off, regroup, to a waiting bay: bridge decks, crowds; not in Zod) do not stop a robot from engaging an enemy in range
-        /// (Zod's robots engage only when standing, and in Zod they would be standing there), nor does the server's own nudge
-        /// (ScuffleUnits' unowned MOVE, zserver.cpp:974-1041: a few px in Zod, a long shuffle on a crowded bridge deck).</summary>
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                              
+                                                                                                                                   
         public bool LayerShuffle
         {
             get
             {
-                if (!ZWorld.HelpDeviation || Waypoints.Count == 0 || Waypoints[0].mode != WpMode.Move || Waypoints[0].playerGiven) return false;   // with DV53 ("never stand useless")
+                if (!ZWorld.HelpDeviation || Waypoints.Count == 0 || Waypoints[0].mode != WpMode.Move || Waypoints[0].playerGiven) return false;                                       
                 int r = Waypoints[0].refId;
                 return (r <= ZPathing.RefStepAside && r >= ZPathing.RefBay) || (r == -1 && !Waypoints[0].attackTo);
             }
@@ -114,6 +115,18 @@ namespace OpenZ.Sim
         /// <summary>DV55: flag f is close enough for a held unit (ZWorld.CloseGrabFlagPx).</summary>
         bool CloseGrabFlag(ZObject f) => ZWorld.CloseGrabDeviation && Within(CenterX, CenterY, f.CenterX, f.CenterY, ZWorld.CloseGrabFlagPx);
 
+        // A cancelled or failed automatic trip is remembered for up to 20 seconds. At the doorstep the route may
+        // already be clear. Never retry a distant trip or use the shortcut across a blocked tile.
+        bool EntryRouteOpen(ZObject t)
+        {
+            if (!PathUnreachable(t)) return true;
+            if (!ZWorld.GrabCertainDeviation || !IsRobot) return false;
+            int x = Math.Max(t.LocX, Math.Min(CenterX, t.LocX + t.WidthPix));
+            int y = Math.Max(t.LocY, Math.Min(CenterY, t.LocY + t.HeightPix));
+            return Within(CenterX, CenterY, x, y, ZConst.TILE) &&
+                   World.Path.DirectPathPossible(CenterX, CenterY, t.CenterX, t.CenterY, true, false);
+        }
+
         /// <summary>DV55: another idle unit of this team that would auto-grab t is closer to it (ties: the lower id goes).</summary>
         bool CloserGrabber(ZObject t, bool enter)
         {
@@ -124,12 +137,13 @@ namespace OpenZ.Sim
             {
                 if (o == this || o.Owner != Owner || o.IsMinion || !o.IsMobile || o.Destroyed || o.KillAt >= 0 || o.IsFortDefender) continue;
                 if (o.Waypoints.Count > 0 || o.AttackObject != null || !o.CanMove || !o.CanAttack() || o.Stunned || o.HoldPosition) continue;   // DV68
-                if (enter && (!o.IsRobot || o.NoAutoEnter || (o.JustLeftCannon && t.Kind == ZKind.Cannon))) continue;
+                if (enter && (!o.IsRobot || o.NoAutoEnter || (o.JustLeftCannon && t.Kind == ZKind.Cannon))) continue;   // task_boarding_rules: the ejected crew never takes a cannon back, so it is no closer grabber
                 double od = Dist(o.CenterX, o.CenterY, t.CenterX, t.CenterY);
                 if (od > d || (od == d && o.Id > Id) || od > lim) continue;
                 if (o.PlayerHold && ZWorld.GrabPolicyDeviation && od > (enter ? World.HeldVehicleReach : ZWorld.CloseGrabFlagPx)) continue;   // held: only very close things (DV84: vehicles 220 px like flags)
-                if (!o.CanSee(t) || o.PathUnreachable(t)) continue;
-                if (!enter && o.FlagRunHeld) continue;                                         // DV130: a robot under fire takes no flag by itself, so it is no closer taker (Sim/ZObject.NoAutoFlag.cs)
+                if (!o.CanSee(t) || (enter ? !o.EntryRouteOpen(t) : o.PathUnreachable(t))) continue;
+                if (enter && ZWorld.GrabCertainDeviation && (o.CrocWary || o.CrocSwampWay(t))) continue;
+                if (!enter && (o.FlagRunHeld || World.Pathing?.CanAutoFlag(o, t) == false)) continue;                                         // DV130: a robot under fire takes no flag by itself, so it is no closer taker (Sim/ZObject.NoAutoFlag.cs)
                 return true;
             }
             return false;
@@ -190,7 +204,7 @@ namespace OpenZ.Sim
                     {
                         if (t.IsFort ? !robot : !u.CanAttackObject(t) && pass == hostile) continue;   // vehicles: units only; robots: the fort too
                         TargetPoint(t, out int tx, out int ty);
-                        if (!InSameRegion(ux, uy, tx, ty, robot)) continue;
+                        if (!(u.IsHovercraft ? BotPairRegion(u, t, ux, uy, tx, ty) : InSameRegion(ux, uy, tx, ty, robot))) continue;
                         double d = Math.Sqrt((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy));
                         if (t.IsFort) d -= 1e5;                                                   // the fort before any unit
                         if (d < bd) { bd = d; best = t; }

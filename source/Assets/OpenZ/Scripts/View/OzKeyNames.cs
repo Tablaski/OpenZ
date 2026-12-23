@@ -3,20 +3,20 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The one place where a key becomes text: the CONTROLS screens, the HUD key caps, the tooltips and the messages all ask
-    /// OzBindings.Cap, and that asks Name. The game reads every key by its place on the keyboard (the Input System's Key), so a
-    /// hotkey works on any keyboard layout; only the printed name followed the active layout and came out in another script.
-    ///  - A key that types no character (Space, Enter, the F keys, the numpad, the arrows ...) has one fixed name everywhere.
-    ///  - A letter or punctuation key shows what the active layout prints on it when that is one Latin character, in capitals
-    ///    (a French or German keyboard keeps showing the key the player has to press).
-    ///  - Any other label (another script, a dead key, none) falls back to the key's name by its place: the Latin letter
-    ///    printed on the same key of those keyboards.
-    ///  - A layout that prints another script on its letter keys (Cyrillic, Greek, Hebrew, Arabic ...) shows EVERY key by its
-    ///    place, also the few keys on which it prints a Latin sign: on a Ukrainian or Russian layout the / key prints "." while
-    ///    the . key (a Cyrillic letter) falls back to ".", so mixing the two rules would put the same text on two keys.
-    /// The digit row is always 1 .. 0 (the group keys), whatever the layout types there.
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                                                
+                                                                                                                             
+                                                                                                                              
+                                                                                                                              
+                                                                                       
+                                                                                                                         
+                                                      
+                                                                                                                              
+                                                                                                                                
+                                                                                                                        
+                                                                                         
+                  
     public static class OzKeyNames
     {
         /// <summary>True: a Latin layout shows its own labels (see above). False: every key by its place, the same text on any layout.</summary>
@@ -30,7 +30,7 @@ namespace OpenZ
         /// <summary>The text for a key on the active layout.</summary>
         public static string Name(Key k) => Name(k, IsLabelKey(k) && LatinLayout() ? LayoutLabel(k) : null);
 
-        /// <summary>The text for a key whose layout prints `layoutLabel` on it (no device is asked: the rule itself).</summary>
+                                                                                                                                
         public static string Name(Key k, string layoutLabel)
         {
             string pos = PositionName(k);
@@ -74,8 +74,8 @@ namespace OpenZ
 
         static int latinFrame = -1; static string latinFor; static bool latin = true;
 
-        /// <summary>False when the active layout prints a letter of another script on one of its 26 letter keys. Asked once a frame
-        /// (the labels are the keyboard's own cached texts); the checks' stand-in table is never cached.</summary>
+                                                                                                                                    
+                                                                                                                   
         static bool LatinLayout()
         {
 #if UNITY_EDITOR

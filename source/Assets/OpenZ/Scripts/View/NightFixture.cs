@@ -6,9 +6,10 @@ using UnityEngine;
 namespace OpenZ
 {
     // ------------------------------------------------------------------------------------------------ data (JSON)
+                                                                                                                       
 
-    /// <summary>One light of a building rig. p = fractions of the building model's local bounds (x min->max, y bottom->top,
-    /// z back->front, the FactoryView frame); yaw 0 = +z (door side), pitch = degrees below horizontal (negative = up).</summary>
+                                                                                                                            
+                                                                                                                                  
     [Serializable]
     public class NightElementSpec
     {
@@ -43,8 +44,8 @@ namespace OpenZ
     // ------------------------------------------------------------------------------------------------ run-time objects
     public enum NightKind { Searchlight, Flood, Uplight, WorkBeacon, WorkLight, Weld, Lamp }
 
-    /// <summary>The lights of one building (fort, factory, radar, repair station): a rig root at the building's position and
-    /// yaw under the NightLights object (never inside the building, so TeamPaint / BuildingBreaker never touch it).</summary>
+                                                                                                                             
+                                                                                                                              
     public sealed class NightRig
     {
         public ZObject B; public string Key; public Transform Root; public Bounds MB;
@@ -56,6 +57,7 @@ namespace OpenZ
     /// projected pool impostor, plus the state (switch level, flicker, aim, damage).</summary>
     public sealed class NightFixture
     {
+        internal bool DarkDrawn;
         public NightKind Kind; public string Id; public NightRig Rig; public NightElementSpec Spec; public NightLampType LampType;
         public Transform Root, Yaw, Pitch, Head;              // Pitch (or Head) forward = light direction
         public Light Light;
@@ -80,7 +82,7 @@ namespace OpenZ
         public float FlickerUntil;
         // budget
         public float Score; public bool Budgeted, Shadowed, Visible; public float RealK;
-        public float ShadowK, ShadowUntil, ShadowScore; public bool ShadowHigh;
+        public float ShadowK, ShadowUntil, ShadowScore; public bool ShadowHigh;           // task_night_light_shadows: fade 0..1, slot hold, rank, HIGH tier
 
         public bool IsLamp => Kind == NightKind.Lamp;
         public Vector3 LightPos => Light ? Light.transform.position : Root ? Root.position : Vector3.zero;

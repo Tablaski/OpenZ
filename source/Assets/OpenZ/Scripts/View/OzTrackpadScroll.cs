@@ -5,22 +5,23 @@ using UnityEngine.InputSystem.Controls;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Options, ADVANCED tab (under TOUCH · GAMEPAD): TRACKPAD SCROLL, a cycle row ZOOM / MOVE MAP, saved as oz_trackpad_scroll,
-    /// by accident.
-    ///  ZOOM (default)  the scroll zooms exactly as it always did: RtsCamera's wheel code gets the wheel untouched.
-    ///  MOVE MAP        the scroll pans the map, both ways (x and y). The ground moves the way a scroll view moves its content, so
-    ///                  with the system's natural scrolling (a Mac's default) the map follows the fingers. Smooth (a short glide,
-    ///                  GlideSeconds), never faster than MaxScreensPerSecond, metres per pixel scaled with the zoom as the
-    ///                  middle-button drag and the two-finger touch drag (RtsCamera.DragPixels). Ctrl + scroll (on a Mac also
-    ///                  Cmd + scroll) zooms by as much as was scrolled: one wheel notch = one step of the wheel.
-    ///  Every setting   Ctrl + the + / - keys (on a Mac also Cmd + + / -) zoom one wheel step per press; held, on in steps. The
-    ///                  + / - keys alone keep changing the game speed (OzSpeedKeys), and with Cmd held they leave the speed alone.
-    /// With MOVE MAP, while a menu or a question is in front in a match (pause menu, end screen, ARRANGE INTERFACE, YES / NO) the
-    /// camera leaves the scroll alone. The main menu has no map camera; its lists read their own wheel as before.
-    /// Called once a frame by RtsCamera.Update where it reads the wheel (the window has focus and the ending does not hold the view).
-    /// View and input side only: the rules never read it.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                    
+                    
+                                                                                                                    
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                           
+                                                                                                                              
+                                                                                                                 
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                  
+                                                                                                                                      
+                                                          
+                  
     public static class OzTrackpadScroll
     {
         // ------------------------------------------------------------------ the setting
@@ -106,7 +107,7 @@ namespace OpenZ
         /// setting. flying: the camera is on a fly-to (a minimap click, a message, Space).</summary>
         public static float Wheel(RtsCamera cam, Mouse mouse, Keyboard kb, bool flying)
         {
-            Vector2 s = mouse != null ? mouse.scroll.ReadValue() : Vector2.zero;
+            Vector2 s = mouse != null && !OzUeHooks.WheelBlocked() ? mouse.scroll.ReadValue() : Vector2.zero;   // 1.2 item 6: the wheel belongs to an editor panel under the pointer, or to the number being typed (View/OzUeHooks.cs)
             bool ctrl = kb != null && kb.ctrlKey.isPressed, cmd = CmdHeld(kb);
             float dt = Time.unscaledDeltaTime;
             int dir = 0; bool pressed = false;
@@ -122,7 +123,7 @@ namespace OpenZ
             if (cam != lastCam) { lastCam = cam; pendX = pendY = 0f; gFrames = 0; }
             int set = Setting;
             if (set != OzTrackpadMath.MoveMap) { pendX = pendY = 0f; return s.y; }                    // ZOOM (default): the wheel as before
-            var r = OzTrackpadMath.Decide(set, s.x, s.y, ctrl, cmd, IsMac, MenuInFront(), PerNotch());
+            var r = OzTrackpadMath.Decide(set, s.x, s.y, ctrl, cmd, IsMac, MenuInFront(), PerNotch(), OzTrackpadMath.MaxNotchesFor(dt));   // v1.3 item 35: the Ctrl / Cmd + scroll limit per second, not per frame
             float H = Mathf.Max(1, Screen.height);
             switch (r.act)
             {
@@ -177,14 +178,14 @@ namespace OpenZ
             if (c == null || d == 0 || !c.isPressed) return;
             sum += d; if (c.wasPressedThisFrame) pressed = true;
         }
-        static bool Bound(Key k)
+        internal static bool Bound(Key k)
         {
             var defs = OzBindings.Defs;
             for (int i = 0; i < defs.Length; i++) if (OzBindings.KeyOf(defs[i].action) == k) return true;
             return false;
         }
         /// <summary>The zoom keys answer in a match with nothing in front: no menu or question, no key being bound, no text field.</summary>
-        static bool KeysAllowed()
+        internal static bool KeysAllowed()
         {
             if (MenuInFront() || OzControlsTable.Capturing) return false;
             var es = EventSystem.current; var sel = es ? es.currentSelectedGameObject : null;

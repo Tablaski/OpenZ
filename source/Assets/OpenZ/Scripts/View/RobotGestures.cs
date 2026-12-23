@@ -4,37 +4,46 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// There are no such clips on the BS-01 rigs, so both are procedural left-arm gestures laid
-    /// over the playing clip in LateUpdate (after UnitView 60, RobotLegIK 70 and WeaponHold 80: the weapon stays in the right hand,
-    /// the left hand leaves the foregrip for the gesture and eases back): analytic two-bone IK on the humanoid left arm toward a
-    /// body-space hand goal, blended in and out, plus a small chest lean back / chin up for the celebrations.
-    ///  * Salute (any type, on a new selection, only idle robots: no waypoint, not moving, not fighting, not stunned): hand to the
-    ///    brow, elbow out, held, snapped down (1.1 s). Sound: a servo whirr at the robot.
-    ///  * Celebration (the squad that took the flag, when no enemy unit is within 12 tiles of it): grunt + Electrobot = fist pumps,
-    ///    psycho + pyro = a wave over the head, sniper + laser = the arm thrown up and held, Tough = one slow big pump; every member
-    ///    starts 0-0.3 s apart at +-8 % speed (never lockstep). Sounds: servo whirr per robot + (own team) one Alan "yeah!".
-    /// Any gesture stops at once (0.15 s blend out) when the robot starts moving, fights or dies. View only.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                              
+                                                                                                                                   
+                                                                                          
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                             
+                                                                                                             
+                  
     [DefaultExecutionOrder(95)]
     public class RobotGestures : MonoBehaviour
     {
         public enum Kind { None, Salute, FistPump, Wave, ArmUp, BigPump }
-        /// <summary>Proof counters.</summary>
+                                              
         public static int Salutes, Celebrations, SkippedEnemyNear, SkippedBusy, Peaks;
-        /// <summary>Largest hand lift seen (m above the shoulder) during the last gesture (proof).</summary>
+                                                                                                             
         public static float LastLift;
 
         UnitView view; Animator anim; Transform lArm, lFore, lHand, rArm, head, chest;
-        Kind kind; float t0, dur, speed = 1f, stopAt = -1f, peakLift, waitUntil; bool counted;
+        Kind kind; float t0, dur, speed = 1f, stopAt = -1f, peakLift; bool counted, victory, silent;
 
-        public static bool Begin(UnitView v, Kind k, float delay)
+        ZObject watchedFlag;
+
+        public static bool Begin(UnitView v, Kind k, float delay, bool victory=false, bool quiet=false)
+            => StartGesture(v, k, delay, victory, quiet, null);
+
+        static bool StartGesture(UnitView v, Kind k, float delay, bool victory, bool quiet, ZObject flag)
         {
-            if (!v || v.Obj == null || v.Obj.Kind != ZKind.Robot || v.Dying || !v.gameObject.activeInHierarchy) return false;
+            if (!v || v.Obj == null || v.Obj.Kind != ZKind.Robot || v.Obj.IsEvilZod || v.Dying || !v.gameObject.activeInHierarchy) return false;   // DV161: he salutes nobody
             var g = v.GetComponent<RobotGestures>(); if (!g) g = v.gameObject.AddComponent<RobotGestures>();
-            if (!g.Bind(v)) return false;
-            g.kind = k; g.speed = Random.Range(0.92f, 1.08f); g.t0 = Time.time + delay; g.stopAt = -1f; g.peakLift = 0f; g.counted = false;
-            g.waitUntil = g.t0 + 4f;                                                            // a celebration waits (at most 4 s) until the robot stands
+            if (!g.Bind(v) || (k==Kind.Salute && g.kind!=Kind.None)) return false;
+            g.watchedFlag = flag;
+            g.kind = k; g.speed = flag == null ? Random.Range(0.92f, 1.08f) : 1f; g.t0 = Time.time + delay; g.stopAt = -1f; g.peakLift = 0f; g.counted = false;
+            g.victory=victory; g.silent=quiet;
+            g.enabled=true;
             g.dur = k == Kind.Salute ? 1.1f : k == Kind.BigPump ? 1.5f : k == Kind.Wave ? 1.5f : k == Kind.ArmUp ? 1.25f : 1.4f;
             return true;
         }
@@ -74,27 +83,29 @@ namespace OpenZ
         void LateUpdate()
         {
             if (kind == Kind.None || !view || view.Obj == null) return;
+            if (watchedFlag != null && !IdleAtPole(view, watchedFlag))
+            {
+                kind = Kind.None;
+                enabled = false;
+                return;
+            }
             if (!counted)
             {
                 if (Time.time < t0) return;
-                if (kind != Kind.Salute && (view.Obj.IsMoving || view.Obj.Destroyed))
-                {   // the squad usually still walks onto the flag when it flips: celebrate once it stands
-                    if (Time.time > waitUntil || view.Dying || view.Obj.AttackObject != null) { kind = Kind.None; SkippedBusy++; }
-                    else t0 = Time.time;
-                    return;
-                }
+                if(view.Dying || view.Obj.Destroyed || (!victory && kind!=Kind.Salute && Fighting(view)))
+                { kind=Kind.None; SkippedBusy++; enabled=false; return; }
                 counted = true; t0 = Time.time;
                 if (kind == Kind.Salute) Salutes++; else Celebrations++;
-                CombatAudio.I?.PlayPitched("rob_gesture", view.transform.position + Vector3.up * 2f, kind == Kind.Salute ? 0.2f : 0.26f, 0.25f, view.Obj.Id, Random.Range(0.95f, 1.12f),
+                if(!silent)CombatAudio.I?.PlayPitched("rob_gesture", view.transform.position + Vector3.up * 2f, kind == Kind.Salute ? 0.2f : 0.26f, 0.25f, view.Obj.Id, Random.Range(0.95f, 1.12f),
                                            "sd_robot_servo_a", "sd_robot_servo_b", "sd_robot_servo_c");
-                OzSoundLog.Add("GESTURE", "rob_gesture", "sd_robot_servo", kind.ToString(), 0.22f, view.transform.position);
+                if(!silent)OzSoundLog.Add("GESTURE", "rob_gesture", "sd_robot_servo", kind.ToString(), 0.22f, view.transform.position);
             }
             float t = (Time.time - t0) * speed;
-            bool busy = view.Dying || (kind == Kind.Salute ? Busy(view.Obj) : view.Obj.IsMoving || view.Obj.AttackObject != null || view.Obj.Destroyed);
+            bool busy = view.Dying || view.Obj.Destroyed || (!victory && (kind==Kind.Salute?Busy(view.Obj):Fighting(view)));
             if (busy && stopAt < 0f) stopAt = t;
             float w = Mathf.Clamp01(t / 0.22f) * Mathf.Clamp01((dur - t) / 0.3f);
             if (stopAt >= 0f) w *= Mathf.Clamp01(1f - (t - stopAt) / 0.15f);
-            if (t >= dur || w <= 0f && stopAt >= 0f) { kind = Kind.None; LastLift = peakLift; Peaks++; return; }
+            if (t >= dur || w <= 0f && stopAt >= 0f) { kind = Kind.None; LastLift = peakLift; Peaks++; enabled=false; return; }
             w = w * w * (3f - 2f * w);
             var right = rArm.position - lArm.position; right.y = 0f;
             if (right.sqrMagnitude < 1e-6f) return;
@@ -155,29 +166,93 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ triggers
-        /// <summary>RulesView, FlagCaptured: the capturing squad celebrates when no enemy unit is within 12 tiles.</summary>
-        public static void OnFlagCaptured(ZGame game, ZObject by)
+        static bool Fighting(UnitView v) => v.Obj.Stunned || v.ReactingAny ||
+            (v.Obj.AttackObject!=null && !v.Obj.AttackObject.Destroyed);
+        void OnDisable(){kind=Kind.None; watchedFlag=null;}
+
+        // A vehicle can reach the pole a moment before its infantry. Allow only
+        // nearby idle allies to acknowledge it. Never touch paths, orders or audio.
+        static bool IdleAtPole(UnitView v, ZObject flag)
+        {
+            if (!v || !v.isActiveAndEnabled) return false;
+            var m = v.Obj;
+            if (m == null || m.Kind != ZKind.Robot || m.Owner != flag.Owner || m.IsEvilZod || m.IsFortDefender ||
+                !ZWorld.FlagInRange(m, flag, m.CenterX, m.CenterY)) return false;
+            var leader = m.Leader ?? m;
+            return !m.IsMoving && m.Waypoints.Count == 0 && !Busy(m) && !m.DragonAiming && m.KillAt < 0 &&
+                leader.Owner == m.Owner && !leader.IsMoving && !Busy(leader) && leader.KillAt < 0 &&
+                !v.Dying && !v.OzFarBusy && !v.ReactingAny && !v.AnticActive && !v.Grabbing &&
+                Time.time >= v.LastFireAt + .9f && !OpenZEnding.Holds(m.Id);
+        }
+
+        static bool EligibleAtPole(UnitView v, ZObject flag)
+        {
+            if (!IdleAtPole(v, flag) || v.AnticBusyReason() != null) return false;
+            var gestures = v.GetComponent<RobotGestures>();
+            return !gestures || gestures.kind == Kind.None;
+        }
+
+        internal static void OnVehicleCapture(ZGame game, ZObject by, ZObject flag, Team team)
+        {
+            if (!game || game.World == null || game.World.GameOver || flag == null || by == null ||
+                by.Kind != ZKind.Vehicle || by.IsShuttle || team == Team.Neutral || by.Owner != team ||
+                flag.Owner != team) return;
+            // One event, one squad. Resolve ties by ID even if the view order differs.
+            ZObject nearest = null;
+            int best = int.MaxValue;
+            foreach (var v in game.Views.Values)
+            {
+                if (!EligibleAtPole(v, flag)) continue;
+                var m = v.Obj;
+                int dx = m.CenterX - flag.CenterX, dy = m.CenterY - flag.CenterY;
+                int distance = dx * dx + dy * dy;
+                if (distance > best || (distance == best && nearest != null && m.Id >= nearest.Id)) continue;
+                nearest = m;
+                best = distance;
+            }
+            if (nearest == null) return;
+            var lead = nearest.Leader ?? nearest;
+            void Wave(ZObject m)
+            {
+                if (m != null && game.Views.TryGetValue(m.Id, out var v) && v && v.Obj == m && EligibleAtPole(v, flag))
+                    StartGesture(v, Kind.ArmUp, 0f, false, true, flag);
+            }
+            Wave(lead);
+            foreach (var m in lead.Minions) Wave(m);
+        }
+        // The squad can keep its order and celebrate in stride. Reserve the
+        // spoken response for a safe capture, never interrupt a weapon hit.
+        public static void OnFlagCaptured(ZGame game, ZObject by, Vector3? pole=null)
         {
             if (game == null || by == null || by.Kind != ZKind.Robot) return;
             var lead = by.IsMinion && by.Leader != null ? by.Leader : by;
-            var W = game.World; const int R = 12 * 16;
+            var W = game.World; bool safe=true; const int R = 12 * 16;
             foreach (var o in W.Objects)
             {
                 if (!(o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon) || o.Destroyed || o.KillAt >= 0) continue;
                 if (o.Owner == lead.Owner || o.Owner == Team.Neutral) continue;
                 double dx = o.CenterX - lead.CenterX, dy = o.CenterY - lead.CenterY;
-                if (dx * dx + dy * dy <= (double)R * R) { SkippedEnemyNear++; Debug.Log($"[OpenZ] gestures: {lead.Type}#{lead.Id} took a flag, enemy {o.Type}#{o.Id} near: no celebration"); return; }
+                if (dx * dx + dy * dy <= (double)R * R) { safe=false; break; }
             }
             var k = CelebrationOf(lead.Type); int n = 0;
             var squad = new List<ZObject> { lead }; squad.AddRange(lead.Minions);
             foreach (var m in squad)
-                if (game.Views.TryGetValue(m.Id, out var v) && Begin(v, k, 0.15f + Random.Range(0f, 0.3f))) n++;
-            if (n > 0 && lead.Owner == game.player) CombatAudio.I?.Voice("celebrate", new[] { "alan_emo_yeah_1", "alan_emo_yeah_2" }, 0.75f, 6f, true);
+                {
+                if(!game.Views.TryGetValue(m.Id,out var v) || !v || !v.isActiveAndEnabled ||
+                    v.Obj==null || v.Dying || m.Destroyed || m.IsEvilZod || m.KillAt>=0 || Fighting(v))
+                { SkippedBusy++; continue; }
+                var cheer=v.GetComponent<OpenZCheer>();
+                if(!cheer) cheer=v.gameObject.AddComponent<OpenZCheer>();
+                if(pole.HasValue)v.StepAroundPole(pole.Value);
+                cheer.Begin(v,false,m.Id,true);
+                n++;
+            }
+            if (safe && n > 0 && lead.Owner == game.player) CombatAudio.I?.Voice("celebrate", new[] { "alan_emo_yeah_1", "alan_emo_yeah_2" }, 0.75f, 6f, true);
             Debug.Log($"[OpenZ] gestures: {lead.Type}#{lead.Id} ({lead.Owner}) took a flag: {k} x{n}");
         }
     }
 
-    /// <summary>
+    /// <summary>bundle_exe2_gameplay (18): polls PlayerInput's selection (as AudioDirector does for the selection voice) and lets
     /// every newly selected idle robot salute (at most 6 squads per selection).</summary>
     public class RobotGestureDirector : MonoBehaviour
     {

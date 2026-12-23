@@ -3,13 +3,14 @@ using UnityEngine;
 
 namespace OpenZ.Intro
 {
-    /// <summary>
-    /// storyboard page (y down); camera values are already Unity space.</summary>
+                                                                                                             
+                                                                                                                              
+                                                                                  
     [Serializable] public sealed class IntroCam { public float[] pos, fwd, up; public float fov; }
     [Serializable] public sealed class IntroActor
     {
         public string robot, clip, prop; public float[] pos; public float yaw, clipTime, clipStart, emis; public string[] bsN; public float[] bsV;
-        /// <summary>The talking loop after the one-shot (storyboard actor "then": P05C ic_seat_lean_talk from 0.55 s, blend 0.2 s).</summary>
+                                                                                                                                              
         public string thenClip; public float thenStart = -1f, thenBlend = 0.2f;
     }
     [Serializable] public sealed class IntroBg { public string style, corner; public float[] c1, c2, centre, vanish; public float rays, dot; }
@@ -85,21 +86,18 @@ namespace OpenZ.Intro
         public static Vector2 Page(float x, float y) => new Vector2(x - 960f, 540f - y);
     }
 
-    /// <summary>
-    /// </summary>
+    /// <summary>Good Holiday startup controls. Retain the saved opt-out, launch override and once-per-launch guard.</summary>
     public static class OzIntro
     {
         public const string Pref = "oz_intro";
         public const string SceneName = "Intro";
         public const string MenuScene = "MainMenu";
-        /// <summary>The one switch for the parked intro: false = no PLAY INTRO row in OPTIONS and the intro never plays in a build,
-        /// whatever oz_intro was saved as. Set it to true to bring the option back.</summary>
-        public static readonly bool Offered = false;
+        public static readonly bool Offered = true;
         public static bool PlayedThisLaunch;
         public static bool Running;
         public static bool Enabled
         {
-            get => Offered && PlayerPrefs.GetInt(Pref, 0) == 1;
+            get => Offered && PlayerPrefs.GetInt(Pref, 1) == 1;
             set { PlayerPrefs.SetInt(Pref, value ? 1 : 0); PlayerPrefs.Save(); Debug.Log($"[OpenZ Intro] INTRO CUTSCENE {(value ? "ON" : "OFF")} (oz_intro saved)"); }
         }
         public static bool CommandLineOff

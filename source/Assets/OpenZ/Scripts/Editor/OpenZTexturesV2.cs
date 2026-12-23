@@ -7,12 +7,14 @@ using UnityEngine.Profiling;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// 1 Import settings = the texture rules below (idempotent; only changed importers reimport).
-    /// 2 Materials = both ground materials on OpenZ/Sand with the crisp-edge SDF + world detail (L17 switches from URP Lit,
-    ///   every desert-only feature zeroed), rocks / cliffs v3 without the de-grime blur.
-    /// 3 Check = PASS / FAIL per texture and material; in Play mode also the live TER_Ground and the textures' GPU memory.
-    /// </summary>
+                 
+                                                                                                                         
+                                                                                                  
+                                                                                                                            
+                                                                                         
+                                                                                                                           
+                                                                                                             
+                  
     public static class OpenZTexturesV2
     {
         const string Tex = "Assets/OpenZ/Textures", Env = "Assets/OpenZ/Materials/Env", Rocks = "Assets/OpenZ/Models/RocksZ";
@@ -32,7 +34,7 @@ namespace OpenZ.EditorTools
         const TextureWrapMode Clamp = TextureWrapMode.Clamp, Repeat = TextureWrapMode.Repeat;
         static readonly Rule[] Rules =
         {   // path, kind, max size, aniso, wrap, keep NPOT size, expected imported width / height
-            new Rule(Tex + "/L02_ground_paint.png", Kind.Colour, 8192, 16, Clamp, true, 4096, 8192),
+            new Rule(Tex + "/L02_ground_paint.png", Kind.Colour, 8192, 16, Clamp, true, 4096, 8192),                                                                             
             new Rule(Tex + "/L17_ground_paint.png", Kind.Colour, 8192, 16, Clamp, false, 4096, 4096),
             new Rule(SdfL02, Kind.Sdf, 4096, 1, Clamp, true, 2048, 2432),
             new Rule(SdfL17, Kind.Sdf, 4096, 1, Clamp, true, 2048, 2048),
@@ -47,6 +49,7 @@ namespace OpenZ.EditorTools
             new Rule(Tex + "/CliffsV3/cliffv3_dunes_L02_albedo.png", Kind.Colour, 2048, 8, Repeat, false, 1024, 1024),
             new Rule(Tex + "/CliffsV3/cliffv3_concrete_L17_albedo.png", Kind.Colour, 2048, 8, Repeat, false, 1024, 1024),
             new Rule(Tex + "/CliffsV3/cliffv3_facade_L17_albedo.png", Kind.Colour, 2048, 8, Repeat, false, 1024, 1024),
+            // checker 2: the cliffs helper's 01:41 normal maps that match the v2 albedo; max sizes as the patched OpenZCliffsV3.Import
             new Rule(Tex + "/CliffsV3/cliffv3_rock_L02_normal.png", Kind.Normal, 4096, 8, Repeat, false, 1024, 2048),
             new Rule(Tex + "/CliffsV3/cliffv3_rock_L17_normal.png", Kind.Normal, 4096, 8, Repeat, false, 1024, 2048),
             new Rule(Tex + "/CliffsV3/cliffv3_top_L02_normal.png", Kind.Normal, 2048, 8, Repeat, false, 1024, 1024),
@@ -109,8 +112,8 @@ namespace OpenZ.EditorTools
         // ------------------------------------------------------------------------------------------------ 2 materials
         static Texture Load(string p) => AssetDatabase.LoadAssetAtPath<Texture>(p);
 
-        /// <summary>Ground material of a level ("L02" / "L17") on OpenZ/Sand with the crisp-edge SDF and the detail layer.
-        /// Also called by OpenZSetup when it rebuilds the ground materials.</summary>
+                                                                                                                           
+                                                                                      
         public static void ApplyGround(Material m, string level)
         {
             if (!m) return;
@@ -206,7 +209,7 @@ namespace OpenZ.EditorTools
                              (t.format == TextureFormat.BC7 || t.format == TextureFormat.DXT5 || t.format == TextureFormat.DXT1);
                 bool bc7 = r.kind == Kind.Sdf || r.kind == Kind.Normal || t.format == TextureFormat.BC7;
                 long mem = Profiler.GetRuntimeMemorySizeLong(t); bytes += mem;
-                R(sizeOk && fmtOk && bc7 && (t.mipmapCount > 1) == (r.kind != Kind.Sdf) && ti.anisoLevel >= r.aniso,
+                R(sizeOk && fmtOk && bc7 && (t.mipmapCount > 1) == (r.kind != Kind.Sdf) && ti.anisoLevel >= r.aniso,                                                              
                   $"{n}: {t.width}x{t.height} {t.format} mips {t.mipmapCount} aniso {ti.anisoLevel} ({mem / 1048576f:F1} MB)" +
                   (sizeOk ? "" : $" [want {r.w}x{r.h}]"));
             }

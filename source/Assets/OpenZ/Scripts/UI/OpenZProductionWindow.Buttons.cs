@@ -21,7 +21,7 @@ namespace OpenZ
         static readonly Color RallyFill = new Color32(38, 78, 34, 255), RallyFillHover = new Color32(52, 104, 45, 255), RallyFillDown = new Color32(28, 58, 25, 255);
         static readonly Color RallyEdgeHover = new Color32(170, 240, 130, 255);
 
-        /// <summary>Build: once, after the buttons exist (STOP, PLACE, SET RALLY, CLEAR were made in the bottom row's four slots).</summary>
+                                                                                                                                             
         void DressButtons()
         {
             // the close X: 30 % bigger, same square button, same place (centre kept)
@@ -66,8 +66,8 @@ namespace OpenZ
             bPlace.Refresh();
         }
 
-        /// <summary>RebuildTiles: the PLACE tile right after the last gun of the CANNONS row (OzBuildMenuLayout.PlaceSlot). Returns the
-        /// menu's row count with it (the same as the tiles' rows for every build list of the game).</summary>
+                                                                                                                                        
+                                                                                                              
         int PlaceTileAt(List<string>[] perClass, int row)
         {
             int withPlace = OzBuildMenuLayout.PlaceSlot(perClass[0].Count, perClass[1].Count, perClass[2].Count, out int col, out int r);

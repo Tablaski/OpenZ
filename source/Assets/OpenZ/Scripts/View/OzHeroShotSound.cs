@@ -3,25 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Item 225: the hero squad's rifle shot is ONE sound event, "hero_shot" (a CombatAudio key on the weapons bus with the grunt's bolt
-    /// profile), whose takes are EVERY audio clip in ONE folder: Assets/OpenZ/Resources/OpenZ/Audio/Sfx/HeroSquad (the Resources path
-    /// editor import them; nothing else to edit. Any number of takes, any names; they play in random order, never the same twice in a
-    /// row (WeaponsV2.Pick), pitch-varied like every shot.
-    /// Levelling: a take listed in the clip level table keeps its measured loudness; any other take is measured from its own samples
-    /// when it loads (RMS over the clip as an integrated loudness estimate), so it enters the shot leveller like the grunt's bolts.
-    /// Never silent: when the folder yields no clip (a build without the files), the grunt's own bolt bank plays for the heroes and the
-    /// log says so once. The Player.log carries one line when the first hero view of a level is made: what was loaded from where.
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                      
+                                                           
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                        
+                                                                                                                                  
+                  
     public static class OzHeroShotSound
     {
         /// <summary>The one folder, under Assets/OpenZ/Resources.</summary>
         public const string Folder = "OpenZ/Audio/Sfx/HeroSquad";
-        /// <summary>The one event (CombatAudio key; the sound log shows "CA hero_shot &lt;take&gt; PLAY Weapons").</summary>
+                                                                                                                             
         public const string Key = "hero_shot";
         /// <summary>Gain of a hero shot as a multiple of the grunt's shot gain (LegacyMatch.GainBolt).</summary>
         public static float Gain = 1f;
-        /// <summary>The takes as CombatAudio.Clip names ("HeroSquad/&lt;clip&gt;", loaded under OpenZ/Audio/Sfx); null until Load, null when the folder is empty.</summary>
+                                                                                                                                                                            
         public static string[] Bank { get; private set; }
         /// <summary>What Load found (the log line).</summary>
         public static string Status { get; private set; } = "not loaded";

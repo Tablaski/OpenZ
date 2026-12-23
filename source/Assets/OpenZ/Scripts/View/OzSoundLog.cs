@@ -4,10 +4,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// play request of CombatAudio and AudioDirector with what happened to it (played at which volume and distance, or dropped
-    /// and why). Ring buffer of the last 2000 entries; OzCombatSoundCheck and the menu OpenZ/Audio/Sound Log dump it.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                               
+                                                                                                                      
+                  
     public static class OzSoundLog
     {
         public struct Entry { public float t; public string src, key, clip, outcome; public float vol, dist; }
@@ -20,10 +21,12 @@ namespace OpenZ
 
         public static void Add(string src, string key, string clip, string outcome, float vol = 0f, Vector3? pos = null)
         {
-            if (!On || !Application.isPlaying) return;
+            if (!Application.isPlaying) return;
+            if (OzIceSoundTrace.On) OzIceSoundTrace.Note(src, key, clip, outcome, vol, pos);   // 1.6 voice16_lines: -oz-icesound (View/OzIceSoundTrace.cs)
+            if (!On) return;
             float d = -1f;
             if (pos.HasValue)
-            {
+            {   // task_runover_polish: the listener is cached (was a FindFirstObjectByType per logged sound)
                 if (!listener || !listener.isActiveAndEnabled) listener = Object.FindFirstObjectByType<AudioListener>();
                 if (listener) d = Vector3.Distance(listener.transform.position, pos.Value);
             }

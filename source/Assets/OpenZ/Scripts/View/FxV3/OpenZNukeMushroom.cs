@@ -4,33 +4,35 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Real detail at the mushroom's size, wrapped around NukeFx's glowing cap and stem meshes (they stay as the
-    /// a copy of the blast_smoke channel material: sun + point lights, self shadow, detail erosion, soft particles), placed and
-    /// moved procedurally every frame on the same timeline as NukeFx (rise 27 m, cap radius 10 m, x1.4 fort scale):
-    /// <list type="bullet">
-    /// <item><b>Crown</b>: two layered shells of puffs on the dome (outer + darker inner layer for depth), each boiling (radial pulse).</item>
-    /// <item><b>Toroidal vortex</b>: puffs on a torus around the cap edge travelling around the tube (up the inside, out over the
-    /// top, down the outside, back in underneath: the cap rolls inward), hottest underneath.</item>
-    /// <item><b>Stem</b>: five rising columns that twist up into the cap, wider at the base, plus small dark debris swirling up.</item>
-    /// <item><b>Skirt</b>: a pale condensation ring on the stem (1.5-9 s). <b>Base surge</b>: tan dust rolling out over the ground.</item>
-    /// </list>
-    /// Colour: fiery (birth heat glow, per puff temperature = the mushroom's heat x the puff's place: underside / core hotter) cooling
-    /// to dark grey-brown over ~6 s; lit by the NukeFx fire light from inside and the sun outside; a cloud-scale self shadow per puff
-    /// (away from the sun / underneath darker). Two particle systems so the puffs on the far side draw BEFORE the glowing mesh and
-    /// the near side AFTER it (sorted back to front on the CPU). Lives Life s (longer than NukeFx's 8.5 s), thinning into wisps.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                    
+                            
+                                                                                                                                               
+                                                                                                                                
+                                                                                                    
+                                                                                                                                        
+                                                                                                                                           
+               
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                 
+                  
     public sealed partial class OpenZNukeMushroom : MonoBehaviour
     {
         public static bool Enabled = true;
-        public static float Life = 14f, PuffScale = 1.4f, AlphaScale = 0.85f,
-             GlowTau = 3f, HeatGain = 1f, FrontFadeIn = 1.0f;
+        public static float Life = 14f, PuffScale = 1.4f, AlphaScale = 0.85f,                                                                           
+             GlowTau = 3f, HeatGain = 1f, FrontFadeIn = 1.0f;   // task_nuke_mushroom_rest: puffs in sooner and carry the orange glow longer
         /// <summary>Linear HDR heat glow of the hottest puffs (blast_smoke's is (1.1, .36, .06)).</summary>
         public static Vector4 HeatColor = new Vector4(4.2f, 1.0f, 0.14f, 1f);
         public static int CrownCount = 60, InnerCount = 30, TorusCount = 80, StemCount = 66, DebrisCount = 8, SkirtCount = 34, DustCount = 64;
         /// <summary>Smoke albedo (sRGB) while the fire burns (dark warm brown: the orange fire light + bloom washed a paler one to salmon) and cooled.</summary>
         public static Color HotSmoke = new Color(0.44f, 0.31f, 0.23f), CoolSmoke = new Color(0.6f, 0.56f, 0.52f);
-        /// <summary>
+        /// <summary>task_endings_fix_v3 (8): stem albedo (pale warm, bright), the torus underside albedo (fire-lit orange), the torus top /
         /// outside shade (darker rolling ring) and the stem's extra heat.</summary>
         public static Color StemBright = new Color(0.93f, 0.8f, 0.62f), UnderLit = new Color(0.86f, 0.42f, 0.16f);
         public static float RingDark = 0.58f, StemHeat = 1.25f;
@@ -80,7 +82,7 @@ namespace OpenZ
         void Build(Material mat)
         {
             var g = ZGame.I;
-            dust = g != null && g.level == "L17" ? new Color(0.6f, 0.56f, 0.52f) : OpenZFxCatalog.M12Dust.color;
+            dust = g != null && OzCity.Is(g.level) ? new Color(0.6f, 0.56f, 0.52f) : OzVolcanic.Dust(OpenZFxCatalog.M12Dust.color);
             backMat = mat; frontMat = new Material(mat) { name = "NukeMushroom front" }; backMat.name = "NukeMushroom back";
             foreach (var m in new[] { backMat, frontMat })
             {
@@ -100,20 +102,20 @@ namespace OpenZ
             for (int i = 0; i < CrownCount; i++)
             {   // golden spiral over the dome: a = azimuth, b = polar (0 top .. 1 the torus top)
                 float f = (i + 0.5f) / CrownCount;
-                list.Add(new Puff { k = Kind.Crown, a = i * 2.39996f + R() * 0.3f, b = Mathf.Sqrt(f) * 0.92f, c = R(), size = Mathf.Lerp(0.16f, 0.6f, Mathf.Clamp01(R() * R() + 0.3f * R())), rnd = R(), heat = Mathf.Lerp(0.55f, 0.85f, R()), alpha = 0.9f });
+                list.Add(new Puff { k = Kind.Crown, a = i * 2.39996f + R() * 0.3f, b = Mathf.Sqrt(f) * 0.92f, c = R(), size = Mathf.Lerp(0.16f, 0.6f, Mathf.Clamp01(R() * R() + 0.3f * R())), rnd = R(), heat = Mathf.Lerp(0.55f, 0.85f, R()), alpha = 0.9f });   // bundle_ending_bugs (5): wider, skewed sizes; task_endings_fix_v3 (8): 0.22-0.52 -> 0.16-0.6 (3.7x)
             }
             for (int i = 0; i < InnerCount; i++)
                 list.Add(new Puff { k = Kind.Inner, a = i * 2.39996f + 1.1f, b = Mathf.Sqrt((i + 0.5f) / InnerCount) * 0.8f, c = R(), size = Mathf.Lerp(0.42f, 0.55f, R()), rnd = R(), heat = Mathf.Lerp(0.9f, 1.15f, R()), alpha = 0.95f });
             for (int i = 0; i < TorusCount; i++)
-                list.Add(new Puff { k = Kind.Torus, a = i * 2.39996f, b = R() * 6.2831853f, c = R(), size = Mathf.Lerp(0.42f, 1.55f, R() * 0.7f + 0.3f * R() * R()), rnd = R(), heat = 1f, alpha = 0.94f });
+                list.Add(new Puff { k = Kind.Torus, a = i * 2.39996f, b = R() * 6.2831853f, c = R(), size = Mathf.Lerp(0.42f, 1.55f, R() * 0.7f + 0.3f * R() * R()), rnd = R(), heat = 1f, alpha = 0.94f });   // task_endings_fix_v3 (8): 0.65-1.4 -> 0.42-1.55 (3.7x)
             for (int i = 0; i < StemCount; i++)
-                list.Add(new Puff { k = Kind.Stem, a = (i % 5) * 1.2566f + (R() - 0.5f) * 1.1f, b = R(), c = R(), size = Mathf.Lerp(0.5f, 1.8f, R()), rnd = R(), heat = Mathf.Lerp(0.85f, 1.2f, R()), alpha = 0.85f });
+                list.Add(new Puff { k = Kind.Stem, a = (i % 5) * 1.2566f + (R() - 0.5f) * 1.1f, b = R(), c = R(), size = Mathf.Lerp(0.5f, 1.8f, R()), rnd = R(), heat = Mathf.Lerp(0.85f, 1.2f, R()), alpha = 0.85f });   // task_endings_fix_v3 (8): 0.7-1.75 -> 0.5-1.8
             for (int i = 0; i < DebrisCount; i++)
                 list.Add(new Puff { k = Kind.Debris, a = R() * 6.2831853f, b = R(), c = R(), size = Mathf.Lerp(0.6f, 1.1f, R()), rnd = R(), heat = 0.4f, alpha = 0.8f });
             for (int i = 0; i < SkirtCount; i++)
                 list.Add(new Puff { k = Kind.Skirt, a = (i + R() * 0.4f) * 6.2831853f / SkirtCount, b = R(), c = R(), size = Mathf.Lerp(0.85f, 1.2f, R()), rnd = R(), heat = 0f, alpha = 0.42f });
             for (int i = 0; i < DustCount; i++)
-                list.Add(new Puff { k = Kind.Dust, a = (i + (R() - 0.5f) * 1.9f) * 6.2831853f / DustCount, b = R(), c = R(), size = Mathf.Lerp(0.5f, 1.65f, R() * R() + 0.3f * R()), rnd = R(), heat = 0f, alpha = Mathf.Lerp(0.4f, 0.62f, R()) });
+                list.Add(new Puff { k = Kind.Dust, a = (i + (R() - 0.5f) * 1.9f) * 6.2831853f / DustCount, b = R(), c = R(), size = Mathf.Lerp(0.5f, 1.65f, R() * R() + 0.3f * R()), rnd = R(), heat = 0f, alpha = Mathf.Lerp(0.4f, 0.62f, R()) });   // bundle_ending_bugs (5): no even ring
             puffs = list.ToArray();
             for (int i = 0; i < puffs.Length; i++) puffs[i].seed = (uint)(i * 2654435761u + 12345u);
             fArr = new ParticleSystem.Particle[puffs.Length]; bArr = new ParticleSystem.Particle[puffs.Length];
@@ -183,15 +185,16 @@ namespace OpenZ
                         break;
                     }
                     case Kind.Torus:
-                    {   // the vortex: tube angle decreases = up the inside, out over the top, down the outside, back in underneath
+                    {   // the roll: tube angle decreases = up the inside, out over the top, down the outside, back in underneath
                         float ang = q.a + spinBase * 0.7f, psi = q.b - t * 0.55f;
                         Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
                         axisPt = capC - up * (capR * 0.05f) + dir * torR;
                         pos = axisPt + dir * (torA * Mathf.Cos(psi)) + up * (torA * 0.82f * Mathf.Sin(psi));
                         size = torA * q.size * PuffScale;
                         float under = Mathf.Clamp01(-Mathf.Sin(psi));
-                        temp = 0.65f + 0.6f * under + 0.15f * Mathf.Clamp01(-Mathf.Cos(psi));                // hottest underneath / inside
-                        // dark and sooty, its underside stays lit orange by the fire below (warm albedo + extra heat there)
+                        temp = 0.65f + 0.6f * under + 0.15f * Mathf.Clamp01(-Mathf.Cos(psi));                                              
+                                                                                                                                            
+                                                                                                                            
                         shadeK = Mathf.Lerp(RingDark, 1f, under);
                         col = Color.Lerp(smoke, UnderLit, under * 0.75f);
                         temp += 0.35f * under;
@@ -207,7 +210,7 @@ namespace OpenZ
                         pos = axisPt + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rs;
                         size = stemR * q.size * PuffScale * (1f + 0.6f * (1f - h));
                         temp = q.heat * (0.8f + 0.5f * (1f - h)) * StemHeat;
-                        col = Color.Lerp(smoke, StemBright, 0.6f); shadeK = 1.12f;
+                        col = Color.Lerp(smoke, StemBright, 0.6f); shadeK = 1.12f;                           // task_endings_fix_v3 (8): a bright stem under the darker cap
                         alpha *= Mathf.SmoothStep(0f, 1f, h / 0.1f) * (1f - Mathf.SmoothStep(0f, 1f, (h - 0.86f) / 0.14f)) * Mathf.Clamp01((t - 0.25f) / 0.6f);
                         break;
                     }
@@ -236,6 +239,7 @@ namespace OpenZ
                     }
                     default:
                     {   // base surge: tan dust rolling outward over the ground
+                                                                                                                                                  
                         // own pace and reach (0.55-1.3 x, tau 1.5-3.4 s), drifts sideways a little, so the surge breaks into lumps, never a ring
                         float rr = (4f + 25f * (1f - Mathf.Exp(-t / (1.5f + 1.9f * q.rnd)))) * (0.55f + 0.75f * q.c);
                         float ang = q.a + t * (0.02f + 0.05f * (q.rnd - 0.5f));
@@ -271,6 +275,7 @@ namespace OpenZ
                 if (alpha < 0.01f || size < 0.05f) continue;
                 bool isFront = Vector3.Dot(pos - axisPt, camPos - axisPt) > 0f || q.k == Kind.Dust;
                 if (isFront && q.k != Kind.Dust && q.k != Kind.Skirt) alpha *= Mathf.Lerp(0.25f, 1f, frontIn);
+                // bundle_ending_bugs (5): per-puff tone (+-12 % value, a touch warmer / cooler) so no two neighbours read as one stamp
                 float tone = 0.88f + 0.24f * q.c, warm = (q.rnd - 0.5f) * 0.08f;
                 var c = new Color(col.r * shade * tone * (1f + warm), col.g * shade * tone, col.b * shade * tone * (1f - warm), Mathf.Clamp01(alpha));
                 var pt = new ParticleSystem.Particle
@@ -296,7 +301,7 @@ namespace OpenZ
             if (frontMat) Destroy(frontMat); if (backMat) Destroy(backMat); KdDestroy();
         }
 
-        /// <summary>Proof: puff counts, size range and the biggest puff on screen (px) for camera c.</summary>
+                                                                                                               
         public string Status(Camera c)
         {
             float big = 0f;

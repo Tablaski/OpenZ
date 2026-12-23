@@ -4,22 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// View only.
-    /// Every wheeled vehicle death (jeep, APC, crane; the MLRS too, which is tracked in our model: parts only) tears 2-4 real parts of its
-    /// own model off as physics debris (WreckPieces.Single: clanks, settle, sink) and throws 1 wheel (a second one 30 %) that flies off
-    /// spinning and ROLLS (<see cref="RollingWheel"/>). What stays is a charred wreck with holes: the single-mesh imported APC / crane show
-    /// their baked wreck fragments (tyres stripped, OpenZWreckFragments) minus the torn ones, with a dark burnt core in each hole, and a
-    /// bare dark axle stub where a wheel was; a missing corner wheel lets that corner slump. Runs at the death, before the DV17 flip /
-    /// DV18 break (which then take what is left).
-    /// </summary>
+                 
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                       
+                                                  
+                  
     public static class WheeledBreakup
     {
         public static bool Enabled = true;
         public static int Deaths, Parts, Wheels, HullBins, Cores, Stubs, Slumps;
         public static string Last = "";
         static readonly HashSet<string> Types = new HashSet<string> { "jeep", "apc", "crane", "missile_launcher" };
-        static readonly HashSet<string> Big = new HashSet<string> { "TurretYaw", "Seat_driver", "mlrs_HatchHinge", "MLRSRackPitch", "mlrs_EntryRail" };
+        static readonly HashSet<string> Big = new HashSet<string> { "TurretYaw", "Seat_driver", "mlrs_HatchHinge", "MLRSRackPitch", "mlrs_EntryRail", "mlrs_v2_Ladder" };   // 1.2 v2 units: the MLRS v2's ladder
 
         public static bool Applies(ZObject o) => Enabled && o != null && o.Kind == ZKind.Vehicle && Types.Contains(o.Type);
         public static bool IsWheelName(string n) => n.StartsWith("Wheel_") || n.StartsWith("WheelSpin_");
@@ -39,10 +40,10 @@ namespace OpenZ
                 if (v.GetComponent<ApcDome>()) { ApcDome.BreakOff(v, centre, 1f, id); torn++; names.Add("dome"); }
                 if (RoundHatch.BreakOff(v, centre, 1f, id)) names.Add("roof hatch");                          // DV87: two of the three modelled wrecks are torn open under the driver's roof hatch
                 if ((h >> 3) % 10u < 7u && ApcRearDoor.Of(v)) { ApcRearDoor.BreakOff(v, centre, 1f, id); torn++; names.Add("rear door"); }
-                int kw = ApcCraneKit.Wreck(v, centre, id, names);
+                int kw = ApcCraneKit.Wreck(v, centre, id, names);                                          // task_wheel_rest3: the modelled wreck + its closed plates
                 bins = kw >= 0 ? kw : TearHull(v, centre, Mathf.Max(1, want - torn), 4, id, names);
             }
-            else if (o.Type == "crane") { int kw = ApcCraneKit.Wreck(v, centre, id, names); bins = kw >= 0 ? kw : TearHull(v, centre, want, 6, id, names); }
+            else if (o.Type == "crane") { int kw = ApcCraneKit.Wreck(v, centre, id, names); bins = kw >= 0 ? kw : TearHull(v, centre, want, 6, id, names); }   // task_wheel_rest3
             else
             {
                 var cand = new List<Transform[]>();
@@ -54,9 +55,10 @@ namespace OpenZ
                 else if (o.Type == "missile_launcher")
                 {
                     Add(root, cand, "mlrs_HatchHinge"); Add(root, cand, "mlrs_EntryRail", "mlrs_EntryRail.001", "mlrs_EntryRung", "mlrs_EntryRung.001", "mlrs_EntryRung.002", "mlrs_EntryRung.003");
+                    Add(root, cand, "mlrs_v2_Ladder");                                                     // 1.2 v2 units: the MLRS v2's ladder in place of v1's rails (v1 has no such node: its list is unchanged)
                     Add(root, cand, "MLRS_headlamp"); Add(root, cand, "MLRS_headlamp.001"); Add(root, cand, "MLRSLoadedRocket_0" + (1 + h % 8u));
                     Add(root, cand, "MLRSLoadedRocket_0" + (1 + (h >> 4) % 8u)); Add(root, cand, "MLRSRackPitch");
-                    if ((h >> 9) % 10u < 3u) Add(root, cand, (h >> 11) % 2u == 0u ? "MLRS_RegularTread_L" : "MLRS_RegularTread_R");
+                    if ((h >> 9) % 10u < 3u && OzTreadBreak.TearWholeTrack) Add(root, cand, (h >> 11) % 2u == 0u ? "MLRS_RegularTread_L" : "MLRS_RegularTread_R");   // item 72: never a whole track loop
                 }
                 uint s = h | 1u;
                 for (int i = cand.Count - 1; i > 0; i--) { int j = (int)(WreckFx.Rnd(ref s) * (i + 1)); var t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
@@ -94,8 +96,8 @@ namespace OpenZ
                 var w = wheels[pick]; wheels.RemoveAt(pick);
                 var wr = w.GetComponent<MeshRenderer>(); var wc = wr.bounds.center; float wrad = Mathf.Max(wr.bounds.extents.y, 0.25f);
                 var local = root.InverseTransformPoint(wc);
-                if (!ApcCraneKit.IsKitTyre(w.name)) AxleStub(w, wc, wrad);
-                RollingWheel.BurnTyre(w);
+                if (!ApcCraneKit.IsKitTyre(w.name)) AxleStub(w, wc, wrad);                                // task_wheel_rest3: the kit body has its modelled stub
+                RollingWheel.BurnTyre(w);                                                                // task_wheel_clip_fix: closed burnt tyre (the roll and the plain-debris fallback)
                 bool rolled = RollingWheel.CanSpawn() && RollingWheel.Throw(w, root.position, fwd, 1f, id * 7 + k, RobotDeathRule.Hash(id, 40 + k, 33u)) != null;
                 if (!rolled) { WreckPieces.Single(w, centre, 0.8f, id + 4441 + k); plain++; }
                 else thrown++;
@@ -122,8 +124,8 @@ namespace OpenZ
             return null;
         }
 
-        /// <summary>The single-mesh imported APC / crane: the hull is shown as its baked fragments (tyres stripped, the whole model's bounds
-        /// so TeamPaint's accent band stays put), `want` of the `top` highest fragments are torn off and each hole gets a dark core.</summary>
+                                                                                                                                             
+                                                                                                                                               
         static int TearHull(UnitView v, Vector3 centre, int want, int top, int id, List<string> names)
         {
             var model = v.transform.Find("Model");
@@ -145,11 +147,11 @@ namespace OpenZ
             if (frs.Count > top) frs.RemoveRange(top, frs.Count - top);
             uint s = RobotDeathRule.Hash(id, 9, 35u) | 1u; int n = 0;
             var tornBoxes = new List<Bounds>();
-            var pend = new List<(int box, Bounds fb, Material lk)>();
+            var pend = new List<(int box, Bounds fb, Material lk)>();                                        // task_wheel_rest2: cavities placed after the rim is known
             while (n < want && frs.Count > 0)
             {
                 int i = (int)(WreckFx.Rnd(ref s) * frs.Count) % frs.Count;
-                if (n == 0 && HoleFix) i = CameraSide(frs);
+                if (n == 0 && HoleFix) i = CameraSide(frs);                                                  // task_wheel_rest: the first hole faces the game camera
                 var f = frs[i].t; frs.RemoveAt(i);
                 int bi = -1;
                 if (f.TryGetComponent<MeshFilter>(out var tf0) && tf0.sharedMesh) { tornBoxes.Add(WheelSplit.FragmentBounds(tf0.sharedMesh)); bi = tornBoxes.Count - 1; }   // before Chunkify: the bin's own box
@@ -162,7 +164,7 @@ namespace OpenZ
                     var core = new GameObject("OZ_HoleCore");
                     core.transform.SetParent(holder, false);
                     if (HoleFix)
-                    {
+                    {   // task_wheel_rest: a deeper, darker cavity (top below the torn rim, wider so no gap shows the shell's culled insides)
                         core.transform.localPosition = fb.center - Vector3.up * fb.size.y * 0.18f; core.transform.localScale = Vector3.Scale(fb.size, new Vector3(0.9f, 0.7f, 0.9f));
                     }
                     else { core.transform.localPosition = fb.center; core.transform.localScale = fb.size * 0.7f; }
@@ -196,7 +198,7 @@ namespace OpenZ
         }
 
         public static int CavityLowRim;
-        /// <summary>
+        /// <summary>task_wheel_rest2 (b): the hole's dark cavity. xz = the torn fragment's own pre-Chunkify extent (+6 %: its long
         /// triangles reached that far into the neighbours, where the road showed through), clamped inside the hull; the top just below
         /// the low torn rim (20th percentile of the clamped rim heights: never a raised black slab), at most 0.6 of the bin deep, never
         /// through the hull floor. rimLow = NaN: no rim measured, the old depth (bin centre).</summary>
@@ -220,12 +222,12 @@ namespace OpenZ
             core.AddComponent<MeshRenderer>().sharedMaterial = WreckPieces.HoleMat(lk);
         }
 
-        /// <summary>
-        /// the L17 crop, the hole on the far side behind spikes) and light-grey wedge faces stayed on the charred hull. HoleFix: the first torn
-        /// top bin is the one on the camera's side, the remaining bins' triangles that poked into a torn bin (the jagged spikes: binned by
-        /// their centre, reaching into the hole) are clamped back to their own bin wall and drawn in the burnt core tone (a dark torn rim), the
-        /// cavity is deeper and darker than the rim, and the whole charred hull is matte (TeamLit _UnitShade.w 1: the bare-metal sheen on the
-        /// </summary>
+                                                                                                                                             
+                                                                                                                                                
+                                                                                                                                           
+                                                                                                                                                
+                                                                                                                                              
+                                                                                                       
         public static bool HoleFix = true;
         public static int RimTris, RimFrags, MatteFrags;
         static readonly int UnitShadeId = Shader.PropertyToID("_UnitShade");
@@ -245,6 +247,7 @@ namespace OpenZ
         static float[] RimAndMatte(Transform holder, List<Bounds> torn)
         {
             var mpb = new MaterialPropertyBlock();
+            // task_wheel_rest2 (a): the test box shrinks only in x / z and grows ~4 % in y (spike tips lying on the hull top, at the torn
             // box's own top, were outside the old all-axis shrink and never clamped)
             var test = new Bounds[torn.Count]; var rimY = new List<float>[torn.Count];
             for (int j = 0; j < torn.Count; j++)
@@ -305,7 +308,7 @@ namespace OpenZ
                         var nmats = new Material[src.subMeshCount + 1];
                         for (int i = 0; i < nmats.Length; i++) nmats[i] = i < src.subMeshCount ? mats[Mathf.Min(i, mats.Length - 1)] : WreckPieces.CoreMat(mats[0]);
                         r.sharedMaterials = nmats; mats = nmats; RimFrags++;
-                        f.gameObject.AddComponent<OzOwnedMesh>().mesh = m;
+                        f.gameObject.AddComponent<OzOwnedMesh>().mesh = m;                                  // task_wheel_rest2 (f): freed with the wreck
                     }
                 }
                 for (int i = 0; i < mats.Length; i++)
@@ -325,7 +328,7 @@ namespace OpenZ
             return low;
         }
 
-        /// <summary></summary>
+                                                                                                                                                   
         public static void SetWreckSheen(Transform root, bool sheen)
         {
             var mpb = new MaterialPropertyBlock();
@@ -371,19 +374,20 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
-    /// forward, rear wheels back) and a little out to the side, then ROLLS on Unity physics: a convex 16-sided cylinder collider on the
-    /// debris layer (rolls down slopes, bounces off rocks), rubber material (bounciness .32), a light gyroscopic righting torque while it
-    /// spins fast so it runs on its tread, faded out when it slows so it wobbles and falls flat. Sounds: a rubber bounce on every hard
-    /// contact (sd_tyre_bounce_a/b), the vehicle tyre roll loop while it rolls (veh_wheels_sand, asphalt on L17 and roads, volume and
-    /// pitch from its speed), a wobble-and-slap when it falls flat (sd_tyre_flat_a); into water = splash (dst_debris_splash) and it sinks
-    /// away. At rest 6-10 s later the usual pop puff + pop. At most <see cref="MaxRolling"/> at once; no gameplay effect.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                          
+                  
     public class RollingWheel : MonoBehaviour
     {
         public const int MaxRolling = 3;
         /// <summary>Lean-over push about the centre of mass (rad/s^2). The contact edge turns ~1/5 of it into tipping, against ~4.2
-        /// </summary>
+        /// of gravity holding an upright 0.68 m tyre on its 0.6 m tread: 9 left wheels standing (L17 check 19:37), 40 tips them.</summary>
         public static float TipAccel = 40f;
         static readonly List<RollingWheel> live = new List<RollingWheel>();
         public static int Made, PeakLive, Bounces, Flats, Splashes, Pops, Sinks, LoopStarts;
@@ -399,10 +403,10 @@ namespace OpenZ
         static PhysicsMaterial TyreMat => tyreMat ? tyreMat : (tyreMat = new PhysicsMaterial("OZ_Tyre") { dynamicFriction = 0.9f, staticFriction = 1f, bounciness = 0.32f, bounceCombine = PhysicsMaterialCombine.Maximum, frictionCombine = PhysicsMaterialCombine.Maximum });
         static readonly Dictionary<int, Mesh> cyl = new Dictionary<int, Mesh>();
         public static int Burnt;
-        /// <summary></summary>
+                                                                                                                                                           
         public static float TyreGain = 1.33f;
 
-        /// <summary>
+        /// <summary>task_wheel_clip_fix: a thrown APC / crane tyre (WheelSpin_OZ*, cut from the fused imported mesh) becomes the closed
         /// flight mesh (no ground through holes, no arch horns) in matte burnt rubber + a scorched hub (no khaki texels, no team
         /// paint, no sheen flashing on the flat lugs) with a closed core backstop. Jeep tyres are their own closed meshes: unchanged.</summary>
         public static void BurnTyre(Transform wheel) { if (WheelSplit.CloseTyre(wheel, true)) Burnt++; }
@@ -545,7 +549,7 @@ namespace OpenZ
             var fxp = OpenZFxPlayer.I;
             if (!wet && fxp && fxp.isActiveAndEnabled && OzWaterLanding.OpenWaterNear(p, radius + 0.5f, out float wy, out float wbed))   // b27: the drawn water with the bed under it, not the map's water tiles
             {
-                bool deep = wy - wbed >= OzWaterLanding.SinkDepth;
+                bool deep = wy - wbed >= OzWaterLanding.SinkDepth || OzLavaMelt.Live;                       // level 7: lava takes a wheel at any depth
                 if (p.y - radius * 0.4f <= wy && (deep || !waded))
                 {   // b27: into the water: the shared water landing rule makes the splash, the rings and one sound. Deep water: it sinks
                     // away as before. A ford or a stream shallower than the wheel sinks: one splash, then it rolls on and falls flat on the bed
@@ -556,6 +560,7 @@ namespace OpenZ
                     {
                         wet = true; wetT = age;
                         StopLoop(0.15f);
+                        if (OzLavaMelt.Take(transform, sp, OzMeltEnd.Destroy, "wheel")) { popping = true; live.Remove(this); return; }   // level 7, kit LV5
                         if (rb) { rb.linearDamping = 4f; rb.angularDamping = 4f; }
                     }
                 }
@@ -607,12 +612,12 @@ namespace OpenZ
             if (!loopOn && AudioDirector.I && !wet)
             {
                 var gm = ZGame.I;
-                string ev = gm && gm.level == "L17" ? "veh_wheels_asphalt" : "veh_wheels_sand";
+                string ev = gm && OzCity.Is(gm.level) ? "veh_wheels_asphalt" : "veh_wheels_sand";
                 if (ev == "veh_wheels_sand" && gm && gm.World != null && gm.World.Map != null)
                 {
                     int tx = (int)(at.x * 0.5f), ty = (int)(-at.z * 0.5f);
                     if (gm.World.Map.ClassAt(tx, ty) == ZClass.Road) ev = "veh_wheels_asphalt";
-                    else if (gm.level == "L16") { string jg = AudioDirector.JungleGround(at); string want = jg == "mud" ? "veh_wheels_mud" : "veh_wheels_grass"; if (AudioDirector.Has(want)) ev = want; }   // level 16: a thrown wheel rolls on grass or mud
+                    else if (AudioDirector.JungleLevel(gm.level)) { string jg = AudioDirector.JungleGround(at); string want = jg == "mud" ? "veh_wheels_mud" : "veh_wheels_grass"; if (AudioDirector.Has(want)) ev = want; }   // level 16: a thrown wheel rolls on grass or mud
                 }
                 if (AudioDirector.I.StartLoop(loopKey, ev, at, transform, 0.01f, 1f) > 0) { loopOn = true; LoopStarts++; OzSoundLog.Add("WHEEL", ev, null, "wheel roll loop on", 0.5f, at); }
             }
@@ -631,7 +636,7 @@ namespace OpenZ
             loopOn = false; AudioDirector.I?.StopLoop(loopKey, fade);
         }
 
-        /// <summary></summary>
+        /// <summary>The usual pop: shooter-project debris pop (scale out), golden pop puff, crunchy pop sound.</summary>
         public void Pop()
         {
             if (popping) return;
@@ -658,7 +663,7 @@ namespace OpenZ
         void OnDestroy() { live.Remove(this); StopLoop(0.1f); }
     }
 
-    /// <summary></summary>
+    /// <summary>task_wheel_rest2 (f): a per-wreck runtime mesh (the _rim copies) destroyed with its object.</summary>
     public sealed class OzOwnedMesh : MonoBehaviour
     {
         public Mesh mesh;

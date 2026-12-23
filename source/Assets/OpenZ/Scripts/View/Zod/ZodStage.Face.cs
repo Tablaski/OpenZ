@@ -1,11 +1,13 @@
-// OpenZ (GPL-3.0)
-//      cigar) ran on every model at v1's offsets: on v2 the interior shell sat in front of his lips = the black ball, with the side
-//      cigar sticking out of it. They are now PER MODEL, data-driven like zod_react_cams.json: Resources/OpenZ/Zod/zod_face_rigs.json,
-//      "models" keyed by the Resources prefab name (then "v<version>"); a model without an entry gets v1's values (v1 unchanged).
-//  (2) The HQ face light: the warm key 2.7 m from his face blew the face out to flat yellow (v1 very orange). The "light" block of
-//      the same file places key / fill / rim / bounce: key further back and a little up, lower, near-neutral, softer cone; a cooler
-//      dim fill from the other side; a subtle rim per model (cool grey on v2's olive metal, bronze on v1). Live-tunable in Play:
-//      edit the file, then ZodStage.ReloadFace() + RebuildFaceLights() on a stage.
+                                                                                                                                  
+                                                                                
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                 
+                                                                                   
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -18,7 +20,7 @@ namespace OpenZ
         [Serializable]
         public class FaceRig
         {
-            /// <summary>The Resources prefab name ("ZodCameo", "ZodCameo_v2") or "v&lt;version&gt;".</summary>
+                                                                                                               
             public string key = "";
             /// <summary>v1: the mesh cigar points down the lens, so a side cigar replaces it. false = the model's own mesh cigar + ember.</summary>
             public bool sideCigar = true;
@@ -30,7 +32,7 @@ namespace OpenZ
             public float keyMul = 1f, fillMul = 1f, rimMul = 1f, bounceMul = 1f;
             /// <summary>Rim colour of this model (alpha 0 = the shared rim colour).</summary>
             public Color rimColor = new Color(0f, 0f, 0f, 0f);
-            /// <summary>
+            /// <summary>task_zod_v3_import fix round 1: tighter head clamps while a clip plays (fist_pump: his chin dropped onto the shells,
             /// the hat hid his whole face, the side cigar rested on the shells). Empty = the model's own clamps on every clip.</summary>
             public ClipHead[] clipHeads = new ClipHead[0];
             public override string ToString() => $"{key}: side cigar {sideCigar}, mouth plug {mouthPlug} (down {plugDown:0.##}, back {plugBack:0.##}, {plugW:0.##}x{plugH:0.##}x{plugD:0.##}), light x{keyMul:0.##}/{fillMul:0.##}/{rimMul:0.##}/{bounceMul:0.##}";
@@ -48,7 +50,7 @@ namespace OpenZ
         }
 
         float baseChinDown = 16f, clipHeadW; ClipHead clipHeadNow;
-        /// <summary>Play proof: the clip clamp now (weight 0..1) and the chin limit the rig runs this frame.</summary>
+                                                                                                                       
         public string ClipHeadStatus => $"clip head {(clipHeadNow != null ? clipHeadNow.ToString() : "none")} w {clipHeadW:F2}, chin limit {ZodTalkRig.MaxChinDownDeg:F1} keep {ZodTalkRig.ChinSoftKeep:F3}";
 
         /// <summary>Eases the rig's chin clamp to the playing clip's ClipHead (face rig data) and back to the model's own.</summary>
@@ -83,9 +85,9 @@ namespace OpenZ
             public Vector3 bouncePos = new Vector3(0.4f, 1.1f, 1.9f);
             public Color bounceColor = new Color(1f, 0.9f, 0.8f);
             public float bounceIntensity = 0.5f, bounceRange = 3.4f;
-            /// <summary>
-            /// Small and away from the face so it does not over-light it: face luma p50 136 -> 52 and bright-yellow pixels 23 % -> 0 % on v2 with it this small.
-            /// The ember itself still glows (emission + bloom) and still flares on a puff.</summary>
+                                                                                                                                            
+                                                                                                                                     
+                                                                                                     
             public float emberIntensity = 0.06f, emberRange = 0.12f;
         }
 
@@ -114,8 +116,8 @@ namespace OpenZ
             catch (Exception e) { Debug.LogWarning("[ZodCameo] " + FaceRigsPath + ".json: " + e.Message); }
         }
 
-        /// <summary>Picks this model's face rig and sets the ZodTalkRig statics BEFORE the model is instantiated (its Awake builds
-        /// the side cigar / mouth interior from them). Every static is set, so a v2 stage never leaks into a later v1 stage.</summary>
+                                                                                                                                   
+                                                                                                                                       
         void ApplyFaceRig(string prefabName)
         {
             LoadFace();
@@ -144,7 +146,7 @@ namespace OpenZ
             if (ember) ember.range = L.emberRange;
         }
 
-        /// <summary>Play tuning: rebuild key / fill / rim / bounce from FaceLights (after ReloadFace()).</summary>
+                                                                                                                   
         public void RebuildFaceLights()
         {
             foreach (var l in new[] { key, fill, rim, bounce }) if (l) Destroy(l.gameObject);

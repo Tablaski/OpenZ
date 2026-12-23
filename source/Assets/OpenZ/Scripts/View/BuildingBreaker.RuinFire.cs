@@ -15,14 +15,14 @@ namespace OpenZ
         /// <summary>A spot keeps this far from the standing remains (m) and from the next spot (m).</summary>
         public static float RuinFireClear = 0.6f, RuinFireGap = 1.4f;
 
-        /// <summary>The collapse has begun: this ruin burns for a while (not the fort). `bounds` = the fallen building's footprint.</summary>
+                                                                                                                                              
         void RuinFireBegin(Bounds bounds)
         {
             if (!OzRuinFires.Enabled || obj == null || obj.IsFort) return;
             OzRuinFires.Building(obj, RuinFireSpots(bounds, OzRuinFires.FiresPerRuin + OzRuinFires.SmokesPerRuin));
         }
 
-        /// <summary>The building stands again (crane, repair): its fire goes at once.</summary>
+                                                                                                
         void RuinFireEnd() { if (obj != null) OzRuinFires.End(obj.Id); }
 
         List<Vector3> RuinFireSpots(Bounds bounds, int want)

@@ -4,25 +4,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// a stride counter of its own; nothing mechanical in between. Now, on the footfalls of the mech's OWN walk cycle (MechWalk.Travel:
-    /// the left foot plants at travel x 3.2 = (2k+1) pi, the right at 2k pi; LegacyEngineAudio follows it too), only while the mech is
-    /// on screen and walking:
-    /// <list type="bullet">
-    /// <item>
-    /// mech()) as the other leg lifts, on about one footfall in four (seeded by the mech id and step), at least ServoGapMech s apart
-    /// per mech and ServoGapAll s between any two mechs;</item>
-    /// <item>
-    /// with a dust puff at the planted foot.</item>
-    /// </list>
-    /// 3D at the mech (CombatAudio keys mech_servo / mech_stomp: vehicle bus, field profile, 85 / 95 m), deterministic per mech id
-    /// and step index; view only.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                       
+                              
+                            
+                                                                                                                                                
+                                                                                                                                     
+                                                                
+                                                                                                                                                 
+                                                    
+               
+                                                                                                                                   
+                                  
+                  
     public static class MechFoley
     {
         public static bool Enabled = true;
         public const string ServoKey = "mech_servo", StompKey = "mech_stomp";
-        public static readonly string[] BankServo = { "mech-servo-1", "mech-servo-2" };
+        public static readonly string[] BankServo = { "mech-servo-1", "mech-servo-2" };          // The shooter project's v3_mechServo
         public static float ServoGain = 0.84f * 0.58f, StompGain = LegacyMatch.GainMechStep * 1.45f;
         public static float ServoGapMech = 1.8f, ServoGapAll = 0.35f, ScreenMargin = 0.08f;
         public static int ServoEvery = 4, StompEvery = 7;
@@ -30,7 +32,7 @@ namespace OpenZ
         static readonly Dictionary<int, float> lastServo = new Dictionary<int, float>();
         static readonly Dictionary<UnitView, MechWalk> walks = new Dictionary<UnitView, MechWalk>();
         static float lastAnyServo = -10f;
-        /// <summary>Play proof counters.</summary>
+                                                   
         public static int Servos { get; private set; }
         public static int Stomps { get; private set; }
 
@@ -48,11 +50,12 @@ namespace OpenZ
         static bool OnScreen(Vector3 p)
         {
             var cam = Camera.main; if (!cam) return true;
+            if (OzFpsView.Own(p)) return true;   // 1.4 fps_view: the viewed unit's own sound is in view (View/OzFpsView.cs); false while the view is off
             var vp = cam.WorldToViewportPoint(p);
             return vp.z > 0f && vp.x > -ScreenMargin && vp.x < 1f + ScreenMargin && vp.y > -ScreenMargin && vp.y < 1f + ScreenMargin;
         }
 
-        /// <summary>
+        /// <summary>bundle_tail_legs_last: MechWalk's plant event (via LegacyEngineAudio.MechPlant): the same servo / stomp choice as
         /// Footfall, at the real planted foot, also for steps in place (turning); the stomp's dust is surface-aware (TrackMarks.MechDust:
         /// none on roads / concrete / water, the deck's own on a bridge) instead of sand everywhere.</summary>
         public static float StompDust = 1.6f;

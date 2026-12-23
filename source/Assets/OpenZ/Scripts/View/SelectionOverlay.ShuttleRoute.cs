@@ -4,40 +4,41 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K387: the route of a selected playable shuttle (rule DV118, view only: nothing in the rules changes). The owner: the ship's
-    /// waypoints "appear on ground while he is in sky", and then.
-    /// <list type="bullet">
-    /// <item>WHERE IT STARTS: AT THE SHIP, right under the middle of its lowest drawn point (OzShuttleShadow.LowY, its pads / belly;
-    /// <see cref="RouteGapM"/> under it, never under the drawn ground), following the ship every frame (the overlay runs after the
-    /// ships: DefaultExecutionOrder 205, the ship is 200; the lowest point's offset from the ship's root is eased, so its legs never
-    /// shake the line; the hover bob moves the whole line smoothly with the ship).</item>
-    /// <item>THE CURVE: from the ship's height down to the goal on the ground (ZObject.ShuttleGoalX / Y, seated on the drawn surface),
-    /// descending smoothly over the distance: height = goal + (start - goal) x F(u), u = the share of the flat distance,
-    /// F(u) = 1 - 3u^2 + 2u^3 - k (u^3 - u^2), k = <see cref="EndSlopeK"/> = 1: F = u^3 - 2u^2 + 1. It leaves the ship level (no kink
-    /// at the belly), sinks ever faster and comes into the goal at a gentle angle, as the ship's own flight (cruise, then down at the
-    /// goal). The height never rises on the way down.</item>
-    /// <item>TAKING OFF (ordered from the ground with the take-off held for the ramp, or climbing): the line first stays under the hull
-    /// (<see cref="HullClearM"/>), then climbs over at most <see cref="RiseM"/> toward the cruise height (ZWorld.ShuttleCruiseM over the
-    /// ground where it is; at most <see cref="RiseSlope"/> x the climb's length and half the leg, so it never turns back on screen) and
-    /// glides down to the goal the same way from there; the climb shrinks to nothing as the ship's own climb ends (smooth hand-over).</item>
-    /// <item>NEVER THROUGH THINGS: every metre of the way is held over what stands there (the ship's own clearance grid,
-    /// OzShuttleSkyTop.Query: terrain, fort, buildings, rocks, props + <see cref="HardClearM"/>; trees and palms + <see cref="PlantClearM"/>),
-    /// except the last <see cref="EndFreeM"/> before the goal (its landing pad is free by the rules) and under the ship itself. A lift is
-    /// carried back toward the ship (the height still never rises on the way down) and smoothed; under the ship's plan the line stays
-    /// under its lowest point (never into the hull). The overlay is depth tested: the hull covers what lies behind it.</item>
-    /// <item>THE LOOK: the game's own waypoint dots (the same mesh, colours and b14 night dimming through the same materials), spaced
-    /// evenly ON SCREEN (the screen length of the ground dots' step at the goal), each sized by its distance to the camera so a dot up in
-    /// the air looks as big as one on the ground; counted from the goal (its dot sits on it), so the dots do not crawl as the ship flies.
-    /// The goal gets the order mark ring every unit's target gets (its order echo, or while Shift-queuing).</item>
-    /// <item>A SHIFT QUEUE (input.Pending): every queued point is ON THE GROUND (the ship lands at every goal it reaches, DV118: a move
-    /// = climb, cruise, land), and each leg after it climbs out from there and glides down into the next point the same way (a low arch),
-    /// in the queued dots' brighter look with their ring at each point. Not legs at the cruise height through the points: a point drawn
-    /// 12 m up stands about 8 m away on screen from the place that was clicked (the camera looks down at 55 degrees), so it would not read
-    /// as that place; on the ground each point is exactly where the player clicked, under its ring.</item>
-    /// <item>STANDING (landed, no take-off held, nothing queued): as every other vehicle (the overlay's own code).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                    
+                                                                             
+                            
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                     
+                                                                                          
+                                                                                                                                       
+                                                                                                                         
+                                                                                                                                      
+                                                                                                                                      
+                                                             
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                         
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                                              
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                   
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                           
+                                                                                                                          
+               
+                  
     public partial class SelectionOverlay
     {
         /// <summary>The route's numbers (m): the start under the ship's lowest point, the ship's plan radius (under it the line stays under
@@ -47,21 +48,21 @@ namespace OpenZ
         public static float RouteGapM = 0.15f, HullClearM = 4.3f, RiseM = 8f, EndSlopeK = 1f, HardClearM = 0.6f, PlantClearM = 1.0f, EndFreeM = 1.5f,
                             ClearSampleM = 1f, ClearRefreshSec = 0.25f, BellyTauSec = 0.2f, MinRouteM = 1f, RiseSlope = 0.6f, RiseBlendM = 1f;
 
-        /// <summary>Proof (K387): the last drawn route (its curve: every sample of every leg in order) and the index of each leg's last
-        /// sample; the ship's anchor (under its lowest point), the route's start, its first goal (seated); frames drawn, dots drawn, and the
-        /// legs / dots of the last frame.</summary>
+                                                                                                                                        
+                                                                                                                                             
+                                                    
         public static readonly List<Vector3> RoutePts = new List<Vector3>();
         public static readonly List<int> RouteLegEnds = new List<int>();
-        /// <summary>Proof (K387): the dots drawn in the last frame and the leg each belongs to (0 = the first).</summary>
+                                                                                                                          
         public static readonly List<Vector3> DotPtsNow = new List<Vector3>();
         public static readonly List<int> DotLegNow = new List<int>();
         public static Vector3 LastAnchor, LastStart, LastGoal;
         public static int LastRouteFrameNo = -1, RouteFrames, RouteDots, RouteLegsNow, RouteDotsNow;
-        /// <summary>Proof (K387): the largest distance between the route's start and the ship's anchor (m); the largest frame-to-frame
-        /// wobble of the start against the ship's own step (m); the largest distance between the first leg's end and its goal (m); the
-        /// largest rise after the final leg's highest point (m, 0 = never rises); the least gap between the ship's lowest point and a route
-        /// point inside its plan radius (m, under 0 = into the hull); the least margin over the clearance wanted along the way (m, under 0 =
-        /// too close to something).</summary>
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                             
+                                              
         public static float StartOffMaxM, StartWobbleMaxM, GoalOffMaxM, FinalRiseMaxM, HullGapMinM = float.PositiveInfinity, ClearMinM = float.PositiveInfinity;
 
         sealed class ClearSlot { public Vector3 goal, dir; public float len, at = -9f; public float[] need = new float[0]; }
@@ -230,8 +231,8 @@ namespace OpenZ
             return Mathf.Lerp(c.need[i], c.need[i + 1], f - i);
         }
 
-        /// <summary>The clearance samples of one leg, every ClearSampleM from its end back toward its start (so they stay put while the ship
-        /// flies), asked again after ClearRefreshSec or when the leg's end or direction changed (null: the ship has no clearance grid).</summary>
+                                                                                                                                             
+                                                                                                                                                  
         ClearSlot Clearance(ZGame g, OzShuttleSkyTop sky, int id, int leg, Vector3 s, Vector3 e, float L)
         {
             if (sky == null) return null;
@@ -304,7 +305,7 @@ namespace OpenZ
             for (int i = top + 1; i < RoutePts.Count; i++) FinalRiseMaxM = Mathf.Max(FinalRiseMaxM, RoutePts[i].y - RoutePts[i - 1].y);
         }
 
-        /// <summary>Proof (K387): every counter back to its start.</summary>
+                                                                             
         public static void ShuttleRouteReset()
         {
             RouteFrames = RouteDots = 0;

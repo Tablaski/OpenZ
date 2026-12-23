@@ -3,36 +3,37 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// The two robots' landing shuttle stands right of the red fort in the place of
-    /// one hut of the map. In the rules it is ONE neutral map item on the path of the destructible details (DV67,
-    /// ZWorld.DetailProps.cs: type <see cref="DetailPropType"/>, attacked by explosives only, hurt by missile splash, no death
-    /// debris missile, never a target of the computer player or of automatic fire), with what is its own:
-    ///  * the hut of the map on tile <see cref="L16ShuttleHutTile"/> leaves the rules at map load (the rules' own delete: its tile
-    ///    opens as a destroyed hut's does; the events of the load are cleared, so nothing is drawn or heard). The level data is
-    ///    NOT edited: the hut stays in the level file and comes back when the switch is off;
-    ///  * the shuttle closes the 4 x 4 tiles of <see cref="L16ShuttleSquare"/> (8 x 8 m; the ship is 6.67 m long: a third of the
-    ///    fort's side, the about 1/3 of fort size; turned 30 degrees its box is 6.7 x 7.0 m) as a hut closes
-    ///    its tile: a destroyable barrier (units path round it; a unit with explosives whose way is planned through it blasts it,
-    ///    which is all the computer player ever does to a hut or a rock). Only tiles that are open at that moment are closed
-    ///    (all sixteen on the map as it is);
-    ///  * hit points = <see cref="L16ShuttleHutsOfHealth"/> huts' (a hut's hit points for each of its sixteen tiles);
-    ///  * line of sight (DV23, ZSight): a detail never blocks a shot, but this one is a 6 m hull. As the hut it replaces did on its
-    ///    tile, the STANDING ship blocks direct fire and sight across its square: its sixteen tiles are entered in the sight grid
-    ///    under its own id, the way the level's pyramids are (ZWorld.L16Pyramids.cs). It can itself be fired at (the tiles of the
-    ///    target never block the shot at it); destroyed, it no longer blocks (<see cref="L16ShuttleBlocksFire"/>). Zod's own
-    ///    barrier test (no engagement across a destroyable barrier, as across a hut or a rock) holds for its tiles in any case;
-    ///  * destroyed: the object goes and its tiles open again (their map class), as a hut's tile does.
-    /// It produces nothing, holds no flag, cannot be captured, entered or repaired. The drawn ship (View/L16Shuttle.cs on a
-    /// DetailProp named <see cref="L16ShuttleUid"/>) is bound by that name, shows the damaged stage at half the hit points and
-    /// breaks on the death event. Created after the pyramids (the last of the level's own items), so every object of the map keeps
-    /// its id; the removed hut's id is simply not used. Level 16 only (the map file is tested): levels 2 and 17 never see it.
-    /// The army searchlight the view puts beside the ship (View/OzFieldSearchlight.cs) is NOT in the rules: it closes no tile and
-    /// has no map item (a small prop of the view, as the level's lamp posts are); <see cref="L16ShuttleSearchlightTile"/> only
-    /// names the tile it stands on, for the checks (open ground, no road, no exit lane).
-    /// No random draw, no clock. Switch like the other deviations: the game sets it at every start (off in 'Zod exact': the hut
-    /// stands there again and the view hides the ship); headless default on.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                  
+                                                                                                                               
+                                                                                                          
+                                                                                                                                   
+                                                                                                                                
+                                                                                             
+                                                                                                                                 
+                                                                                                                       
+                                                                                                                                  
+                                                                                                                             
+                                             
+                                                                                                                      
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                             
+                                                                                                                                
+                                                                                                       
+                                                                                                                            
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                               
+                                                                                         
+                                                                                                                                
+                                                                             
+                  
     public sealed partial class ZWorld
     {
         /// <summary>DV95 switch (off = the map as it is: the hut on its tile, no shuttle in the rules).</summary>
@@ -47,8 +48,8 @@ namespace OpenZ.Sim
         public static int L16ShuttleTiles => L16ShuttleSquare[2] * L16ShuttleSquare[3];
         /// <summary>The hut of the map the ship stands in the place of (tile x, y).</summary>
         public static readonly int[] L16ShuttleHutTile = { 61, 117 };
-        /// <summary>The hut of the map beside the robots' start camp (south-east of its campfire) that leaves the rules with the ship
-        /// (the owner's item 174); the same delete as the ship's own hut, the level file is not edited.</summary>
+                                                                                                                                      
+                                                                                                                                      
         public static readonly int[] L16CampHutTile = { 67, 119 };
         /// <summary>True when that hut was found and taken out of the rules at map load.</summary>
         public bool L16CampHutRemoved { get; private set; }
@@ -63,7 +64,7 @@ namespace OpenZ.Sim
         public bool L16ShuttleHutRemoved { get; private set; }
         /// <summary>How many tiles the shuttle closed at map load (16 on the map as it is).</summary>
         public int L16ShuttleTilesClosed { get; private set; }
-        /// <summary>A hut's hit points (map_item.hut.health x MAX_UNIT_HEALTH) x <see cref="L16ShuttleHutsOfHealth"/>.</summary>
+                                                                                                                                 
         public int L16ShuttleHitPoints => (int)(S.hut_item_health * ZConst.MAX_UNIT_HEALTH) * L16ShuttleHutsOfHealth;
 
         /// <summary>ZWorld.Create hook, right after the pyramids.</summary>

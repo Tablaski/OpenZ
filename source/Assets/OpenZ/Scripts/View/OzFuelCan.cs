@@ -4,22 +4,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The rocket fuel cans in the shuttle's hull (a little joke, view only: the rules never see them). On every shuttle death
-    /// (OzShuttleBreakup.FuelCans.cs: in the air, on the ground, the dropped ship hitting the ground) 5 to 10 of them fly out of the
-    /// broken hull with the pieces: the game's own rocket fuel can (the model Alan and Brad drink from, AnticKit.can, a few of them
-    /// the crushed empties, AnticKit.canCrushed) at its real size (<see cref="CanHeightM"/>: tiny next to the ship), each a light
-    /// physics body on the debris layer (it touches the world, never units, other debris or the wreck pieces: it passes them like the
-    /// chips do). A full can is a capsule along its height, so it lies on its side and rolls a little; a crushed one is a box.
-    /// Sounds, per can and spread out: the first ground contact = the can land event (the can clatter and clink takes), a later hard
-    /// bounce = the same, softer, a roll on its side = the can roll event (a bounce or a roll only while no first landing waits); never two can sounds within <see cref="SoundSpacing"/> s
-    /// (a first landing that cannot sound at once waits up to <see cref="FirstWait"/> s: every can's landing is heard), the loudness
-    /// by the contact's speed and lower while many cans sound together. Into open water: the shared splash of a small piece, then it
-    /// sinks out of sight. At rest it lies on the ground: a can left floating over the ground with nothing under it, or sunk into it,
-    /// glides onto the ground (counted). It goes with the wreck: when the wreck sinks away (its own time after the break) the can sinks
-    /// into the ground over the same 3 s, <see cref="FadeLag"/> s after the pieces start. Pooled: a can that is gone is kept hidden
-    /// and thrown again by a later death; at most <see cref="MaxLive"/> at once (the oldest goes early).
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                               
+                                                                                                                                     
+                                                                                                                                                                                           
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                    
+                                                                                                         
+                  
     public sealed class OzFuelCan : MonoBehaviour
     {
         // ------------------------------------------------------------------ numbers (test aids, never saved)
@@ -97,7 +97,7 @@ namespace OpenZ
         }
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
-        /// <summary>A hidden can from the pool (or a new one) of the kind asked; null when the game's can model is not there.</summary>
+                                                                                                                                        
         static OzFuelCan Take(bool wantCrushed)
         {
             var kit = AnticKit.Get();
@@ -179,7 +179,7 @@ namespace OpenZ
                 var c = Take(crushedPick[i]);
                 if (!c) continue;
                 c.Begin(bt, at[i], rot[i], vel[i], spin[i], dieIn + FadeLag + i * 0.03f);                   // active first: a pair ignored while a collider is inactive does not hold
-                foreach (var pc in bt.pieces) if (pc && c.col) Physics.IgnoreCollision(c.col, pc, true);     // it passes through this wreck's pieces (the chips' rule, whatever the layer table says)
+                foreach (var pc in bt.pieces) if (pc && c.col) Physics.IgnoreCollision(c.col, pc, true);                                                                                              
                 bt.cans.Add(c); bt.count++; if (c.crushed) bt.crushed++;
             }
             Thrown += bt.count;
@@ -195,7 +195,7 @@ namespace OpenZ
             transform.SetPositionAndRotation(pos, rot); transform.localScale = baseScale; startPos = pos;
             gameObject.SetActive(true);
             col.enabled = true;
-            rb.isKinematic = false; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.angularDamping = 0.3f;
+            rb.isKinematic = false; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.angularDamping = 0.3f; rb.linearDamping = 0.05f;   // 14d: a pooled can starts undamped again
             rb.linearVelocity = v; rb.angularVelocity = w; rb.WakeUp();
             state = State.Flying;
         }
@@ -223,6 +223,11 @@ namespace OpenZ
             }
             if (state == State.Landed && !rb.isKinematic)
             {
+                if (SettleOn)
+                {   // 1.5 quick fix 14d: from SettleFromS after its landing the roll dies out over SettleOverS (it lies, then rests)
+                    float sk = Mathf.Clamp01((age - landedAt - SettleFromS) / SettleOverS);
+                    if (sk > 0f) { rb.linearDamping = Mathf.Lerp(0.05f, SettleLinDamp, sk); rb.angularDamping = Mathf.Lerp(1.1f, SettleAngDamp, sk); }
+                }
                 bool still = rb.IsSleeping() || (rb.linearVelocity.sqrMagnitude < 0.015f && rb.angularVelocity.sqrMagnitude < 0.36f);
                 stillT = still ? stillT + dt : 0f;
                 if (stillT > 0.35f || age - landedAt > 6f) Rest();
@@ -249,6 +254,7 @@ namespace OpenZ
             }
             // a later hard bounce: the same take, softer, skipped when it is not its turn
             if (n < 1.4f || sounds >= 5 || age - lastSound < 0.12f || waitingFirst > 0) return;
+            if (OffScreenGiveUp && OffScreen(at)) return;                                                    // 1.5 quick fix 14d: an off-screen bounce is never heard
             if (PlaySound(LandEvent, at, Mathf.Clamp(0.25f + n * 0.06f, 0.25f, 0.6f))) { if (batch != null) batch.bounceHeard++; }
         }
 
@@ -262,6 +268,17 @@ namespace OpenZ
             if (PlaySound(RollEvent, at, Mathf.Clamp(0.45f + hv.magnitude * 0.1f, 0.45f, 0.8f))) { rolls++; if (batch != null) batch.rollHeard++; }
         }
 
+                                                                                                                                                  
+                                                                                                                                         
+                                                                                                                                             
+                                                                                                                                           
+                                                                                                            
+        public static bool OffScreenGiveUp = true; public static int OffScreenFirsts;
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                             
+        public static bool SettleOn = true; public static float SettleFromS = 1.2f, SettleOverS = 1f, SettleLinDamp = 3f, SettleAngDamp = 8f;
+        static bool OffScreen(Vector3 at) { var ad = AudioDirector.I; return ad && ad.OffScreenNow(AudioDirector.Has(LandEvent) ? LandEvent : FallbackEvent, at); }
         /// <summary>A first landing waiting for its turn: while any waits, no bounce or roll takes a turn (every landing is heard first).</summary>
         static int waitingFirst;
         void SetFirst(float at) { if (firstAt < 0f) waitingFirst++; firstAt = at; }
@@ -270,6 +287,7 @@ namespace OpenZ
         void TryFirstSound()
         {
             if (age - firstAt > FirstWait) { ClearFirst(); Dropped++; return; }                             // waited its turn too long
+            if (OffScreenGiveUp && OffScreen(firstPos)) { PlaySound(LandEvent, firstPos, firstVol); ClearFirst(); Dropped++; OffScreenFirsts++; return; }                                                                                            
             float vol = firstVol * (1f - 0.3f * Mathf.Clamp01((age - firstAt) / FirstWait));
             if (PlaySound(LandEvent, firstPos, vol)) { ClearFirst(); if (batch != null) { batch.landHeard++; batch.firstHeard++; } }
         }
@@ -339,14 +357,17 @@ namespace OpenZ
             state = State.Water; sinkT = 0f; sinkFrom = new Vector3(p.x, Mathf.Min(p.y, wy), p.z);
             rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None; col.enabled = false;
             OzWaterLanding.Splash(new Vector3(p.x, wy, p.z), OzWaterSize.Small, "fuel can", v.magnitude, false, id);
-            Splashes++; restOn = "water";
+            Splashes++; restOn = "water"; lavaMelting = OzLavaMelt.Take(transform, v.magnitude, OzMeltEnd.Keep, "fuel can");   // level 7, kit LV5
             if (batch != null) { batch.inWater++; if (wasLanded) { if (firstOnGround) batch.landedGround--; else batch.landedOther--; } }   // it rolled in after landing: counted once, as in the water
             ClearFirst();
             Report();
         }
 
+        bool lavaMelting;
+
         void WaterSink(float dt)
         {
+            if (lavaMelting) { if (OzLavaMelt.Busy(transform)) return; lavaMelting = false; Off(); return; }
             sinkT += dt; float k = Mathf.Clamp01(sinkT / 1.1f);
             transform.position = sinkFrom + Vector3.down * 0.6f * Mathf.SmoothStep(0f, 1f, k);
             if (k > 0.65f) transform.localScale = baseScale * Mathf.Max(0.001f, 1f - (k - 0.65f) / 0.35f);
@@ -356,7 +377,7 @@ namespace OpenZ
         /// <summary>It goes with the wreck: into the ground over SinkSeconds, smaller in the last third.</summary>
         void StartSink()
         {
-            if (state == State.Sinking || state == State.Off) return;
+            if (state == State.Sinking || state == State.Off || OzLavaMelt.Busy(transform)) return;   // level 7, kit LV5: melting: its life and the cap wait until it is under
             state = State.Sinking; sinkT = 0f; sinkFrom = transform.position; glideT = -1f; ClearFirst();
             rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None; col.enabled = false;
             Report();
@@ -404,7 +425,7 @@ namespace OpenZ
             return sb.ToString();
         }
 
-        /// <summary>The cans still drawn (proof pictures).</summary>
+                                                                     
         public static int Drawn(Batch b) { int n = 0; if (b != null) foreach (var c in b.cans) if (c && c.batch == b && c.state != State.Off && c.gameObject.activeInHierarchy) n++; return n; }
         public static Vector3 Middle(Batch b)
         {

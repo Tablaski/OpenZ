@@ -3,22 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// every burning fixture (priority x brightness, in or near the view, falling off with distance from the camera focus)
-    /// and grants a real URP Light to the best N; the rest keep their emissive heads, beams and a projected pool impostor
-    /// (NightPool), so far lights still read. Real lights cross-fade in / out (no pops). Shadows only for the best few
-    /// shadow candidates (searchlights). N shrinks when:
-    /// <list type="bullet">
-    /// <item>
-    /// N 8, no shadows; back to full below 70 C (GpuGuard itself pauses play mode at 78 C);</item>
-    /// <item>frames run long (smoothed frame time over 19 ms: -25 %, recovers under 15 ms);</item>
-    /// <item>the combat FX light pools are busy (half of the burning OpenZFxPlayer + FxManager lights is taken off N).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                           
+                                                                                                                          
+                                                                                                                       
+                                                         
+                            
+                                                                                                                            
+                                                                                                   
+                                                                                                   
+                                                                                                                              
+               
+                  
     public sealed class NightLightBudget
     {
         public int MaxLights = 24, MaxShadowed = 3;
-        /// <summary></summary>
+        /// <summary>Editor bridge (NightLightsMenu): returns the last GPU temperature in C, or -1.</summary>
         public static System.Func<int> GpuTemperature;
 
         public int EffectiveMax { get; private set; }
@@ -34,9 +35,8 @@ namespace OpenZ
         float nextTick, perfScale = 1f, perfCheck;
         readonly Plane[] planes = new Plane[6];
         readonly List<NightFixture> ranked = new List<NightFixture>(256);
-        // an IComparer instance (List.Sort(Comparison) wraps the delegate in a new comparer on every call under Mono)
-        sealed class ScoreDesc : IComparer<NightFixture> { public int Compare(NightFixture a, NightFixture b) => b.Score.CompareTo(a.Score); }
-        static readonly ScoreDesc ByScore = new ScoreDesc();
+        // Reuse the comparison delegates for light and shadow ranking.
+        static readonly System.Comparison<NightFixture> ByScore = (a,b) => b.Score.CompareTo(a.Score);
         FxManager fxOwner; Light[] fxPool;
 
         public void Tick(List<NightFixture> all, Camera cam, Vector3 focus, float now, float dt)
@@ -48,16 +48,18 @@ namespace OpenZ
             {
                 var f = all[i];
                 f.RealK = Mathf.MoveTowards(f.RealK, f.Budgeted && f.LightOut > 0.001f ? 1f : 0f, dt / 0.35f);
-                f.ShadowK = Mathf.MoveTowards(f.ShadowK, f.Shadowed && f.Budgeted && f.LightOut > 0.001f ? 1f : 0f, dt / NightShadows.FadeSeconds);
+                f.ShadowK = Mathf.MoveTowards(f.ShadowK, f.Shadowed && f.Budgeted && f.LightOut > 0.001f ? 1f : 0f, dt / NightShadows.FadeSeconds);   // task_night_light_shadows
             }
             if (now < nextTick) return;
             nextTick = now + 0.2f;
 
             // heat and frame-time scaling
+                                                                                                                                       
             // quality cuts. The GPU temperature is still read for the status line only; HeatLevel stays 0 and perfScale 1.
             Temperature = GpuTemperature != null ? GpuTemperature() : -1;
             HeatLevel = 0; perfScale = 1f;
             FxLights = (OpenZFxPlayer.I ? OpenZFxPlayer.I.ActiveLights : 0) + FxManagerLights();
+                                                                                                                                   
             // so heat level 1-2 (cap 14 / 8) x perfScale 0.4 minus half the explosion lights left 4-6 real lights, all taken by
             // the searchlights: headlights, lamps and factory lights never reached the ground. Unshadowed Forward+ lights are cheap
             // (one cluster lookup per pixel in their range), so heat and frame time now trim the count only mildly and take the
@@ -66,7 +68,7 @@ namespace OpenZ
             max = Mathf.RoundToInt(max * Mathf.Max(0.75f, perfScale));
             EffectiveMax = OzLite.Active ? OzLite.NightMax(max, MaxLights) : Mathf.Clamp(max, 16, MaxLights);   // version 1.1, the lighter presets: on HIGH the old line, unchanged
             EffectiveShadows = HeatLevel == 2 ? 0 : HeatLevel == 1 ? Mathf.Min(1, MaxShadowed) : perfScale < 0.7f ? Mathf.Min(1, MaxShadowed) : MaxShadowed;
-            if (NightShadows.Mode == 0) EffectiveShadows = 0;
+            if (NightShadows.Mode == 0) EffectiveShadows = 0;                                   // task_night_light_shadows: NIGHT LIGHT SHADOWS OFF
 
             // score
             ranked.Clear(); int burning = 0;
@@ -94,15 +96,15 @@ namespace OpenZ
                 var f = ranked[i]; f.Budgeted = true;
                 if (f.ShadowCandidate && s < EffectiveShadows) { f.Shadowed = true; s++; }
             }
-            if (NightShadows.Mode == 2) s += GrantNearby(n, focus, now); else nearHeld.Clear();
+            if (NightShadows.Mode == 2) s += GrantNearby(n, focus, now); else nearHeld.Clear();   // task_night_light_shadows
             Granted = n; ShadowsGranted = s;
         }
 
+        // task_night_light_shadows: NEARBY LIGHTS = the real spot lights (lamps, floods, work lights; never point lights, never the
         // vehicle headlights, whose spots VehicleLights drives unshadowed) nearest the screen centre with something to shadow in
         // their pool. A slot is held >= HoldSeconds and changes hands only on a clear lead (no flicker while the camera pans).
         readonly List<NightFixture> nearHeld = new List<NightFixture>(8), nearCand = new List<NightFixture>(32);
-        sealed class ShadowDesc : IComparer<NightFixture> { public int Compare(NightFixture a, NightFixture b) => b.ShadowScore.CompareTo(a.ShadowScore); }
-        static readonly ShadowDesc ByShadow = new ShadowDesc();
+        static readonly System.Comparison<NightFixture> ByShadow = (a,b) => b.ShadowScore.CompareTo(a.ShadowScore);
         public int NearbyShadows => nearHeld.Count;
         int GrantNearby(int n, Vector3 focus, float now)
         {
@@ -112,8 +114,8 @@ namespace OpenZ
                 var f = ranked[i];
                 if (f.Shadowed || f.ShadowCandidate || !f.Light || f.Light.type != LightType.Spot) continue;
                 if (f.Rig == null && f.Id != null && f.Id.StartsWith("vehicle_")) continue;
-                if (!NightShadows.HasCasters(f)) continue;
-                var c = NightShadows.PoolCentre(f);
+                if (!NightShadows.HasCastersWithCentre(f, out var c)) continue;
+                if (ZGame.GridRecord != null || OzRepairBayFit.Decks > 0) c = NightShadows.PoolCentre(f);
                 float d = Vector2.Distance(new Vector2(c.x, c.z), new Vector2(focus.x, focus.z));
                 f.ShadowScore = 1f / (1f + d * d / 400f);
                 nearCand.Add(f);

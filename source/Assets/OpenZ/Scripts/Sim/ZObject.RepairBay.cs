@@ -2,16 +2,19 @@ using System;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Zod (brepair.cpp:487-563, zserver.cpp:1350-1373 / 1496-1571): the vehicle drives to the station centre, is deleted, and 5 s later a
-    /// fresh full-health copy is created there and force-moves out. With DV62 the same trip (entrance, wait while the bay is taken, drive in
-    /// to the centre) ends ON the pad: the vehicle stays in the world (it can be shot and its passive engage still fires), the station heals
-    /// it in ticks of 0.25 s, from its health at arrival to full in Zod's 5 s (hits taken on the pad add time), then it drives back out to
-    /// the entrance. A human player's order while it stands on the pad calls it off at once (it drives out first, then follows the order);
-    /// after a full repair a human team's vehicle drives back to where it was when the repair trip began, unless more orders are queued.
-    /// The CPU's vehicles keep Zod's flow otherwise (its orders queue behind the repair, no automatic return). Deterministic: sim ticks
-    /// only, no RNG. OFF (PlayerPrefs oz_repair_pad 0 or 'Zod exact') = Zod's swap.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                        
+                                                                                    
+                  
     public partial class ZObject
     {
         // ---- station side
@@ -22,7 +25,7 @@ namespace OpenZ.Sim
         double repairNextTick, repairDoorstepUntil = -1;
         // ---- vehicle side
         int repairRetX, repairRetY; bool repairReturn, repairNoReturn;
-        /// <summary>DV62 proof counters (all stations / vehicles).</summary>
+                                                                             
         public static int PadArrivals, PadTicks, PadHealed, PadReleased, PadReturns, PadCalledOff;
 
         /// <summary>DV62: this vehicle stands on the pad of station `stationId` being repaired.</summary>
@@ -46,7 +49,7 @@ namespace OpenZ.Sim
                 if (!RepairingUnit || RepairOccupantId < 0 || World == null) return -1f;
                 var u = World.Get(RepairOccupantId); if (u == null || u.MaxHealth <= 0) return -1f;
                 int need = u.MaxHealth - RepairFromHealth; if (need <= 0) return 1f;
-                return Math.Max(0f, Math.Min(1f, (u.Health - RepairFromHealth) / (float)need));
+                return Math.Max(0f, Math.Min(1f, (float)((u.Health - RepairFromHealth) / (float)need)));
             }
         }
 
@@ -55,23 +58,29 @@ namespace OpenZ.Sim
         static void RepairQueueSpot(ZObject t, ZObject u, out int x, out int y)
         {
             t.GetRepairEntrance(out x, out y);
+            u.repairLane = ServiceLane(u, x, y);
+            if (u.repairLane != 0) { x += u.repairLane; y += 40; return; }
             int qy = y + 40;
             if (!u.World.Path.WithinImpassable(x - (u.WidthPix >> 1) + 1, qy - (u.HeightPix >> 1) + 1, u.WidthPix - 2, u.HeightPix - 2, out _, out _, false)) y = qy;
+            RepairSpotClear(u, ref x, ref y);                                                          // 1.2 item 67: a cannon keeps the vehicle off that spot: the nearest free one (ZObject.RepairSpot.cs)
         }
 
         void RepairTripStart()
         {
+            if (repairTripLive && Waypoints.Count > 0 && Waypoints[0].Equals(repairTripWp)) return;   // 1.2 item 67: the same trip taken up again (a re-path, a dodge): its way back stays (ZObject.RepairSpot.cs)
+            repairTripLive = Waypoints.Count > 0; if (repairTripLive) repairTripWp = Waypoints[0];
             repairRetX = CenterX; repairRetY = CenterY; repairNoReturn = false;
             repairReturn = ZWorld.RepairInPlaceDeviation && World != null && World.IsHumanTeam(Owner);
         }
 
-        /// <summary>The vehicle reached the centre (Zod's EnterBuilding end): accepted = it stays on the pad; else it backs out like Zod.</summary>
+                                                                                                                                                    
         void RepairBayArrive(ZObject t)
         {
             int ex, ey;
             if (!t.CanRepairUnit(Owner) || !CanBeRepaired() || t.RepairingUnit || t.BayTakenFor(this))
             {
                 if (!t.GetRepairEntrance(out ex, out ey)) { KillWP(); return; }
+                if (repairLane != 0) { ex += repairLane; ey += 40; }
                 SetTarget(ex, ey); cur.stage = Stage.ExitBuilding; SetVelocity();
                 return;
             }
@@ -106,6 +115,7 @@ namespace OpenZ.Sim
         void RepairBayLeave(ZObject t)
         {
             if (!t.GetRepairEntrance(out int ex, out int ey)) { KillWP(); return; }
+            if (repairLane != 0) { ex += repairLane; ey += 40; }
             cur.stage = Stage.RepairLeave; SetTarget(ex, ey); SetVelocity();
         }
 
@@ -114,6 +124,7 @@ namespace OpenZ.Sim
         /// queue behind the repair (Zod: the vehicle is gone while it is repaired).</summary>
         internal void RepairBayOnOrder(bool human)
         {
+            repairTripLive = false;                                                                      // 1.2 item 67: a new order: the next repair waypoint starts a new trip (ZObject.RepairSpot.cs)
             if (Waypoints.Count == 0 || Waypoints[0].mode != WpMode.UnitRepair) return;
             if (cur.stage == Stage.RepairLeave) { repairNoReturn = true; return; }
             if (cur.stage != Stage.Repairing || !human) return;
@@ -123,7 +134,7 @@ namespace OpenZ.Sim
             RepairBayLeave(t);
         }
 
-        /// <summary>Station tick (ProcessBuilding): heal the vehicle on the pad; free the bay when it is gone, dead, captured or off the pad.</summary>
+                                                                                                                                                        
         void RepairBayTick(double time)
         {
             if (RepairOccupantId < 0) { RepairingUnit = false; return; }
@@ -156,7 +167,7 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        /// <summary>
+        /// <summary>bundle_exe2_repair_station DV62: vehicles are repaired on the station's pad, visible and able to fire (ZObject.RepairBay.cs).
         /// OFF = Zod's 5 s swap. PlayerPrefs oz_repair_pad, oz_zod_exact.</summary>
         public static bool RepairInPlaceDeviation = true;
         /// <summary>DV62: game seconds from the arrival health to full (Zod's flat repair time) and the heal tick.</summary>

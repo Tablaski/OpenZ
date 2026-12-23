@@ -1,11 +1,11 @@
-// OpenZ/NightBeam: soft additive "volumetric-looking" light cone for searchlight beams and street-lamp fog glow cones
-// (URP 17 forward, one pass, no light shafts, no raymarch). The mesh is NightMeshes.Cone: apex at the origin, axis +Z,
-// length 1, end radius 1, uv.y = 0 apex -> 1 far end; NightLights scales it to the light's length and angle.
-// Look: bright core where the cone surface faces the camera (both faces drawn, so the middle of the beam is denser),
-// soft silhouettes, fade along the length and at the apex, drifting dust motes in world space, soft intersection with
-// the ground / units / walls (camera depth texture), faded near the camera. HDR colour feeds the night bloom.
-// Per renderer (MaterialPropertyBlock): _Color (HDR, already x intensity x switch level) and _Fade.
-// Global: _OZBeamHazeBoost (NightGrade, level haze - 1: the city's mystery fog shows more beam than the desert).
+                                                                                                                      
+                                                                                                                       
+                                                                                                             
+                                                                                                                     
+                                                                                                                      
+                                                                                                              
+                                                                                                    
+                                                                                                                 
 Shader "OpenZ/NightBeam"
 {
     Properties

@@ -3,27 +3,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// View-only hull yaw for vehicles; the Zod sim, its positions and its Dx/Dy stay untouched.
-    /// <list type="bullet">
-    /// <item>The hull follows the PATH, never the raw per-tick velocity: the heading is the direction to a carrot
-    /// <see cref="LookaheadPx"/> ahead along the sim's own remaining path (current target + A* points), low-pass filtered.
-    /// Zod's 8-direction staircase legs, attack re-aims, the pathing layer's sidesteps / re-centres / pushes and one-tick
-    /// velocity flips average out.</item>
-    /// <item>Dead zone <see cref="DeadZone"/>: a heading change below it never turns the hull.</item>
-    /// <item>Hysteresis: a new heading must persist <see cref="HoldMin"/> s before the hull commits to it.</item>
-    /// <item>Commit window <see cref="Commit"/> s: once committed the hull keeps that manoeuvre, unless a new order, a
-    /// release from a block (re-route) or a destroyed target opens it at once, or the smoothed path really turned
-    /// (&gt;= <see cref="CornerBreak"/> deg for HoldMin s: a real corner; the tank never drives sideways round it).</item>
-    /// <item>Rate-limited, eased turn (SmoothDampAngle: ease in and out, capped at the unit's hull rate).</item>
-    /// <item>Short moves (Zod missile dodges, pathing step-asides / back-offs, &lt; <see cref="ShortMovePx"/> of path):
-    /// a move more than <see cref="ReverseOn"/> deg behind the hull backs up instead of turning round, and the hull turns
-    /// at most <see cref="ShortTurnMax"/> deg toward a short move (no left/right flicking under fire).</item>
-    /// <item>Standing: the hull never moves while the turret tracks; only a target outside the turret arc
-    /// (<see cref="TurretArcFor"/>; every current OpenZ turret turns 360) turns the hull toward it.</item>
-    /// </list>
-    /// this exact file.
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                           
+                                                                                                 
+                            
+                                                                                                                  
+                                                                                                                           
+                                                                                                                          
+                                          
+                                                                                                      
+                                                                                                                  
+                                                                                                                       
+                                                                                                                  
+                                                                                                                           
+                                                                                                                 
+                                                                                                                        
+                                                                                                                          
+                                                                                                              
+                                                                                                          
+                                                                                                           
+               
+                                                                                                                        
+                        
+                  
     public sealed class HullSteer
     {
         // ------------------------------------------------------------------ tuning (static: one set for every vehicle)
@@ -51,6 +54,9 @@ namespace OpenZ
         public static float TurnSmooth = 0.28f, TurnSmoothJeep = 0.14f;
         /// <summary>Turn-rate deceleration (deg/s^2) when the vehicle stops: the hull settles instead of finishing a turn in place.</summary>
         public static float StopDecel = 900f;
+        /// <summary>1.4 DV173: while a tank / the mech with a non-grunt driver steps aside (ZObject.PremiumDodgeNow) its hull eases this much quicker
+        /// (the ease time / it, the turn cap x it). Every other vehicle and moment: TurnSmooth / TurnSmoothJeep and the cap as given.</summary>
+        public static float PremiumDodgeTurn = 1.15f;
 
         /// <summary>Turret arc (full width, deg) inside which a standing vehicle keeps its hull still while it fires.</summary>
         public static float TurretArcFor(string type) => 360f;   // tanks, mech waist, jeep gun and MLRS rack all traverse fully
@@ -128,7 +134,9 @@ namespace OpenZ
                 hull = Mathf.Repeat(hull + 180f, 360f) - 180f;
                 return hull;
             }
-            hull = Mathf.SmoothDampAngle(hull, goal, ref rate, jeep ? TurnSmoothJeep : TurnSmooth, maxRate, dt);
+            float smooth = jeep ? TurnSmoothJeep : TurnSmooth;
+            if (o.PremiumDodgeNow) { smooth /= PremiumDodgeTurn; maxRate *= PremiumDodgeTurn; }       // 1.4 DV173: a tank / the mech with a non-grunt driver turns its hull quicker while it steps aside (view only)
+            hull = Mathf.SmoothDampAngle(hull, goal, ref rate, smooth, maxRate, dt);
             if (Mathf.Abs(Mathf.DeltaAngle(hull, goal)) < 0.05f && Mathf.Abs(rate) < 0.5f) { hull = goal; rate = 0f; }
             hull = Mathf.Repeat(hull + 180f, 360f) - 180f;
             return hull;

@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K408: the crash landing's way down as a real crash (View only; the rules' clock and the rules' contact moment are unchanged, so
-    /// the slam, the bounce, the tilted rest, the self-righting and EXIT keep their moments). The old K256e way down drifted down the
-    /// rules' eased curve and only sank a little faster in its last half second (5 m/s at the contact): it read as a soft landing.
-    /// Now, on the rules' clock (tau = the rules' seconds left to the contact; the twin tools/k408_twin.py holds every number):
-    /// <list type="bullet">
-    /// <item>THE HANG (2.0 -> 0.8 s out): it sinks from its cruise height to <see cref="CrashDropStartM"/> m over the base, slowing the
-    /// rules' way down at first and wobbling from <see cref="CrashDropWobbleFrom"/> s out; "Coming in hot!" is asked
-    /// <see cref="CrashHotLeadSec"/> s before the contact.</item>
-    /// <item>THE CUT (0.8 s out): the engines cough: the engine shutdown sputter, a falling whoosh and a puff of smoke from each engine pod.</item>
-    /// <item>THE DROP (the last 0.8 s): it falls with a constant acceleration from <see cref="CrashDropStartMps"/> m/s to about 12.5 m/s
-    /// at the contact (the last 6 m in about 0.7 s), leaning onto the side the rules name (14 degrees, 3.5 degrees nose down).</item>
-    /// <item>THE HIT: the impact speed drawn is what the slam's sparks, dust and log use (it was a fixed 5 m/s), and a dust burst goes
-    /// up with it. Everything after the contact is K256e's as before.</item>
-    /// </list>
-    /// Off (<see cref="CrashDropOn"/> = false, a test switch) = K256e's way down exactly as before. A normal landing never comes here.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                
+                            
+                                                                                                                                        
+                                                                                                                     
+                                                                  
+                                                                                                                                                    
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                       
+                                                                             
+               
+                                                                                                                                       
+                  
     public sealed partial class OzPlayableShuttle
     {
-        // ------------------------------------------------------------------ the numbers (the twin: tools/k408_twin.py)
+                                                                                                                        
         /// <summary>The faster crash on (a test switch; off = K256e's softer way down).</summary>
         public static bool CrashDropOn = true;
         /// <summary>The drop: its time (s before the contact), its start (m over the base; at most this part of the cruise height) and its

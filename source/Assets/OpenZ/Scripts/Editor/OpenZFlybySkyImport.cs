@@ -8,6 +8,8 @@ using UnityEngine;
 namespace OpenZ.EditorTools
 {
     /// <summary>
+    /// audit_E_night_fog_flyby_sky (NB39): the import rule for the flyby sky panoramas (sky_panoramas_v1, Assets/OpenZ/Resources/OpenZ/Sky)
+    /// and the one menu the worker runs. The panoramas are always magnified at the flyby lens, so (sky_panoramas_v1 README): Default
     /// texture, sRGB, alpha none, NPOT kept, NO mip maps (the atan2 u-wrap would pick the smallest mip on a 1-px column = the classic
     /// panorama seam line), wrap U Repeat / V Clamp, Bilinear, max size 8192 for the _8k maps (4096 for the fallback), BC7 on
     /// Standalone (32 MiB per 8k map, one level resident at a time, only during the flyby), not readable.
@@ -25,7 +27,8 @@ namespace OpenZ.EditorTools
         static bool Mine(string path)
         {
             path = path.Replace('\\', '/');
-            return path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+            return path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase) && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                && !path.EndsWith("/oz_moon16.png", StringComparison.OrdinalIgnoreCase);   // 1.6 kit sky16_moon: the moon map keeps its own import (mips, trilinear, 512); this importer is for the flyby sky panoramas
         }
 
         void OnPreprocessTexture()

@@ -5,15 +5,16 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// walking behind a wall is hidden from the 55 deg RTS camera. Every frame this finds the units whose line of sight to
-    /// the camera passes through a RockZ pillar (the pillar's current stage: intact or damaged stump) and hands up to 16 of
-    /// them to OpenZ/TeamLit as globals. Rock materials (<c>_SeeThru</c> = 1, set by OpenZRocks) then cut a soft dithered
-    /// hole through every rock pixel that lies between the camera and such a unit, in the colour AND depth passes (so SSAO,
-    /// the atmosphere and the selection rings agree). Shadows are not cut. Selected units go first, then the player's
-    /// units, then the rest by distance to the screen centre; each hole fades in / out (no popping).
-    /// Self-installing: created on scene load wherever a <see cref="RockPillar"/> exists. No renderer feature, no layers.
-    /// </summary>
+                 
+                                                                                                                        
+                                                                                                                           
+                                                                                                                            
+                                                                                                                          
+                                                                                                                            
+                                                                                                                      
+                                                                                                     
+                                                                                                                          
+                  
     [DefaultExecutionOrder(200)]                                   // after UnitView (60) placed the units this frame
     public class RockSeeThru : MonoBehaviour
     {
@@ -31,6 +32,9 @@ namespace OpenZ
         public float fadeIn = 0.15f, fadeOut = 0.35f;
         [Tooltip("Also reveal enemy / neutral units (Z shows every unit on the map)")]
         public bool allTeams = true;
+                                                                                                                                
+                                                                                                                                            
+        public static bool OffInFps = true;
 
         struct Pillar { public RockPillar rp; public Vector2 xz; public float baseY, hIntact, hDamaged, radius; }
         readonly List<Pillar> pillars = new List<Pillar>();
@@ -166,15 +170,16 @@ namespace OpenZ
             if (Time.unscaledTime >= rescanAt)
             {
                 rescanAt = Time.unscaledTime + 3f;
-                int n = FindObjectsByType<RockPillar>(FindObjectsSortMode.None).Length;
+                int n = OzViewScans.RockPillarCount();                                          // 1.4 speed-up 4: the same count from a registry (View/OzViewScans.cs)
                 if (n != pillarCount) Scan();
             }
             if (g == null || g.World == null || !cam || pillars.Count == 0) { if (ActiveCount != 0 || weight.Count != 0) { weight.Clear(); lastPos.Clear(); Clear(); } return; }
+            if (OffInFps && OzFpsView.On) { if (ActiveCount != 0 || weight.Count != 0) { weight.Clear(); lastPos.Clear(); Clear(); } return; }   // kit fps16_no_seethru: the first-person eye sees solid rocks
             if (!input) input = FindFirstObjectByType<PlayerInput>();
 
             var camPos = cam.transform.position;
             cand.Clear(); wanted.Clear();
-            foreach (var kv in g.Views)
+            foreach (var kv in g.LiveViews)
             {
                 var v = kv.Value;
                 if (!v || !v.isActiveAndEnabled || v.Dying) continue;

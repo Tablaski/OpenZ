@@ -5,27 +5,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    // ============================================================================================================================
-    // music_v3 host: AudioDirector feeds MusicCore (plain C#, MusicCore.cs) and plays what it asks on 4 streaming voices of its
-    // own. In a level MusicCore owns ALL the music (regular playlists, fort-attack drama, end music); the music_v2 A / B voices
-    // then stay idle (SwitchMusic returns, the fixed end-music timers are skipped) and only play the main menu.
-    //  - Inputs per frame: real dt (fades, playback), SIM seconds (the difference of W.Time: the attack holds, like the fort's hit
-    //    record) and play seconds (real time while the game runs: the drama length and the interlude), oz_music, pause, Zod's
-    //    danger state as the calm / battle mood (CALM -> calm; ATTACKING and FORT -> battle: one lone unit never brings the
-    //    drama), a VIEW-SIDE reading of both forts every 0.25 s (MusicFortReader: reads W.Objects, writes nothing: the sim stays
-    //    deterministic), the sim's game over, the end screen (the same test OpenZEndScreen uses), the sting length, Zod speaking
-    //    (ZodBriefing.Speaking) and the shared music duck (Rachel / Alan).
-    //  - Output: volume = MusicCore gain (fade x clip gain x the deepest duck) x master x the Music bus WITHOUT its duck
-    //    (MusicCore already took the deepest of it and Zod's) x the pause dip; the 900 Hz pause low-pass like the A / B voices.
-    //  - Zod: ZodBriefing no longer adds its -8 dB music duck (ZodMusicDuckOwned); his subtle eased duck is MusicCore's on these
-    //    voices and zodBusDuck (same class, same rule) on the Music bus itself (BusGainDb hook: the deepest of it and the shared
-    //    duck), so the menu music and the Music-bus one-shots (the victory / defeat stings) dip under him too.
-    //  - Sound coverage: every track start counts its event (mus_<lv>_calm / _attacking, mus_fort_danger, mus_victory_lap,
-    //    mus_menu) as a trigger and a play, like PlayMusic / SwitchMusic did.
-    //  - Resume proof: 0.25 s after every unpause the voice must have advanced by that time (a restart or a jump shows at once).
-    //  - Logs: every MusicCore event as "[MusicV3] ..." (Console) and OzSoundLog "MUS"; OpenZ > Music v3 menu (Status, forced
-    //    attacks, Zod line, overlay, scenarios, track check).
-    // ============================================================================================================================
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                                
+                                                                                                                
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                          
+                                                                                                                                 
+                                                                                                                                                                            
+                                                                           
+                                                                                                                         
+                                                                                                                                
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                               
+                                                                                                                           
+                                                                              
+                                                                                                                                 
+                                                                                                                              
+                                                              
+                                                                                                                                   
     public partial class AudioDirector
     {
         [Header("Music v3 (fort-attack drama, resume, subtle Zod duck)")]
@@ -44,18 +44,23 @@ namespace OpenZ
         bool MusicV3Owns => musicV3 && game != null && !mv3Failed;
         MusicCore mv3; UnityMusicOut mv3Out; bool mv3Failed, mv3Retiring;
         readonly MusicDuck zodBusDuck = new MusicDuck();
+        readonly MusicDuck speakerDuck = new MusicDuck();
+        // Keep the stage recording intact. Both score paths take the deepest
+        // active reduction once, without touching preferences or track choice.
+        float ScoreDuckDb => Mathf.Min(duckMusic, speakerDuck.Db(-24f));
         float mv3NextRead; FortReading mv3Ours = FortReading.Quiet, mv3Theirs = FortReading.Quiet;
         float mv3ForceUntil = -1f; int mv3ForceKind; double mv3LastSimTime = -1;
-        int mv3DramaSaved; bool mv3FirstSaved; public static string MusicFirstTrack;
+        int mv3DramaSaved; bool mv3FirstSaved; public static string MusicFirstTrack;                              // bundle_exe2_audio_endings (26)
 
         /// <summary>BusGainDb hook (music_v3): the Music bus duck = the deepest of the shared duck (Rachel / Alan) and Zod's subtle
         /// eased duck, never their sum. Without zodSubtleDuck ZodBriefing's own -8 dB duck is in duckMusic as before.</summary>
-        float MusicDuckDb() => zodSubtleDuck ? Mathf.Min(duckMusic, zodBusDuck.Db(musicV3Config.zodDuckDb)) : duckMusic;
+        float MusicDuckDb() => zodSubtleDuck ? Mathf.Min(ScoreDuckDb, zodBusDuck.Db(musicV3Config.zodDuckDb)) : ScoreDuckDb;
 
         /// <summary>Update hook (after MusicPlaylistTick).</summary>
         void MusicV3Tick(float dt)
         {
             var cfg = musicV3Config;
+            speakerDuck.Step(Mathf.Min(dt, .1f), ZodBriefing.SpeakerShow, AudioListener.pause, .39f, 1.15f);
             zodBusDuck.Step(dt, zodSubtleDuck && ZodBriefing.Speaking, AudioListener.pause, cfg.zodAttack, cfg.zodRelease);
             if (!MusicV3Owns || game.World == null) { if (mv3 != null) RetireMusicV3(dt); return; }
             if (mv3 == null && !BuildMusicV3()) return;
@@ -70,11 +75,13 @@ namespace OpenZ
                 Team me = Player, them = me == Team.Red ? Team.Blue : Team.Red;
                 mv3Ours = ReadFort(me); mv3Theirs = ReadFort(them);
                 if (Time.unscaledTime < mv3ForceUntil)
-                {   // OpenZ > Music v3 > Force ...: a synthetic reading for the Play proof (view only, the sim is untouched)
+                {                                                                                                            
                     var big = new FortReading { alive = true, score = 9f, units = 5, outerScore = 9f, sinceHit = 0f };          // a big attack (not heavy)
                     var heavy = new FortReading { alive = true, score = 14f, units = 6, outerScore = 14f, sinceHit = 0f };      // >= 3 units worth >= 12, hitting
-                    var one = new FortReading { alive = true, score = 5f, units = 1, outerScore = 5f, sinceHit = 0f };
+                    var one = new FortReading { alive = true, score = 2f, units = 1, outerScore = 2f, sinceHit = 0f };          // music_drama: ONE 2-pt unit engaged while the fort is hit (a jeep at the gate; a jeep itself cannot hurt a fort): never the drama
                     var idle = new FortReading { alive = true, score = 0f, units = 0, outerScore = 12f, sinceHit = 999f };      // parked, not engaged
+                    var light = new FortReading { alive = true, score = 3f, units = 1, outerScore = 3f, sinceHit = 0f };        // music_drama: ONE light tank hitting (3 pts): fort under fire
+                    var tough = new FortReading { alive = true, score = 2f, units = 2, outerScore = 2f, sinceHit = 0f };        // music_drama: a Tough squad (2 robots, 2 pts) rocketing: fort under fire
                     switch (mv3ForceKind)
                     {
                         case 1: mv3Ours = big; break;
@@ -82,6 +89,8 @@ namespace OpenZ
                         case 3: mv3Ours = one; break;
                         case 4: mv3Ours = heavy; break;
                         case 5: mv3Ours = idle; break;
+                        case 6: mv3Ours = light; break;
+                        case 7: mv3Ours = tough; break;
                     }
                 }
             }
@@ -91,17 +100,17 @@ namespace OpenZ
                 dt = Mathf.Min(dt, 0.1f), gameDt = paused ? 0f : simDt, playDt = paused ? 0f : Mathf.Min(dt, 0.1f), enabled = MusicOn, paused = paused, battle = danger != Danger.Calm,
                 gameOver = w.GameOver, endScreen = w.GameOver && !OpenZVictory.HoldEndScreen, result = result,
                 stingSeconds = w.GameOver && result != 0 ? ClipLen(result > 0 ? "ter_victory_sfx" : "ter_defeat_sfx") : 0f,
-                zodSpeaking = zodSubtleDuck && ZodBriefing.Speaking, otherDuckDb = duckMusic, ours = mv3Ours, theirs = mv3Theirs,
+                zodSpeaking = zodSubtleDuck && ZodBriefing.Speaking, otherDuckDb = ScoreDuckDb, ours = mv3Ours, theirs = mv3Theirs,
             };
             mv3.Tick(inp);
             if (!mv3FirstSaved && !string.IsNullOrEmpty(mv3.FirstPicked))
-            {
+            {   // bundle_exe2_audio_endings (26): remember this match's opener (the next match of this level opens with another one)
                 mv3FirstSaved = true; MusicFirstTrack = mv3.FirstPicked;
-                try { PlayerPrefs.SetString("oz_music_first_" + (City ? "l17" : "l02"), mv3.FirstPicked); } catch (Exception) { }
+                try { PlayerPrefs.SetString("oz_music_first_" + MusicLv, mv3.FirstPicked); } catch (Exception) { }
                 Debug.Log($"[MusicV3] level start music: {mv3.FirstPicked} (random from the whole pool, not {mv3.AvoidFirst})");
             }
-            if (mv3.DramaPicks != mv3DramaSaved) SaveDramaBag();                                              // a dramatic track was picked: the next match and the next start of the game go on from here
-            float bus = masterVolume * Db(BusGainDb("Music") - MusicDuckDb() + pauseMusicDb);
+            if (mv3.DramaPicks != mv3DramaSaved) SaveDramaBag();                                                                                                                                           
+            float bus = GameScore * masterVolume * Db(BusGainDb("Music") - MusicDuckDb() + pauseMusicDb);
             mv3Out.Apply(bus, pauseMusicDb < 0f);
         }
 
@@ -111,7 +120,7 @@ namespace OpenZ
         {
             if (!mv3Retiring) { mv3Retiring = true; mv3.Retire(); }
             mv3.Tick(new MusicInput { dt = Mathf.Min(dt, 0.1f), enabled = false, ours = FortReading.Quiet, theirs = FortReading.Quiet });
-            mv3Out.Apply(masterVolume * Db(BusGainDb("Music") - MusicDuckDb() + pauseMusicDb), pauseMusicDb < 0f);
+            mv3Out.Apply(GameScore * masterVolume * Db(BusGainDb("Music") - MusicDuckDb() + pauseMusicDb), pauseMusicDb < 0f);
             if (mv3.AudibleVoices > 0) return;
             mv3Out.StopAll();
             mv3 = null; mv3Retiring = false; mv3LastSimTime = -1;
@@ -133,7 +142,7 @@ namespace OpenZ
 
         bool BuildMusicV3()
         {
-            string lv = City ? "l17" : "l02";
+            string lv = MusicLv;
             var tracks = new List<MusicTrack>(); var clips = new List<AudioClip>();
             var extra = MusicV3Extras();
             AddPool(tracks, clips, Def("mus_" + lv + "_calm"), MusicPool.Calm, extra);
@@ -147,14 +156,17 @@ namespace OpenZ
             if (mv3Out == null) mv3Out = new UnityMusicOut(this); else mv3Out.StopAll();
             mv3Out.SetClips(clips);
             mv3 = new MusicCore(musicV3Config, mv3Out, tracks, Environment.TickCount);
-            try { mv3.AvoidFirst = PlayerPrefs.GetString("oz_music_first_" + lv, ""); } catch (Exception) { }
+            try { mv3.AvoidFirst = PlayerPrefs.GetString("oz_music_first_" + lv, ""); } catch (Exception) { }   // bundle_exe2_audio_endings (26): never the same opener twice
             mv3FirstSaved = false;
             try { mv3.DramaLast = PlayerPrefs.GetString("oz_music_drama_last", ""); mv3.DramaBag = PlayerPrefs.GetString("oz_music_drama_bag", ""); } catch (Exception) { }   // the drama shuffle bag goes on where the last match left it
             mv3DramaSaved = mv3.DramaPicks;
             mv3LastSimTime = -1;
             int z = tracks.FindAll(t => t.zopen).Count;
+            var dg = tracks.FindAll(t => t.pool == MusicPool.Drama); int measured = dg.FindAll(t => t.dramaDb.HasValue).Count;   // music_drama: the drama lift in the live line
+            float dLo = 99f, dHi = -99f; foreach (var t in dg) { float g = MusicCore.DramaDbOf(t, musicV3Config); dLo = Mathf.Min(dLo, g); dHi = Mathf.Max(dHi, g); }
             Debug.Log($"[MusicV3] live: {lv}, {tracks.Count} tracks (calm {mv3.PoolCount(MusicPool.Calm)}, battle {mv3.PoolCount(MusicPool.Battle)}, drama {mv3.PoolCount(MusicPool.Drama)}, " +
-                      $"victory {mv3.PoolCount(MusicPool.Victory)}, menu {mv3.PoolCount(MusicPool.Menu)}; {z} added), music {(MusicOn ? "on" : "OFF (oz_music)")}, Zod duck {musicV3Config.zodDuckDb:0.0} dB");
+                      $"victory {mv3.PoolCount(MusicPool.Victory)}, menu {mv3.PoolCount(MusicPool.Menu)}; {z} added), music {(MusicOn ? "on" : "OFF (oz_music)")}, Zod duck {musicV3Config.zodDuckDb:0.0} dB" +
+                      (dg.Count > 0 ? $", drama lift {dLo:+0.0;-0.0}..{dHi:+0.0;-0.0} dB ({measured} of {dg.Count} measured), strongest first" : ""));
             if (z == 0) Debug.LogWarning("[MusicV3] NO added (zopen) tracks in this level's playlists: the sound table lost them (was the music v2 import run again after music v3?). Import music v3 again, then OpenZ > Music v3 > Check tracks.");
             return true;
         }
@@ -173,6 +185,7 @@ namespace OpenZ
                     id = clips.Count, name = c.name, pool = pool, length = c.length, tail = MusicXfade(c), gainDb = d.volDb + d.gains[i],
                     entries = m != null ? m.entries : null, zopen = line == "zopen", guest = line == "guest", eventId = d.id,
                     dramaIn = pool == MusicPool.Drama && x != null ? x.dramaIn : 0f, intensity = x != null ? x.intensity : 0f,
+                    dramaDb = pool == MusicPool.Drama ? MusicDramaGain.For(MusicLv, c.name) : null,                        // music_drama: the measured lift (at least +4 LU over this level's battle songs)
                 });
                 clips.Add(c);
             }
@@ -202,9 +215,11 @@ namespace OpenZ
             return "[MusicV3] " + mv3.Status() + $"  forts: ours {mv3Ours}, theirs {mv3Theirs}{(Time.unscaledTime < mv3ForceUntil ? $" (FORCED {mv3ForceKind}, {mv3ForceUntil - Time.unscaledTime:0} s left)" : "")}\n  " +
                    (mv3Out != null ? mv3Out.Describe() : "");
         }
-        /// <summary>kind 1 = big attack on our fort (9 pts, 5 units, hitting), 2 = on the enemy fort, 3 = ONE unit shooting our fort (must NOT
-        /// start the drama), 4 = HEAVY attack on our fort (14 pts, 6 units: may cut the interlude to 25 s), 5 = idle units parked by our
-        /// fort (12 pts, not engaged: must never start or hold the drama), 0 = clear.</summary>
+        /// <summary>kind 1 = big attack on our fort (9 pts, 5 units, hitting), 2 = on the enemy fort, 3 = ONE 2-point unit engaged at our fort while
+        /// it is hit (a jeep at the gate, 1 unit: must NOT start the drama), 4 = HEAVY attack on our fort (14 pts, 6 units: the 5-minute limit applies to it too), 5 = idle units
+        /// parked by our fort (12 pts, not engaged: must never start or hold the drama), 6 = ONE light tank hitting our fort (3 pts: the fort
+        /// under fire, music_drama: the drama after 3 s), 7 = a Tough squad rocketing our fort (2 robots, 2 pts: under fire, the drama after
+        /// 3 s), 0 = clear.</summary>
         public void MusicV3Force(int kind, float seconds) { mv3ForceKind = kind; mv3ForceUntil = kind == 0 ? -1f : Time.unscaledTime + seconds; mv3NextRead = 0f; Debug.Log($"[MusicV3] force {kind} for {seconds:0} s (view-side reading only)"); }
         public void MusicV3Skip() { if (mv3 != null) mv3.Skip(); else Debug.Log("[MusicV3] not active here (the main menu plays music_v2: use Music v2 > Skip)"); }
         public MusicCore MusicV3Core => mv3;
@@ -260,7 +275,7 @@ namespace OpenZ
             {
                 var s = S(i); int before = s.timeSamples; s.UnPause(); paused[i] = false;
                 float t = UnityEngine.Time.unscaledTime; since[i] = t;
-                unpausedAt[i] = t; unpausedSample[i] = before; checkAt[i] = t + 0.25f;                  // the real proof comes 0.25 s later (Apply)
+                unpausedAt[i] = t; unpausedSample[i] = before; checkAt[i] = t + 0.25f;                                                              
                 Debug.Log($"[MusicV3] resume {name[i]}: unpaused at sample {before} (paused at {parkSamples[i]}); the playback check follows in 0.25 s");
                 OzSoundLog.Add("MUS", "music_v3", name[i], $"RESUME @ {before} smp (paused {parkSamples[i]})", 0f);
             }
@@ -292,7 +307,7 @@ namespace OpenZ
                 float el = UnityEngine.Time.unscaledTime - unpausedAt[i];
                 int now = s.timeSamples, f = s.clip.frequency;
                 long moved = (long)now - parkSamples[i], expect = (long)(el * f);
-                long drift = (long)unpausedSample[i] - parkSamples[i];                                                // one DSP buffer may pass between the read and the pause (L17 proof: 941 smp = 21 ms)
+                long drift = (long)unpausedSample[i] - parkSamples[i];                                                                                                                                      
                 bool ok = Math.Abs(drift) <= (long)(0.05f * f) && moved > 0 && Math.Abs(moved - expect) <= (long)(0.1f * f) && s.isPlaying;
                 string line = $"[MusicV3] resume check {name[i]}: paused at sample {parkSamples[i]}, {el:0.00} s after the unpause at sample {now}: moved {moved} samples ({moved / (double)f:0.000} s, expected {el:0.000} s; pause drift {drift * 1000.0 / f:0} ms, max 50) -> {(ok ? "OK (resumed, not restarted)" : "FAIL")}";
                 if (ok) Debug.Log(line); else Debug.LogError(line);

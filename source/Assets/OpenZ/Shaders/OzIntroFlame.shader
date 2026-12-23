@@ -1,3 +1,4 @@
+// task_intro_cutscene item 17: the shuttle's engine flames as soft HDR cones (was three crossed white planks with hard ends).
 // Mesh = a tapered cone along +Z (uv.y 0 at the nozzle -> 1 at the tip, uv.x round it). Additive; the silhouette fades with the
 // view angle (no hard edge), the tip tapers to nothing, a scrolling two-octave noise flickers it, white-yellow core -> orange body.
 Shader "OpenZ/Intro/Flame"

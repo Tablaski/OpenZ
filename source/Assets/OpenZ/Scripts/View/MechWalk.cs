@@ -2,38 +2,41 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// (lift .33, sway .20, phase = travel x 1.6) inside the leg's own plane: the feet never touched a real spot, so they slid and
-    /// floated over slopes, decks and craters. Now:
-    /// <list type="bullet">
-    /// <item>each foot is LOCKED on a ground spot (height from ZGame.GroundY = terrain + bridge decks, the crater row extends it;
-    /// never units or debris) while it stands; its yaw is locked too;</item>
-    /// <item>a step starts when a foot is too far from its predicted spot (home under the hip + velocity x half a swing), when the
-    /// body has turned more than YawStep from the foot (turn in place), or to square up after stopping; one foot swings at a time;</item>
-    /// <item>the swing is an eased arc to the spot the foot must land on (re-aimed every frame from the walk speed and heading);</item>
-    /// <item>the pelvis height follows the planted feet (and drops if a leg would over-stretch), with a small step bob;</item>
-    /// <item>two-bone IK per leg in its own plane (the knee always bends to its rest side = the pole hint, a soft reach limit so
-    /// it never snaps straight), a small hip roll toward a foot that sits off the plane, the ankle plate turned to the ground
-    /// normal (at most MaxTilt deg) and kept on the foot's locked yaw;</item>
-    /// <item>ONE plant event per landing drives LegacyEngineAudio (mech_step + MechFoley's servo / stomp), TrackMarks (footprint +
-    /// a surface-aware dust puff) and the Planted callback; nothing else times mech steps from Travel any more.</item>
-    /// </list>
-    /// A mech that dies mid-step keeps its last leg pose (no snap back to rest). View only.
-    /// <para>
-    /// MECH FOOT IK (On = oz_mech_foot_ik, default ON, saved, live; editor menus OpenZ/Mech/Foot IK On / Off). OFF = the pre-IK MechWalk
-    /// </para>
-    /// <para>The slide leftover (stepping mean 4.6-5.9 cm, max 21.6-86.3 cm): the probe read the ankle BEFORE this frame's solve, i.e.
-    /// last frame's leg pose carried along by this frame's body move (v x dt: 5 cm at 1.5 m/s and 30 fps; a hitch frame gives the
-    /// 20-90 cm maxima). It now reads the DRAWN ankle after the solve, and the real slide sources are closed: the solve is closed loop
-    /// (IkPasses re-aims against the real bone chain: the roll approximation, out-of-plane bone offsets, scales), a locked foot never
-    /// leaves the soft-reach zone (a hard, unsmoothed floor on the pelvis), and the other foot's swing is hurried before the
-    /// over-stretch guard has to drag a locked foot. Every stance over SlideWarnCm is logged with its cause. Heights stay ZGame.GroundY.</para>
-    /// </summary>
-    [DefaultExecutionOrder(79)]
+                 
+                                                                                                                                         
+                                                                                                                                               
+                                                                                                                                   
+                                                    
+                            
+                                                                                                                                  
+                                                                             
+                                                                                                                                   
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                              
+                                                                              
+                                                                                                                                   
+                                                                                                                       
+               
+                                                                                            
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                       
+                                                                                                              
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                             
+                                                                                                                                                
+                  
+    [DefaultExecutionOrder(79)]   // after UnitView (60) placed the root this frame; prebuilt_mech_foot_ik_toggle: 80 -> 79, so the legs are posed before
                                   // TrackMarks (80) reads the ankles for the OFF prints, every frame, as the pre-IK MechWalk (order 0) always was
-    public class MechWalk : MonoBehaviour
+    public partial class MechWalk : MonoBehaviour                                                // 1.2 v2 units: + View/MechWalk.Turn.cs (turning in place: the feet keep up and stay on the ground)
     {
-        /// <summary>
+        /// <summary>prebuilt_mech_foot_ik_toggle: the Options row MECH FOOT IK (oz_mech_foot_ik, default ON, saved at once, live: the next
         /// LateUpdate switches). OFF = the previous mech walk without the foot lock (Legacy), statement for statement.</summary>
         public const string Pref = "oz_mech_foot_ik";
         public const string Label = "MECH FOOT IK · PLANTED FEET";
@@ -49,7 +52,7 @@ namespace OpenZ
             }
         }
         /// <summary>Step tuning (world metres at model scale 1 are multiplied by the model scale).</summary>
-        public static float StepHeight = 0.30f, SwingMin = 0.28f, SwingMax = 0.55f, YawStep = 24f, MaxTilt = 20f, MaxRoll = 18f,
+        public static float StepHeight = 0.30f, SwingMin = 0.28f, SwingMax = 0.55f, YawStep = 24f, MaxTilt = 20f, MaxRoll = 30f,   // k92, item 146: MaxRoll 18 -> 30 (a foot standing through a fast walking turn stays on its spot: View/MechWalk.K92.cs)
                             SettleAfter = 0.35f, SettleDist = 0.12f, MaxStepShare = 0.8f, BobAmp = 0.06f, PlantDip = 0.05f, PelvisSmooth = 0.08f;
 
         class Leg
@@ -61,6 +64,7 @@ namespace OpenZ
             public Vector3 normal = Vector3.up, foot; public float footYaw, groundNow;
             // slide probe: ankle drift over one stance
             public Vector3 stanceStart; public float stanceMax; public bool stanceOk;
+            // prebuilt_mech_foot_ik_toggle: the parts of one stance for the slide log, and the last solve's unclamped hip roll / soft reach
             public float stanceT, stanceYaw, dragCm, residCm, rollNeed; public int softFrames; public bool soft;
             // legacy probe
             public bool legacyLow;
@@ -74,16 +78,24 @@ namespace OpenZ
         public float sign = 1f;                                        // glTF handedness: flip if the knees bend backwards
         /// <summary>Landing callback: (walk, leg 0 = left / 1 = right, the planted ankle's ground point, the ground normal).</summary>
         public System.Action<MechWalk, int, Vector3, Vector3> Planted;
-        /// <summary>Plants so far (proof counter) and true while the world-space stepping drives this mech's footfalls.</summary>
+                                                                                                                                  
         public int Plants { get; private set; }
+        /// <summary>1.5 level18_briefings: a mech of a briefing's stage (no unit of the rules): it walks the classic cycle, because the planted-foot walk reads the
+        /// rules' ground and the stage's deck is no ground of the rules. Never set on a unit of the game.</summary>
+        [System.NonSerialized] public bool StageClassic;
         public bool Drives => On && legs != null && legs.Length == 2 && init && isActiveAndEnabled;
         /// <summary>Slide probe (cm per stance, the planted ankle's ground drift from landing to lift-off), all mechs, both modes.
-        /// </summary>
+        /// Reset with ResetSlide(). Flat / slope / bridge splits are taken by the worker by standing the mech there (see README).</summary>
         public static int StanceN, SlideOverN, Hurries, Drags; public static double SlideSumCm; public static float SlideMaxCm;
-        /// <summary>
+        /// <summary>prebuilt_mech_foot_ik_toggle: a stance over SlideWarnCm is logged with its cause (SlideLog); IkPasses = closed-loop
         /// solve passes; ReachKeep = the share of a leg's in-plane reach a LOCKED foot may use (the solve's soft zone starts at 0.96);
         /// HurryLeft = the most swing time left when a locked foot nears the end of its reach; MaxCrouch = the deepest pelvis floor.</summary>
-        public static float SlideWarnCm = 2f, ReachKeep = 0.94f, HurryLeft = 0.10f, MaxCrouch = 0.5f; public static int IkPasses = 3; public static bool SlideLog = true;
+        public static float SlideWarnCm = 2f, ReachKeep = 0.94f, HurryLeft = 0.10f, MaxCrouch = 0.5f; public static int IkPasses = 3;
+#if UNITY_EDITOR || OPENZ_DETAIL_LOG
+        public static bool SlideLog = true;
+#else
+        public static bool SlideLog = false;
+#endif
         public static void ResetSlide() { StanceN = 0; SlideSumCm = 0; SlideMaxCm = 0f; SlideOverN = 0; Hurries = 0; Drags = 0; }
         public static string SlideStats => $"[MechWalk] {(On ? "stepping (foot IK ON)" : "legacy sine (foot IK OFF)")}: {StanceN} stances, slide mean {(StanceN > 0 ? SlideSumCm / StanceN : 0):0.00} cm, max {SlideMaxCm:0.00} cm" +
                                            (On ? $", over {SlideWarnCm:0.#} cm {SlideOverN}, hurried swings {Hurries}, over-stretch drag frames {Drags} (drawn ankle, after the solve)" : "");
@@ -98,7 +110,8 @@ namespace OpenZ
             foreach (var g in legs)
             {   // rest pose (Start runs before the first LateUpdate): home spot under the hip and the ankle's height over the soles' plane
                 g.homeLocal = body.InverseTransformPoint(g.ankle.position); g.homeLocal.y = 0f;
-                g.ankleH = Mathf.Max(0.02f, g.ankle.position.y - body.position.y);
+                g.ankleH = Mathf.Max(0.02f, K92AnkleH(g));   // k92, item 146: in the unit's own frame (a mech spawned tilted kept one sole in the ground for life)
+                K92Sole(g);                                                                      // k92, item 146: the sole's outline: a planted sole rests on the ground under it (View/MechWalk.K92.cs)
                 g.len = Vector3.Distance(g.hip.position, g.knee.position) + Vector3.Distance(g.knee.position, g.ankle.position);
                 var par = g.hip.parent;
                 if (par)
@@ -131,8 +144,9 @@ namespace OpenZ
             float step = d.magnitude; bool tele = step > 3f; if (tele) step = 0;                 // teleports don't stride
             travel += step; age += dt;
             var game = ZGame.I;
+            // prebuilt_mech_foot_ik_toggle: OFF (Options MECH FOOT IK) = the pre-IK LateUpdate statement for statement: no Dying / dt gate
             // (as before, a dying mech's legs ease back to rest) and Travel counted even with no legs found (LegacyEngineAudio's steps)
-            if (!On || !game) { Legacy(dt, step); init = false; return; }
+            if (!On || !game || StageClassic) { Legacy(dt, step); if (game && !StageClassic) EntryPelvis170(); init = false; return; }               // 1.5 level18_briefings: a briefing stage's own mech walks the classic cycle (StageClassic)
             if (legs.Length == 0) return;
             if (view && view.Dying) return;                                                      // killed mid-step: the legs keep their last pose
             if (dt <= 0f) return;
@@ -142,12 +156,12 @@ namespace OpenZ
         // ================================================================================================ world-space stepping
         static float Smooth(float s) => s * s * (3f - 2f * s);
 
-        Vector3 Ground(ZGame g, Vector3 at) { at.y = g.GroundY(at.x, at.z); return at; }
+        Vector3 Ground(ZGame g, Vector3 at) { at.y = StepY(g, at.x, at.z); return at; }
 
         /// <summary>Ground normal from GroundY (the same height source as the plants, so craters / decks agree), tilt-clamped.</summary>
         Vector3 Normal(ZGame g, Vector3 at, float e)
         {
-            float hx = g.GroundY(at.x + e, at.z) - g.GroundY(at.x - e, at.z), hz = g.GroundY(at.x, at.z + e) - g.GroundY(at.x, at.z - e);
+            float hx = StepY(g, at.x + e, at.z) - StepY(g, at.x - e, at.z), hz = StepY(g, at.x, at.z + e) - StepY(g, at.x, at.z - e);
             var n = new Vector3(-hx / (2f * e), 1f, -hz / (2f * e)).normalized;
             float ang = Vector3.Angle(Vector3.up, n);
             if (ang > MaxTilt) n = Vector3.Slerp(Vector3.up, n, MaxTilt / ang).normalized;
@@ -173,6 +187,7 @@ namespace OpenZ
             }
             float reachH = 0.75f * legs[0].len, maxStep = MaxStepShare * reachH;
             float swing = Mathf.Clamp(maxStep / Mathf.Max(0.01f, 2f * speed), SwingMin, SwingMax);
+            TurnMode(bodyYaw, dt, ref swing);                                                      // 1.2 v2 units: turning in place fast: quicker alternating steps, each foot landing ahead of the turn (View/MechWalk.Turn.cs)
             // ---- which leg steps (one at a time; the one farthest off its spot first)
             int pick = -1; float best = 0f;
             for (int i = 0; i < 2; i++)
@@ -185,12 +200,14 @@ namespace OpenZ
                 float err = new Vector2(l.plant.x - pred.x, l.plant.z - pred.z).magnitude;
                 float yawErr = Mathf.Abs(Mathf.DeltaAngle(l.plantYaw, bodyYaw));
                 float hipDist = new Vector2(l.hip.position.x - l.plant.x, l.hip.position.z - l.plant.z).magnitude;
-                bool rollOut = Mathf.Abs(l.rollNeed) > 0.9f * MaxRoll && err > 0.1f * sc;
+                bool rollOut = Mathf.Abs(l.rollNeed) > 0.9f * MaxRoll && err > 0.1f * sc;               // prebuilt_mech_foot_ik_toggle: past it the clamp leaves the foot off its spot (only off home: no step-dance on a side slope)
                 bool need = (moving > 0.5f && err > Mathf.Max(0.1f * sc, speed * swing * 0.95f))
                             || yawErr > YawStep || hipDist > reachH || rollOut
                             || (stillFor > SettleAfter && (err > SettleDist * sc || yawErr > 6f));
-                bool otherOk = o.planted && o.plantedFor > 0.06f;
+                bool otherOk = (o.planted && o.plantedFor > 0.06f && !JustLanded(l)) || LiftBeforeDrag(l, o, hipDist, reachH);                // 1.2 v2 units: a foot that just landed waits until the other foot had its turn (View/MechWalk.Turn.cs)   // k92: a foot about to be dragged lifts as soon as the other foot stands (View/MechWalk.K92.cs)
                 float score = err / Mathf.Max(0.01f, maxStep) + yawErr / 90f + (hipDist > reachH ? 2f : 0f) + (rollOut ? 1f : 0f);
+                TurnNeed(l, bodyYaw, hipDist, reachH, rollOut, ref need, ref score);                // 1.2 v2 units: turning in place fast, the foot that lags most behind the turn steps
+                K102Order(l, o, rawVel, dt, swing, reachH, ref need, ref otherOk, ref score);   // k102: a standing foot that would run out of reach or roll before the other foot's step steps first (View/MechWalk.K102.cs)
                 if (need && otherOk && score > best) { best = score; pick = i; }
             }
             if (pick >= 0)
@@ -198,15 +215,19 @@ namespace OpenZ
                 var l = legs[pick];
                 LiftOff(l);
                 l.planted = false; l.from = l.plant; l.fromYaw = l.plantYaw; l.swingT = 0f; l.swingDur = swing; l.stepH = -1f;
+                TurnPicked();                                                                         // 1.2 v2 units: one more step of this turn
             }
+            // prebuilt_mech_foot_ik_toggle: a LOCKED foot near the end of its reach while the other foot swings: land that swing sooner (at most
             // HurryLeft s left, same arc, only faster) instead of letting the over-stretch guard below drag the locked foot (that drag IS slide)
             for (int i = 0; i < 2; i++)
             {
                 var l = legs[i]; var o = legs[1 - i];
                 if (!l.planted || o.planted) continue;
+                K102Hurry(l, o, rawVel, dt, reachH);                                                  // k102: the swing lands within the standing foot's budget (View/MechWalk.K102.cs)
                 if (new Vector2(l.hip.position.x - l.plant.x, l.hip.position.z - l.plant.z).magnitude <= 0.95f * reachH) continue;
                 float rest = 1f - Mathf.Clamp01(o.swingT), left = rest * o.swingDur;
                 if (left > HurryLeft) { o.swingDur = HurryLeft / Mathf.Max(0.05f, rest); Hurries++; }
+                K86cLandNow(l, o, reachH);                                                            // a standing foot at the end of its reach: the other foot lands now, this one pivots on its spot and steps next (View/MechWalk.K86c.cs)
             }
             // ---- feet
             float bob = 0f;
@@ -215,45 +236,47 @@ namespace OpenZ
                 var l = legs[i];
                 if (l.planted)
                 {
-                    l.plant.y = g.GroundY(l.plant.x, l.plant.z);                                   // a crater forming under a planted foot
-                    l.foot = l.plant + Vector3.up * l.ankleH; l.footYaw = l.plantYaw; l.groundNow = l.plant.y;
+                    l.plant.y = StepY(g, l.plant.x, l.plant.z);                                   // a crater forming under a planted foot
+                    float lf = SoleLift(g, l, l.plant, l.normal, l.plantYaw); l.foot = l.plant + Vector3.up * (l.ankleH + lf); l.footYaw = l.plantYaw; l.groundNow = l.plant.y + lf;   // k92: the sole on the ground under it
                     // over-stretch guard while the other foot is in the air: the foot is dragged (never the leg snapping); counted as slide
                     var hp = l.hip.position; var fl = new Vector2(l.plant.x - hp.x, l.plant.z - hp.z);
                     float lim = 1.05f * reachH;
                     if (fl.magnitude > lim)
                     {
-                        var was = l.plant; fl = fl.normalized * lim; l.plant.x = hp.x + fl.x; l.plant.z = hp.z + fl.y; l.plant = Ground(g, l.plant); l.foot = l.plant + Vector3.up * l.ankleH;
-                        l.dragCm += new Vector2(l.plant.x - was.x, l.plant.z - was.z).magnitude * 100f; Drags++;
+                        var was = l.plant; fl = fl.normalized * lim; l.plant.x = hp.x + fl.x; l.plant.z = hp.z + fl.y; l.plant = Ground(g, l.plant); l.foot = l.plant + Vector3.up * (l.ankleH + SoleLift(g, l, l.plant, l.normal, l.plantYaw));   // k92: a dragged foot on its sole too
+                        l.dragCm += new Vector2(l.plant.x - was.x, l.plant.z - was.z).magnitude * 100f; Drags++;   // prebuilt_mech_foot_ik_toggle: for the slide log
                     }
-                    continue;
+                    continue;                                                                             // prebuilt_mech_foot_ik_toggle: the slide probe reads the DRAWN ankle after the solve
                 }
+                TurnQuicken(l, swing);                                                                // 1.2 v2 units: a swing that started slower is quickened to the turn's pace (View/MechWalk.Turn.cs)
                 l.swingT += dt / Mathf.Max(0.05f, l.swingDur);
                 float s = Mathf.Clamp01(l.swingT), e = Smooth(s);
                 var home = body.TransformPoint(l.homeLocal);
+                float ahead = TurnAhead(l, s, ref home);                                                                                                                                                      
                 l.aim = Ground(g, home + vel * ((1f - s) * l.swingDur + swing * 0.5f));           // re-aimed every frame: speed / heading / turn
                 float len = new Vector2(l.aim.x - l.from.x, l.aim.z - l.from.z).magnitude;
                 if (l.stepH < 0f) l.stepH = Mathf.Clamp(StepHeight * sc * (0.55f + 0.45f * len / Mathf.Max(0.01f, maxStep)), 0.12f * sc, StepHeight * sc * 1.2f);
                 var xz = Vector3.Lerp(l.from, l.aim, e);
                 float baseY = Mathf.Lerp(l.from.y, l.aim.y, e);
-                baseY = Mathf.Max(baseY, g.GroundY(xz.x, xz.z));                                     // never through a bump on the way
+                baseY = Mathf.Max(baseY, StepY(g, xz.x, xz.z));                                     // never through a bump on the way
                 float u = 4f * s * (1f - s);
-                l.foot = new Vector3(xz.x, baseY + l.ankleH + l.stepH * u * u, xz.z);
-                l.footYaw = Mathf.LerpAngle(l.fromYaw, bodyYaw, e);
-                l.groundNow = baseY;
+                float sl = K102SwingSole(g, l, SwingLift(g, l, e, bodyYaw + ahead), xz, baseY, e, bodyYaw + ahead); l.foot = new Vector3(xz.x, baseY + sl + l.ankleH + l.stepH * u * u, xz.z);   // k92: from the height it stood at to the one it lands at   // k102: the swinging sole never under the ground where it is drawn
+                l.footYaw = Mathf.LerpAngle(l.fromYaw, bodyYaw + ahead, e);                            // 1.2 v2 units: + the turn's lead (0 when not turning)
+                l.groundNow = baseY + sl;
                 bob += Mathf.Sin(Mathf.PI * s) * 0.5f;
                 if (s >= 1f)
                 {   // touch-down: lock the foot, one plant event drives sound, footprints and dust
-                    l.plant = l.aim; l.normal = Normal(g, l.plant, 0.35f * sc); l.planted = true; l.plantedFor = 0f; l.plantYaw = bodyYaw;
-                    l.foot = l.plant + Vector3.up * l.ankleH; l.footYaw = bodyYaw;
+                    l.plant = l.aim; l.normal = Normal(g, l.plant, 0.35f * sc); l.planted = true; l.plantedFor = 0f; l.plantYaw = bodyYaw + ahead;   // 1.2 v2 units: + the turn's lead
+                    l.foot = l.plant + Vector3.up * (l.ankleH + SoleLift(g, l, l.plant, l.normal, l.plantYaw)); l.footYaw = l.plantYaw;   // k92: it lands on its sole
                     l.stanceStart = l.plant; l.stanceMax = 0f; l.stanceOk = true;
-                    l.stanceT = 0f; l.stanceYaw = bodyYaw; l.dragCm = 0f; l.residCm = 0f; l.softFrames = 0;
+                    l.stanceT = 0f; l.stanceYaw = bodyYaw; l.dragCm = 0f; l.residCm = 0f; l.softFrames = 0;   // prebuilt_mech_foot_ik_toggle
                     dip = 1f;
                     Plant(i, l.plant, l.normal);
                 }
             }
             // ---- pelvis: follows the planted feet (their ground vs the ground under their home spots), drops if a leg would over-stretch
             float follow = 0f;
-            for (int i = 0; i < 2; i++) { var l = legs[i]; follow += l.groundNow - g.GroundY(body.TransformPoint(l.homeLocal).x, body.TransformPoint(l.homeLocal).z); }
+            for (int i = 0; i < 2; i++) { var l = legs[i]; follow += l.groundNow - StepY(g, body.TransformPoint(l.homeLocal).x, body.TransformPoint(l.homeLocal).z); }
             follow *= 0.5f;
             float drop = 0f, top = float.PositiveInfinity;
             for (int i = 0; i < 2; i++)
@@ -262,6 +285,7 @@ namespace OpenZ
                 float dh = new Vector2(hp.x - l.foot.x, hp.z - l.foot.z).magnitude, rk = 0.96f * l.len;
                 if (dh < rk) drop = Mathf.Max(drop, (hp.y + follow - l.foot.y) - Mathf.Sqrt(rk * rk - dh * dh));
                 if (!l.planted) continue;
+                // prebuilt_mech_foot_ik_toggle: a LOCKED foot stays inside ReachKeep x the leg's in-plane reach (world), so the solve never
                 // shortens the leg (its soft zone starts at 0.96) and never pulls the drawn ankle off its spot. A hard bound: no smoothing lag.
                 float kr = ReachKeep * Mathf.Min(l.len, l.a.magnitude * l.hip.lossyScale.x + l.b.magnitude * l.knee.lossyScale.x);
                 if (dh < kr) top = Mathf.Min(top, l.foot.y + Mathf.Sqrt(kr * kr - dh * dh) - hp.y);
@@ -279,13 +303,16 @@ namespace OpenZ
                 var up = pelvis.parent ? pelvis.parent.InverseTransformVector(Vector3.up * pelvisOff) : Vector3.up * pelvisOff;
                 pelvis.localPosition = pelvisRest + up;
             }
-            foreach (var l in legs) Solve(l, bodyYaw);
+            // ---- two-bone IK to the feet (closed loop), then the slide probe on the DRAWN ankles (prebuilt_mech_foot_ik_toggle)
+            foreach (var l in legs) { Solve(l, bodyYaw); EntryPlate170(l,bodyYaw); }
+            EntryPelvis170();
+            K86cMonitor(bodyYaw, dt, tele);                                                          // the drawn standing feet against their landing (statistics, View/MechWalk.K86c.cs)
             foreach (var l in legs) if (l.planted) TrackStance(l, dt);
         }
 
-        /// <summary>
-        /// formula and uniform scales (the legs README's "look at hard" list); up to IkPasses passes re-aim it by the drawn ankle's miss,
-        /// kept only while the miss shrinks (out of reach: the best pass stays), so a reachable locked foot is drawn on its spot.</summary>
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                            
         void Solve(Leg l, float bodyYaw)
         {
             var par = l.hip.parent; if (!par) return;
@@ -303,7 +330,7 @@ namespace OpenZ
             l.rollNeed = rollNeed;
             // world: undo the hip roll on the plate, turn it to the ground normal (swing: eased from / to it), keep its locked yaw
             var rollW = par.rotation * R * Quaternion.Inverse(par.rotation);
-            var n = l.planted ? l.normal : Vector3.Slerp(l.normal, Vector3.up, Mathf.Sin(Mathf.PI * Mathf.Clamp01(l.swingT)));
+            var n = l.planted ? l.normal : Vector3.Slerp(l.normal, Vector3.up, SwingPlate(l.swingT));   // 1.2 v2 units: the sole turns level with the swing's height curve, along the slope near lift-off and touch-down (View/MechWalk.Turn.cs)
             var tilt = Quaternion.FromToRotation(par.up, n);
             var yaw = Quaternion.AngleAxis(Mathf.DeltaAngle(bodyYaw, l.footYaw), n);
             l.ankle.rotation = yaw * tilt * Quaternion.Inverse(rollW) * l.ankle.rotation;
@@ -341,7 +368,7 @@ namespace OpenZ
             if (dcm > l.stanceMax) l.stanceMax = dcm;
         }
 
-        /// <summary>
+        /// <summary>prebuilt_mech_foot_ik_toggle: the stepping probe, called AFTER the solve (the drawn ankle): the slide from the landing
         /// spot, plus the parts for the log (the IK miss against the locked spot, soft-reach frames, the stance time).</summary>
         void TrackStance(Leg l, float dt)
         {
@@ -357,7 +384,7 @@ namespace OpenZ
         {
             if (!l.stanceOk) return;
             l.stanceOk = false; StanceN++; SlideSumCm += l.stanceMax; SlideMaxCm = Mathf.Max(SlideMaxCm, l.stanceMax);
-            if (!On || l.stanceMax <= SlideWarnCm) return;
+            if (!On || l.stanceMax <= SlideWarnCm) return;                                          // prebuilt_mech_foot_ik_toggle: log the stance's cause
             SlideOverN++;
             if (!SlideLog || Time.unscaledTime - lastSlideLog < 0.25f) return;
             lastSlideLog = Time.unscaledTime;
@@ -382,7 +409,7 @@ namespace OpenZ
         }
 
         // ================================================================================================ legacy (A/B only)
-        /// <summary>
+        /// <summary>The old shooter-project sine cycle: the OFF side of the Options row MECH FOOT IK (MechWalk.On = false), the pre-IK walk
         /// statement for statement (the slide probe only reads), and the before numbers (slide per stance).</summary>
         void Legacy(float dt, float step)
         {

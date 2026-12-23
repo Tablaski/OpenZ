@@ -4,11 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The fort_v2 gun material (m01_fort_v2_gun_mat) carries war paint A (the live FortV2_Gun_Albedo);
-    /// Resources/OpenZ/FortV2/m01_fort_v2_gun_mat_B carries B (WarPaint~/B_ClawSlashes). Every frame the gun's renderers (yaw, pitch,
-    /// recoil nodes under the fort view) show A while the fort is red (or neutral) and B while it is blue. View only.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                      
+                  
     [DefaultExecutionOrder(90)]
     public class FortGunWarPaint : MonoBehaviour
     {
@@ -41,11 +43,11 @@ namespace OpenZ
             if (fort == null || !matA || !matB || gun.Count == 0) return;
             if (fort.Owner == shown) return;
             shown = fort.Owner;
-            var m = TeamColors.Shown(shown) == Team.Blue ? matB : matA;
+            var m = TeamColors.Shown(shown) == Team.Blue ? matB : matA;                                        // task_team_color_setting: paint follows the drawn colour
             foreach (var r in gun) if (r) r.sharedMaterial = m;
         }
 
-        /// <summary>Checks: the paint a fort gun shows now ("A", "B" or "-").</summary>
+                                                                                        
         public string Shown => gun.Count == 0 ? "-" : gun[0].sharedMaterial == matB ? "B" : "A";
     }
 }

@@ -4,26 +4,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The repair station's crane gets out of the playable shuttle's way (rule DV118, view only): the shuttle lands ON the station's deck
-    /// (the rules' deck point and heading, ZObject.ShuttleDeckPoint / ZWorld.ShuttleDeckHeadingDeg), and the station's crane GANTRY (the
-    /// beam with its hoses and its trolley, the hook and its cable hanging from it, the east post it stands on) rolls 2.2 m north along the
-    /// deck like a gantry crane on its rails, so that nothing is over the ship.
-    ///  * When: ZWorld.ShuttleCraneAway(station) is true (a shuttle called it: hovering over the deck, coming down, standing on it, being
-    ///    repaired, climbing off). It rolls away from the call over exactly ZWorld.ShuttleCraneMoveSec on the rules' clock (the rules start
-    ///    the descent only then), eased at both ends; when the call ends it rolls back the same way. Its sounds: the crane hydraulic and the
-    ///    hoist chain as it starts, the chain again as it stops.
-    ///  * How: the station's body mesh (the one BuildingAnimView draws) is split in two while its crane is away: the gantry's triangles
-    ///    (<see cref="InGantry"/>, by their middle in the station's frame) become their own part that moves, the rest stays; the hoist
-    ///    (BuildingAnimView's swing with the hook and cable) rides on the moving part and its hook stays up while the shuttle is repaired;
-    ///    the trolley's two lamps follow it. Once it is back the body mesh is put back whole: every other vehicle's repair and the
-    ///    station's look are as before.
-    ///  * The deck: <see cref="DeckY"/> = the deck's own height under a point (the game's ground has no deck), so the shuttle stands on
-    ///    its four pads on the deck, not in it.
-    /// The station frame: metres from the model's middle, x east, z north, y up from its base (research/U4_death_repair_audio.md 4.2; the
-    /// model sits in the station's root with no turn, so frame = (-x, y, -z) of the root's own space). The zone and the slide were measured
-    /// off the editor against the ship's real parts (tools/c_view_deck_fit.py: change one, change the other).
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                            
+                                                                                
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                             
+                                                                 
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                   
+                                        
+                                                                                                                                        
+                                                
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                              
+                  
     public static partial class OzStationCrane
     {
         public const float SlideM = 5.0f;                                                                // K256e: was 2.2 (FIX_LIST M8: at least 5 m, fully off the deck's north end)
@@ -31,9 +31,9 @@ namespace OpenZ
         /// foot on the ground there, at most SettleMaxM); where that place is taken (a building, hut, rock or crate, a tree crown) it rolls
         /// only to its rail's end (RailEndM) and lifts LiftM instead (the beam 1.5 m over the ship's dome).</summary>
         public static float SettleFrom = 0.68f, SettleMaxM = 1.2f, RailEndM = 0.9f, LiftM = 4.6f;   // K342b: LiftM was 3.6 (the lifted east post went 0.72 m into the landed ship's right pod; 4.6 keeps it 0.1 m clear)
-        /// <summary>Proof: how the last split parked its gantry.</summary>
+                                                                           
         public static string ParkLog = "-";
-        /// <summary>Proof: splits made, moves begun away / back, frames a station's crane was not clear while a shuttle was under 7 m over its deck.</summary>
+                                                                                                                                                               
         public static int Splits, Aways, Backs, SplitFailures, BlockedFrames;
         public static string LastLog = "-";
 
@@ -58,9 +58,9 @@ namespace OpenZ
         static readonly Dictionary<int, St> st = new Dictionary<int, St>();
         static int frame = -1; static ZGame lastGame; static MaterialPropertyBlock mpb;
 
-        /// <summary>Once a frame (the buildings' view BuildingAnimView.Update, and any shuttle's LateUpdate): each station whose crane a
-        /// shuttle wants away rolls it, and back. The buildings' view steps it every frame, so the crane also rolls back and the station
-        /// is whole again when no shuttle is drawn any more (one shot down on the deck or over it).</summary>
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                              
         public static void Tick(ZGame g)
         {
             if (frame == Time.frameCount || g == null || g.World == null) return;
@@ -162,7 +162,7 @@ namespace OpenZ
                     l.Add(t[i]); l.Add(t[i + 1]); l.Add(t[i + 2]);
                 }
             }
-            // the measured station: about 7400 of its 20600 triangles are the gantry; anything far off = another model (refused, the log says so)
+                                                                                                                                                  
             if (nG < 0.2f * nAll || nG > 0.5f * nAll) { SplitFailures++; LastLog = $"station #{s.id}: {nG} of {nAll} triangles in the gantry's zone (another model?): the crane cannot move"; Debug.LogError("[OpenZ] " + LastLog); return false; }
             Mesh Make(List<int>[] T, string name)
             {
@@ -317,7 +317,7 @@ namespace OpenZ
         public static float SlideK(int stationId) => st.TryGetValue(stationId, out var s) ? s.k : 0f;
         public static bool Split(int stationId) => st.TryGetValue(stationId, out var s) && s.gantry;
 
-        /// <summary>BuildingAnimView: a lamp on the station's trolley rides with the crane (a point of the gantry's zone, moved by its slide).</summary>
+                                                                                                                                                         
         public static Vector3 Follow(int stationId, Vector3 world)
         {
             if (!st.TryGetValue(stationId, out var s) || !s.gantry || s.k <= 0f || !s.root) return world;
@@ -326,9 +326,9 @@ namespace OpenZ
             return world + s.root.TransformVector(Move(s, s.k));                                          // K256e: the gantry's own move
         }
 
-        // ------------------------------------------------------------------ the proof's test (the Unity side of tools/c_view_deck_fit.py)
-        /// <summary>Proof: how many of the drawn ship's SH_ vertices are inside the station as it is drawn now (its parts as 0.1 m columns
-        /// in the station's frame: a column standing there, a part overhead, the deck itself), the worst depth (m) and where. -1 = no station.</summary>
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                                         
         public static int ShipHits(int stationId, Transform ship, out float worst, out string where)
         {
             worst = 0f; where = "";
@@ -381,7 +381,7 @@ namespace OpenZ
             return hits;
         }
 
-        /// <summary>The world-space bounds of the moving gantry now (the proof measures the ship against it); false = not split.</summary>
+                                                                                                                                           
         public static bool GantryBounds(int stationId, out Bounds b)
         {
             b = default; if (!st.TryGetValue(stationId, out var s) || !s.gantry) return false;

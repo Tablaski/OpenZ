@@ -5,22 +5,22 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    // ============================================================================================================================
-    // unit_voices_v1: the per-type unit lines on top of AudioDirector's selection / order voices (see UnitVoices.cs for the rules).
-    // Hooks (apply.py): SelectionVoice -> UvSelect (speaker, running gag, a type line or the classic pools), PollInput's order voice
-    // -> UvOrder (a type move / attack / repair line or the classic pools), a refused order -> UvRefused (cannons asked to move,
-    // a crane asked to attack). Every line is an Alan line through SayImpl on alan_main, with the robot filter of that channel at
-    // runtime: the PA7 rule holds (the speaking line always finishes; a different event waits for it, at most 1.1 s after its end;
-    // a line of the same family is dropped), so no new line ever cuts a line mid-word. What to say is decided in UnitVoices
-    // (DecideSelect / DecideOrder, the same code the offline channel simulation checks):
-    //  - a quick re-click on the speaking unit stays silent while Alan talks (before and after a joke: nothing queues behind it);
-    //  - an order line is skipped while an order line speaks (right-click spam never chains lines) and while the speaking line has
-    //    more than unitOrderWaitMax s left (no late acknowledgement): an order line starts at most unitOrderWaitMax s after the click;
-    //  - at most one order acknowledgement every unitOrderGap s (right-click spam gets one answer, not one per click).
-    // A line counts as said (no-repeat history, the gag, the console proof) when it STARTS, not when it only waits.
-    // Proof in Play: the console says "[unit_voices] live: ..." once when the pools load and "[unit_voices] first <event>: ...
-    // (playing)" the first time each pool really plays.
-    // ============================================================================================================================
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                            
+                                                                                         
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                       
+                                                                                                                    
+                                                                                                                               
+                                                                                                                                
+                                                                                                                                   
     public partial class AudioDirector
     {
         [Header("Unit voices (unit_voices_v1)")]
@@ -42,7 +42,7 @@ namespace OpenZ
         public bool unitVoicesLog = true;
 
         int uvSpeaker = -1;                                             // the unit that answered the last selection (keeps answering its orders)
-        ZObject uvOrderUnit;                                            // the unit that answers the order being voiced now (null: none picked)
+        ZObject uvOrderUnit;                                                                                                                   
         readonly Dictionary<string, List<string>> uvLines = new Dictionary<string, List<string>>();
         readonly Dictionary<string, SoundEventDef> uvLinesOf = new Dictionary<string, SoundEventDef>();
         readonly HashSet<string> uvFirst = new HashSet<string>();
@@ -91,7 +91,7 @@ namespace OpenZ
             return l;
         }
 
-        bool UvCanSpeak(string id) => Loaded && voices && unitVoices && !OpenZVictory.MutesVoice(id) && (ExternalVoiceBusy == null || !ExternalVoiceBusy()) && RobotChatter.Allows(id);
+        bool UvCanSpeak(string id) => Loaded && voices && unitVoices && !OpenZVictory.MutesVoice(id) && (ExternalVoiceBusy == null || !ExternalVoiceBusy()) && RobotChatter.Allows(id);   // task_audio_settings_split
 
         bool AlanMainSpeaking => alanMain != null && alanMain.busy && alanMain.src && alanMain.src.isPlaying;
 
@@ -108,9 +108,9 @@ namespace OpenZ
 
         enum UvSaid { Dropped, Playing, Waiting }
 
-        /// <summary>Says a type line (the take: Pick's "=line" filter) through SayImpl, so it never cuts the speaking line. Playing =
-        /// it started now; Waiting = it waits for the speaking line (PA7) and is committed only if it really starts; Dropped = the
-        /// same family speaks, cooldown or muted. gag = a joke's place in the running gag (UnitVoices.GagIndex when it was asked).</summary>
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                             
         UvSaid UvSay(string type, UnitVoices.Cat c, string line, int gag = -1)
         {
             if (string.IsNullOrEmpty(line)) return UvSaid.Dropped;
@@ -126,13 +126,13 @@ namespace OpenZ
         void UvWatch(string type, UnitVoices.Cat c, string line, string id, float t0, int gag)
         {
             string key = id + "|" + line;
-            if (uvWatchKey == key) return;                                                     // already watched (a re-asked waiting line)
+            if (uvWatchKey == key) return;                                                                                                 
             uvWatchKey = key;
             StartCoroutine(UvWatchPending(type, c, line, id, t0, key, gag));
         }
 
-        /// <summary>A waiting line: committed when TickPendingAlan starts it; nothing when it is replaced by a newer waiting line or
-        /// expires (it never played, so it never enters the history, never advances the gag and never logs as proof).</summary>
+                                                                                                                                     
+                                                                                                                                
         System.Collections.IEnumerator UvWatchPending(string type, UnitVoices.Cat c, string line, string id, float t0, string key, int gag)
         {
             string f = "=" + line;
@@ -150,6 +150,101 @@ namespace OpenZ
                 Debug.Log($"[unit_voices] first {id}: \"{line}\" (playing{(waited ? ", after the line it waited for" : "")}; {UvLines(type, c).Count} lines in the pool)");
         }
 
+        // L01's mounted General has his own short replies. A missing take or a
+        // partial pack must not suppress all other lines. Keep their stable take
+        // IDs in the existing hero bag, which only advances on actual playback.
+        const string BikeSelect = "vo_select_hero_generalbike";
+        const string BikeOrder = "vo_order_hero_generalbike_move";
+        const string BikeAttack = "vo_order_hero_generalbike_attack";
+
+        const string BikeDeath = "vo_hero_generalbike_death";
+        bool bikeFarewell, bikeSignOffPending;
+
+                                                                              
+        // the director, so the wreck can vanish before the reply finishes.
+        void BikeLost(ZObject u)
+        {
+            if (bikeFarewell || !u.IsGeneralBike || u.Owner != Player || !HvHas(BikeDeath)) return;
+            bikeFarewell = true;
+            Schedule(.32f, () => bikeSignOffPending = true);
+        }
+
+        // L01 only. A vehicle loss can trigger several calls at once. Keep this single
+        // reply outside the shared pending slot so those calls cannot expire or replace it.
+        // Called after the floor is sampled, before the next queued announcement starts.
+        bool TryBikeSignOff(float now)
+        {
+            if (!game || W == null || W.GameOver || gameOver || !voices || OpenZVictory.MutesVoice(BikeDeath))
+            {
+                bikeSignOffPending = false;
+                return false;
+            }
+            if (game.paused || AudioListener.pause || AnyVoiceBusy || OzVoiceFloor.Busy(now) ||
+                now < hvExchangeUntil || RadarPairPinnedHead) return false;
+
+            // The normal release path keeps bus levels, muting, cooldown, FX duck and
+            // the live no-overlap guard. Bypass only the wait behind *queued* lines.
+            bikeSignOffPending = false;
+            bool previous = floorRelease;
+            floorRelease = true;
+            try { SayImpl(BikeDeath, null); }
+            finally { floorRelease = previous; }
+            return lastLine.TryGetValue(BikeDeath, out var started) && started >= now;
+        }
+
+        void LoadBikeReplies()
+        {
+            if (!game || Player != Team.Red || game.redBot) return;
+            AddBikePool(BikeSelect, "select", 5);
+            AddBikePool(BikeOrder, "order", 3);
+            AddBikePool(BikeAttack, "attack", 2);
+            AddBikePool(BikeDeath, "death", 1);
+        }
+
+        void AddBikePool(string id, string kind, int count)
+        {
+            var takes = new List<SoundClipRef>(count);
+            for (int i = 0; i < count; i++)
+            {
+                string take = kind + "_" + i.ToString("D2");
+                string path = "OpenZ/Audio/Voice/ZodBike/" + take;
+                if (Clip(path)) takes.Add(new SoundClipRef { res = path, line = take });
+            }
+            if (takes.Count == 0) return;
+            // Match the existing per-hero 2D replies. The shared bus owns muting,
+            // chatter level, ducking, the line gap and priority against speech.
+            var d = new SoundEventDef {
+                id = id, bus = "Voice/Robots", channel = id == BikeDeath ? "alan_end" : "alan_main", status = "final",
+                minDist = 5f, maxDist = 80f, pitchMul = 1f, noRepeat = true,
+                cooldown = id == BikeSelect ? .25f : .8f, maxVoices = 1, priority = 8,
+                routes = new string[0], clips = takes.ToArray(),
+                loaded = new List<AudioClip>(), gains = new List<float>(),
+                lines = new List<string>(), standins = new List<bool>()
+            };
+            LoadClips(d);
+            defs[id] = d;
+        }
+
+        bool BikeReply(ZObject u, bool order, bool attack = false)
+        {
+            if (u == null || !u.IsGeneralBike || u.Owner != Player || u.Destroyed) return false;
+            if (!order)
+            {
+                if (!HvHas(BikeSelect)) return false;
+                if (!AlanMainSpeaking) HvSay(BikeSelect, 0);
+                return true;
+            }
+            if (u.Waypoints.Count == 0) return false;
+            bool attacking = attack || u.Waypoints[u.Waypoints.Count - 1].mode == WpMode.Attack;
+            string id = attacking && HvHas(BikeAttack) ? BikeAttack : BikeOrder;
+            if (!HvHas(id)) return false;
+            if (AlanMainSpeaking && (alanMainClipLeft() > unitOrderWaitMax || UnitVoices.IsOrderLine(alanMainId))) return true;
+            if (Time.unscaledTime - hvLastOrder < unitOrderGap) return true;
+            hvLastOrder = Time.unscaledTime;
+            HvSay(id, attacking ? 2 : 1);
+            return true;
+        }
+
         ZObject UvPickSpeaker(List<ZObject> cands)
         {
             if (cands.Count == 0) return null;
@@ -157,10 +252,10 @@ namespace OpenZ
             return cands[UnityEngine.Random.Range(0, cands.Count)];
         }
 
-        /// <summary>SelectionVoice: picks the speaker (a quick re-click keeps the same one), runs the running gag and the type lines.
-        /// Returns the unit the classic pools should speak for, or null when this layer spoke (or stays silent on purpose).</summary>
-        /// <summary>SOUND-bundle Play proof (View/SoundBundleProof.cs, editor harness): the frame in which a harness selection counts as a
-        /// left-button click release (the harness cannot press the real mouse). -1 = never; nothing in the game sets it.</summary>
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                           
+                                                                                                                                   
         public static int DebugClickFrame = -1;
         ZObject UvSelect()
         {
@@ -177,7 +272,8 @@ namespace OpenZ
             var u = mouse && prev != null && (sel.Count == 1 || sameType) ? prev : sel[UnityEngine.Random.Range(0, sel.Count)];
             if (sel.Count == 1) u = sel[0];
             uvSpeaker = u.Id;
-            if (HvSelect(u)) return null;                                                       // KC4b: ALAN & BRAD's own lines (AudioDirector.HeroVoices.cs)
+            if (unitVoices && BikeReply(u, false)) return null;
+            if (HvSelect(u) || EzSelect(u)) return null;                                        // DV161: EvilZod's too; KC4b: ALAN & BRAD's own lines (AudioDirector.HeroVoices.cs)
             if (!unitVoices || !UnitVoices.Known(u.Type)) return u;
             var uv = Uv();
             double now = Time.unscaledTimeAsDouble;
@@ -204,12 +300,15 @@ namespace OpenZ
         {
             uvOrderUnit = null;
             if (!unitVoices || input.Selection.Count == 0) return false;
+            if (RvOrder()) return true;                                                                                                                                                                         
             var uv = Uv(); Rnd rnd = () => UnityEngine.Random.value;
             var took = new List<ZObject>();
             foreach (var o in input.Selection)
                 if (o != null && !o.Destroyed && o.Waypoints.Count > 0 && (attack || o.Kind != ZKind.Cannon)) took.Add(o);   // a cannon never answers a move order
             var u = UvPickSpeaker(took);
             uvOrderUnit = u;
+            if (!noWay && BikeReply(u, true, attack)) return true;
+            if (EzOrder(u, attack, noWay)) return true;                                        // DV161: EvilZod's own lines (Voice/AudioDirector.EvilZod.cs)
             if (u != null && u.IsHero && HvOrder(u, attack, noWay)) return true;               // KC4b: ALAN & BRAD's own lines (AudioDirector.HeroVoices.cs)
             if (u == null || !UnitVoices.Known(u.Type))                                          // no type voice: the channel rules still hold for the classic line
                 return uv.DecideOrder(noWay, false, false, UvChannel(), () => rnd(), Time.unscaledTimeAsDouble) == UnitVoices.OrderAct.Nothing;
@@ -217,7 +316,7 @@ namespace OpenZ
             var w = u.Waypoints[u.Waypoints.Count - 1];
             bool crane = u.Kind == ZKind.Vehicle && u.Type == "crane";
             UnitVoices.Cat c;
-            if (crane) c = w.mode == WpMode.CraneRepair ? UnitVoices.Cat.Attack                     // the crane's "attack" pool = its repair lines
+            if (crane) c = w.mode == WpMode.CraneRepair ? UnitVoices.Cat.Attack                                                                    
                          : (w.mode == WpMode.Attack || attack) ? UnitVoices.Cat.Refuse : UnitVoices.Cat.Move;   // a crane sent at an enemy complains
             else c = w.mode == WpMode.Attack || attack ? UnitVoices.Cat.Attack : UnitVoices.Cat.Move;
             var pool = UvLines(u.Type, c);
@@ -226,12 +325,12 @@ namespace OpenZ
             switch (uv.DecideOrder(noWay, has, c == UnitVoices.Cat.Refuse, UvChannel(), () => rnd(), Time.unscaledTimeAsDouble))
             {
                 case UnitVoices.OrderAct.Nothing: return true;                                  // silent: spam / the unit still talks / no refuse pool
-                case UnitVoices.OrderAct.NoWay: return false;                                   // the classic "No way!"
+                case UnitVoices.OrderAct.NoWay: return false;                                                           
                 case UnitVoices.OrderAct.Refuse:
                 {
                     double now = Time.unscaledTimeAsDouble;
                     if (uv.RefuseFree(now) && UvSay(u.Type, c, uv.Pick(u.Type, pool, () => rnd())) != UvSaid.Dropped) uv.RefuseSaid(now);
-                    return true;                                                                // never "Let's get 'em!" from a crane
+                    return true;                                                                                                      
                 }
                 case UnitVoices.OrderAct.TypeLine:
                     if (UvSay(u.Type, c, uv.Pick(u.Type, pool, () => rnd())) != UvSaid.Dropped) return true;
@@ -270,8 +369,8 @@ namespace OpenZ
             Say(id);
         }
 
-        /// <summary>A refused order (ui_order_invalid): cannons asked to move and a crane asked to attack complain (RefuseGap apart, never
-        /// behind an order line, never later than unitOrderWaitMax after the click).</summary>
+                                                                                                                                           
+                                                                                               
         void UvRefused(bool attack)
         {
             if (!unitVoices || input.Selection.Count == 0) return;
@@ -292,8 +391,8 @@ namespace OpenZ
             if (pool.Count > 0 && UvSay(u.Type, UnitVoices.Cat.Refuse, uv.Pick(u.Type, pool, () => UnityEngine.Random.value)) != UvSaid.Dropped) uv.RefuseSaid(now);
         }
 
-        /// <summary>Checks: a type line now (e.g. <c>return OpenZ.AudioDirector.DebugUnitLine("jeep", "idle");</c>) + the counters.
-        /// Same path as the game (SayImpl on alan_main): while Alan speaks, the line waits for him or is dropped.</summary>
+                                                                                                                                    
+                                                                                                                            
         public static string DebugUnitLine(string type, string cat)
         {
             if (!I) return "no AudioDirector";
@@ -307,7 +406,7 @@ namespace OpenZ
             return $"{type} {cat}: \"{line}\" ({(r == UvSaid.Playing ? "playing" : r == UvSaid.Waiting ? "waits for the speaking line" : "dropped: Alan speaks the same family, cooldown or muted")}) ({pool.Count} lines) | {UnitVoices.Shared.Summary()}";
         }
 
-        /// <summary>The check menu's live block: pools loaded per type + what was said this session.</summary>
+                                                                                                               
         public static string UnitVoicesLiveReport()
         {
             if (!I) return "no AudioDirector";

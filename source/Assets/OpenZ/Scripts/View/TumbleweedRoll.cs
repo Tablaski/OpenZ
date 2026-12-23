@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// details_v2 (L02 D12 tumbleweeds): up to `count` dry tumbleweeds roll across the open desert along the lanes of the
-    /// placement file (from the west edge toward ENE, with the wind): roll = distance / radius, hops on gusts, a squash on
-    /// landing, a dry rustle while they roll near the camera. They never rest on a walkable tile: at the lane end, against an
-    /// impassable tile (rock, building, cliff) or in deep water they shake and crumble; in shallow water they float and sink.
-    /// A shot within `hitRadius`, a blast in reach or a unit touching one bursts it: twigs in its own colours, dust and a
-    /// crunch. A new one starts every 25-60 s. The prefab child "Template" (or the first renderer child) is the model.
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                           
+                                                                                                                              
+                                                                                                                              
+                                                                                                                          
+                                                                                                                       
+                  
     [DefaultExecutionOrder(75)]
     public class TumbleweedRoll : MonoBehaviour
     {
@@ -106,7 +106,7 @@ namespace OpenZ
             if (unitsT <= 0f)
             {
                 unitsT = 0.15f; units.Clear();
-                foreach (var kv in game.Views) if (kv.Value && kv.Value.gameObject.activeInHierarchy) units.Add(kv.Value.transform.position);
+                foreach (var kv in game.LiveViews) if (kv.Value && kv.Value.gameObject.activeInHierarchy) units.Add(kv.Value.transform.position);
             }
             int alive = 0; foreach (var w in ws) if (w.alive) alive++;
             if (alive < count && Time.time >= nextSpawn)
@@ -147,7 +147,7 @@ namespace OpenZ
                     if (w.hop <= 0f)
                     {
                         w.hop = 0f; w.squash = 0.8f;
-                        if (DetailProp.NearListener(w.p, DetailProp.HearRange)) DetailProp.Play("", landClips, w.p, 0.18f, 1.2f);   // review fix: listener gate
+                        if (DetailProp.NearListener(w.p, DetailProp.HearRange)) DetailProp.Play("", landClips, w.p, 0.18f, 1.2f);                               
                     }
                 }
                 w.squash = Mathf.MoveTowards(w.squash, 1f, dt * 2.5f);
@@ -163,7 +163,7 @@ namespace OpenZ
                 if (w.rustle <= 0f)
                 {
                     w.rustle = Random.Range(1.6f, 3.2f);
-                    if (DetailProp.NearListener(w.p, DetailProp.HearRange))                   // review fix: the listener rig, not the camera
+                    if (DetailProp.NearListener(w.p, DetailProp.HearRange))                                                                  
                         DetailProp.Play(rollEvent, rollClips, w.p, 0.22f, Random.Range(0.9f, 1.15f));
                 }
                 // touched by a unit

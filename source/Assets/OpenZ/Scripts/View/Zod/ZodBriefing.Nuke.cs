@@ -1,11 +1,12 @@
-// OpenZ (GPL-3.0)
-// The nuke transmission.
-//  - OpenZVoiceV3 (after Rachel's explanation) calls PlayNuke(onSlam): one random line of the group "nuke" (never the same as last
-//    time), in the in-game corner window, the same live field transmission as the v2 lines (static open, hand-held camera, bursts).
-//  - The beat fx "slam" (zod_beats.json, SlamHit s before the last word) cuts the feed to the insert of his fist on the big red
-//    button (ZodStage.Slam); SlamHit s later the button bottoms out: the clunk (Resources/OpenZ/Zod/Sfx/zod_button_slam) plays and
-//    onSlam launches the strike (OpenZNukeStrike.LaunchNow), so the bomber appears because Zod pressed the button.
-//  - Never in bot matches, test mode, capture takes or automated checks, never over another Zod line (CanPlayNuke).
+                                                                                                                              
+                                                                                                                                  
+                                                           
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                   
+                                                                                                                    
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -28,9 +29,9 @@ namespace OpenZ
         /// <summary>Seconds from PlayNuke to the button hit at most (window preroll + the latest slam beat + the wind-up).</summary>
         public static float NukeLeadSeconds => I ? I.linePreroll + I.MaxSlamTime() : 3.5f;
 
-        /// <summary>Opens the nuke transmission; onSlam runs when the fist hits the button (or never, if the line has no slam beat:
-        /// the caller launches when Zod stops speaking). avoidWord (REVIEW): skip lines containing it when another line is left
-        /// (Rachel just said "Launching the nuke": Zod never says it again). False = Zod cannot talk now.</summary>
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                    
         public static bool PlayNuke(Action onSlam, string avoidWord = null)
         {
             if (!CanPlayNuke) return false;
@@ -43,7 +44,7 @@ namespace OpenZ
             return ok;
         }
 
-        /// <summary>REVIEW: ZodLibrary.Pick("nuke") (never the last line, same PlayerPrefs key) without the lines that contain avoidWord.</summary>
+                                                                                                                                                    
         string PickNuke(string avoidWord)
         {
             if (string.IsNullOrEmpty(avoidWord)) return lib.Pick("nuke");
@@ -75,20 +76,21 @@ namespace OpenZ
             return m > 0f ? m : 3f;
         }
 
-        /// <summary>DoFx "slam": the cut to the insert (in a signal burst) and the fist; the clunk + launch come SlamHit s later.</summary>
+                                                                                                                                            
         void DoSlam(ZodFx f)
         {
             comms.Glitch(0.55f, 0.12f);                                                                     // the cut hides in a burst
-            stage.GazeCut();
-            stage.FistSwing = SwingWhoosh;
+            stage.GazeCut();                                                                                // bundle_ending_bugs (14b): square to the console for the press
+            stage.FistSwing = SwingWhoosh;                                                                  // bundle_ending_bugs (14d): the prop fist's swing down
             stage.Slam(f.value);
+            // task_endings_fix_v2 (1) SLAM SYNC: the stage raises SlamContact on the cap-contact frame; the voice clock (timeSamples, a mix
             // buffer behind) only backs it up 0.2 s later if the stage never got there
             stage.SlamContact = () => { if (perf != null && slamSoundAt >= 0f) SlamHitNow(perf); };
             slamSoundAt = perf != null ? perf.t + ZodStage.SlamHit + 0.2f : -1f;
             SlamPreload();
         }
 
-        /// <summary></summary>
+        /// <summary>task_endings_fix_v2 (1): the slam / thump clips loaded (DecompressOnLoad) before the hit, so the first play is not late.</summary>
         void SlamPreload()
         {
             foreach (var res in new[] { "OpenZ/Zod/Sfx/zod_button_slam", "OpenZ/Audio/Sfx/sd_seat_thud_a", "OpenZ/Audio/Sfx/sd_door_heavy_close_b", "OpenZ/Audio/Sfx/heavy" })
@@ -99,7 +101,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>
+        /// <summary>bundle_ending_bugs (14d): the hammer fist swings down into the insert: a short rising whoosh (v3-ramp-whoosh,
         /// pitched up so its swell lands on the hit), 2D on Zod's voice level.</summary>
         AudioSource whooshSrc;
         void SwingWhoosh()
@@ -117,7 +119,7 @@ namespace OpenZ
         void TickSlam(Perf p)
         {
             if (slamReleaseAt >= 0f && p != null && p.t >= slamReleaseAt)
-            {
+            {   // task_nuke_zod_polish: the button springs back when the fist lifts: a short, quieter click of the same switch
                 slamReleaseAt = -1f;
                 AudioClip rc; if (!statics.TryGetValue("slam", out rc)) statics["slam"] = rc = Resources.Load<AudioClip>("OpenZ/Zod/Sfx/zod_button_slam");
                 float rv = Mathf.Clamp01(VoiceGain() * Mathf.Pow(10f, (slamDb + slamReleaseDb) / 20f));
@@ -137,15 +139,15 @@ namespace OpenZ
             slamReleaseAt = p.t + (ZodStage.SlamRelease - ZodStage.SlamHit) + 0.06f;
             if (!statics.TryGetValue("slam", out var c)) statics["slam"] = c = Resources.Load<AudioClip>("OpenZ/Zod/Sfx/zod_button_slam");
             if (c && staticMid) { staticMid.Stop(); staticMid.clip = c; staticMid.pitch = 1f; staticMid.volume = Mathf.Clamp01(VoiceGain() * Mathf.Pow(10f, slamDb / 20f)); staticMid.Play(); OzSoundLog.Add("ZodCameo", "button_slam", c.name, "played", staticMid.volume); }
-            SlamThump();
+            SlamThump();                                                                                    // bundle_ending_bugs (14c)
             var cb = nukeSlam; nukeSlam = null;
             try { cb?.Invoke(); } catch (Exception e) { Debug.LogException(e); }
             Debug.Log($"[ZodCameo] nuke: the fist hit the red button (clunk frame {Time.frameCount}, cap-contact frame {ZodStage.ContactFrame})");
         }
 
-        /// <summary>
-        /// heavy table-bang thud (sd_seat_thud_a), a metal clunk (sd_door_heavy_close_b) and a short low boom ("heavy", pitched 0.8),
-        /// 2D on Zod's voice level, and a small stage kick on the impact (ZodStage.Kick: CALM SCREEN tones it down).</summary>
+                                                                                                                                           
+                                                                                                                                      
+                                                                                                                               
         AudioSource thumpSrc;
         void SlamThump()
         {

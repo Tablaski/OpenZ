@@ -5,20 +5,20 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Game speed on the keyboard: + faster, - slower (the two keys right of 0, any key the layout labels + / = / -, and the
-    /// numpad + and -: OzKeyNames.SpeedDir). The steps are the GAME SPEED buttons of the pause menu (OpenZPauseMenu.Speeds), one
-    /// step per press, stopping at both ends; the buttons follow because they show whatever ZGame.gameSpeed is.
-    ///  - Notice: the HUD clock's own state line (where SPEED xN already stands while the speed is not 1) shows the new speed for
-    ///    NoticeSeconds, bright then normal; at x1 it shows SPEED x1 and fades out; at an end stop it turns to the limit colour
-    ///    of the unit counters. Nothing new is drawn anywhere else.
-    ///  - Sound: a step is answered by the game's speed cue (the audio director plays ui_game_speed whenever the speed changes,
-    ///    also for the pause menu buttons), an end stop by ui_disabled (the HUD's "nothing happens" click).
-    ///  - No effect in the menus, during the briefing, while the game is paused (the pause menu has the buttons), after the
-    ///    match has ended, over a question (YES / NO), with Ctrl or Alt held, while a text field has the keyboard, and while the
-    ///    capture tool is on (it has its own speed keys). A key the player has bound to an action keeps that action only.
-    /// Lives for the whole run (made once after the first scene); view side only, the rules never read a key.
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                                                 
+                                                                                                                
+                                                                                                                                  
+                                                                                                                                
+                                                                    
+                                                                                                                                
+                                                                                                            
+                                                                                                                            
+                                                                                                                                 
+                                                                                                                          
+                                                                                                              
+                  
     public sealed class OzSpeedKeys : MonoBehaviour
     {
         public const float NoticeSeconds = 1.5f, NoticeFade = 0.3f, SaveDelay = 2f;
@@ -86,7 +86,7 @@ namespace OpenZ
             var hud = OpenZHud.I;
             if (!game || !game.isActiveAndEnabled || game.World == null) return false;                // menus, loading, the briefing (the sim waits)
             if (!hud || !hud.isActiveAndEnabled || !hud.Canvas) return false;                          // the HUD is not up yet
-            if (game.World.GameOver || game.paused || hud.Modal || OzConfirm.Blocks) return false;     // the end, the pause menu, a question on screen
+            if (game.World.GameOver || (game.paused && !OzTacticalPause.Frozen) || hud.Modal || OzConfirm.Blocks) return false;     // the end, the pause menu, a question on screen; 1.5 tactical_pause_megashake: while frozen the speed still changes
             if (CaptureKit.Enabled || OzControlsTable.Capturing) return false;                         // the capture tool's own speed keys; a key being bound
             var es = EventSystem.current; var sel = es ? es.currentSelectedGameObject : null;
             if (sel && (sel.GetComponent<TMPro.TMP_InputField>() || sel.GetComponent<UnityEngine.UI.InputField>())) return false;   // a text field has the keyboard
@@ -101,7 +101,7 @@ namespace OpenZ
             else { for (int n = speeds.Length - 1; n >= 0; n--) if (speeds[n] < cur - 0.01f) { j = n; break; } }
             noticeAt = Time.unscaledTime;
             if (j < 0)
-            {   // already at that end: the line answers in the limit colour, the HUD's "nothing happens" click
+            {                                                                                                  
                 noticeStop = true; Stops++;
                 OzSfx.Ui(StopSound);
                 OzSoundLog.Add("hud", "speed", StopSound, "end stop at " + Label(cur));

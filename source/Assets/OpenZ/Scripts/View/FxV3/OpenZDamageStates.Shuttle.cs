@@ -4,40 +4,41 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle is a vehicle unit with a UnitView, so OpenZDamageStates already ran its ZF7 stages on it (the same thresholds,
-    /// the clank, the ignite, the fire loop, the steam hiss and "Fire extinguished!" after a repair), but every particle was born INSIDE
-    /// its hull: the spot finder of the other vehicles (TopOf: 85 % of the drawn height, at most 4 m; DeckOf: 60 % of it, at most
-    /// 2.4 m) put the grey smoke 1.14 m under the 5.14 m hull's top skin and the small fire 2.55 m under it, and the depth test hid them.
-    /// <list type="bullet">
-    /// <item><b>The same effect and thresholds:</b> the others' calls (OpenZFxPlayer.WreckSmoke, OpenZPyroFire.KeepBurningSmall, the
-    /// heat plume, the embers, the oil stain), the others' stages (SmokeAt 50 %, BurnAt 25 %, OutAt 40 %: the fire stays lit until a
-    /// repair lifts it past 40 %, the smoke ends past 50 %) and their sounds, all from OpenZDamageStates itself.</item>
-    /// <item><b>Its emitter points</b> (ship root space, measured on the drawn model: the hull's top skin 5.14 m, the engine pods' tops
-    /// 4.46 m, the top vents' marker MK_Vent at 4.68 m): ONE engine pod's top (the damaged side: by its id), the hull's top vent on the
-    /// other side, and the other pod's top. Battered (50 %): the pod and the vent smoke; burning (25 %): the small fire and its dark
-    /// smoke on that pod, the vent and the other pod smoke. Scaled to its size: the shuttle stands 5.1 m against a tank's 2.6 m
-    /// (CombatView.BodyHeight), so every puff is x1.96, shared over its points (x0.85 each).</item>
-    /// <item><b>In flight it trails:</b> the puffs are the game's world-space smoke particles; while a point moves, one more puff
-    /// is laid each <see cref="TrailSpacingM"/> of its way (about one puff's birth size; at most 8 a frame), so the smoke is one ribbon
-    /// behind the ship instead of blobs 3-4 m apart; standing, it rises as the others' does (their 0.3-0.45 s beat). The points turn with
-    /// the ship (bank, pitch, the kickflip), the small fire rides on its pod, and in flight the beat's flame tongues (the same leg_fire
-    /// puff as WreckSmoke's) take the pod's own speed, so the fire stays ON the pod and only its smoke is left behind.</item>
-    /// <item><b>Never through the dust or the searchlights' look:</b> every point sits on the top side of the ship (4.6-4.8 m up), so
-    /// the smoke rises away from the belly: never into the downwash dust under it, never into the belly lamps' beams; nothing of the
-    /// dust, the searchlights or the jets is touched. No oil stain while it flies (only standing, as the others).</item>
-    /// <item><b>LOW (GRAPHICS QUALITY):</b> the others have no damage-smoke cut, so the shuttle's base beat stays theirs; its extras are
-    /// thinned: one point less in each stage, and the trail's spacing doubled.</item>
-    /// </list>
-    /// Hooks in OpenZDamageStates.cs: the class is partial; TopOf / DeckOf ask <see cref="ShipTop"/> / <see cref="ShipFireLocal"/> for a
-    /// shuttle (so the clank, the ignite, the fire loop and the last puff after a repair also sit on its real top); TickUnits hands a
-    /// shuttle that is battered or burning to <see cref="ShipTick"/>. Play proof: View/OzShuttleDamageSmokeProof.cs.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                  
+                                                                                                                                          
+                            
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                        
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                
+                                                                                                    
+                                                                                                                                  
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                              
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                         
+                                                                                                                                         
+                                                                                      
+               
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                     
+                  
     public partial class OpenZDamageStates
     {
-        // ------------------------------------------------------------------ the numbers (ship root space, metres)
-        /// <summary>The shuttle's drawn hull top over its pads' soles (model marker MK_Top, the hull's top skin) and the "top" the stage sounds
-        /// and the last puff after a repair use (a little over the skin).</summary>
+                                                                                                                   
+                                                                                                                                                
+                                                                                    
         public const float ShipHullTopM = 5.145f, ShipTopM = 5.39f;
         /// <summary>The engine pod's top (x, y, z for the pod at root +x; the other pod is x mirrored) and the top vent (MK_Vent_L, root +x).</summary>
         public static readonly Vector3 ShipPodTop = new Vector3(2.47f, 4.66f, -0.2f), ShipVent = new Vector3(0.8775f, 4.77f, -1.93f);
@@ -55,9 +56,9 @@ namespace OpenZ
         public static int ProofLite = -1;
         public static bool ShipLite => ProofLite >= 0 ? ProofLite == 1 : OzQuality.Level >= 2;
 
-        // ------------------------------------------------------------------ proof counters (the Play check reads them)
-        /// <summary>Puffs on the beat (all points), trail puffs (in flight), fire ticks (burning: flame + dark smoke), puffs while it flew /
-        /// stood, the points used in the last tick, the largest gap between two puffs of one point while it moved (m, since the last reset).</summary>
+                                                                                                                        
+                                                                                                                                             
+                                                                                                                                                       
         public static int ShipBeatPuffs, ShipTrailPuffs, ShipFireTicks, ShipAirPuffs, ShipGroundPuffs, ShipPointsUsed, ShipStains, ShipFlyingFlames;
         public static float ShipTrailGapMaxM;
         /// <summary>The last tick's emitter points (world) and their count, for the Play check's pictures and its hull test.</summary>
@@ -168,10 +169,10 @@ namespace OpenZ
             sm.last[i] = at;                                                                          // the trail counts on from here
         }
 
-        /// <summary>WreckSmoke's flame tongue (leg_fire: 0.4 m under the point, up 0.9-1.7 m/s, life 0.35-0.55 s, (9..15) px x scale,
-        /// colours WreckFlameB / C) with the pod's own velocity added, so a flying ship's fire does not drop behind it in blobs. The
-        /// channel's drag (0.96 a 60th: k 2.45 /s) eats that speed, so it starts at x<see cref="FlameCarry"/>: level with the pod at
-        /// 0.2 s, leaning back about 1 m at the end of its life (shrunk to 15 % by then): a flame streaming back from the pod.</summary>
+                                                                                                                                      
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                         
         public const float FlameCarry = 1.3f;
         void FlyingFlame(OpenZFxPlayer fx, Vector3 at, Vector3 vel)
         {

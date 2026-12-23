@@ -5,28 +5,28 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Level 16 crocodiles, second round (view only: the rule of Sim/ZWorld.Crocodiles.cs and its timing are untouched).
-    ///   THE JAW CLACK: every closing of the jaws (the bite, the snap at the air after a miss, the flyover's snap) plays the event
-    ///   critter_croc_jaw_snap on that frame: a short wet bony clack, one of <see cref="JawClackFiles"/> at random, never the same
-    ///   twice in a row. Others (the mission-start window) call <see cref="JawClack"/>, the crocodile's own jaw event, or play the
-    ///   same list under its other name <see cref="JawSnapFiles"/>.
-    ///   THE PASSIVE SINK: a crocodile that is not hunting (lurking, or swimming its stretch) sinks smoothly out of sight when a
-    ///   robot or vehicle comes near (its distance less than SinkTouchM + SinkLeadM + its speed x (SinkSeconds + 0.25 s)), stays
-    ///   under while anything is near, and comes up again RiseHoldSeconds after the last one has gone (a soft ring and a quiet
-    ///   sound when it goes and when it comes, where the camera looks). No robot walks through a drawn crocodile. A hunt brings it
-    ///   up at once (0.4 s). While it sinks, is under or comes up it draws no V wake (the V fades from the sink's first frame), and the
-    ///   wake card stays on the water while it fades.
-    ///   TWO CATCHES: at each bite one of two is drawn, at random, never the same three times running: the slow death roll (as
-    ///   before, now with a splash sound on the roll's three water frames per turn and a splash, not the old low drag-under sound, when
-    ///   it pulls the robot under) or the FAST catch: 0.25 s after the bite the
-    ///   animal dives straight down with the robot (the drag-under take at 1.5 x and 1.6 m straight down in 0.9 s, a dive splash on
-    ///   the plunge frame), bubbles, the helmet; it stays under for the rest of the rule's roll and drag.
-    ///   THE ROBOT IN THE JAWS: seated as the takes were made: the robot turned as the prey socket turns (upright and facing the
-    ///   animal in the lunge's first frame) and its own grip point (its hips bone, measured on every robot type in every frame)
-    ///   on the jaws' grip point (the takes' pelvis point, 1.2 m up the robot's axis from the socket).
-    /// Counted checks: the statics of <see cref="OzCrocJ15Stats"/> (Editor/OzCrocJ15Check.cs reads them).
-    /// </summary>
+                 
+                                                                                                                         
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                   
+                                                                    
+                                                                                                                                 
+                                                                                                                                 
+                                                                                                                               
+                                                                                                                                   
+                                                                                                                                        
+                                                      
+                                                                                                                               
+                                                                                                                                        
+                                                                                
+                                                                                                                                    
+                                                                                                          
+                                                                                                                                 
+                                                                                                                                
+                                                                                                       
+                                                                                                          
+                  
     public sealed partial class CrocodileView
     {
         // ------------------------------------------------------------------ numbers (statics: tune in Play)
@@ -71,7 +71,7 @@ namespace OpenZ
         {
             pickable.Clear();
             foreach (var f in files) if (L16AnimalKit.Clip(f)) pickable.Add(f);
-            if (pickable.Count == 0) return files.Length > 0 ? files[0] : null;                         // none there: the event logs its "DROP clip missing"
+            if (pickable.Count == 0) return files.Length > 0 ? files[0] : null;                                                                              
             lastPick.TryGetValue(key, out int last);
             int n = pickable.Count, i = Random.Range(0, n);
             if (n > 1 && i == last) i = (i + 1 + Random.Range(0, n - 1)) % n;

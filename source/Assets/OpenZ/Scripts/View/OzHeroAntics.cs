@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// DV108 hero squads (View/OzHeroSquadView.cs), two view-only jobs that run while a level with a hero squad plays:
-    ///  1. The hero squad's own antic rule (<see cref="OzHeroAnticPlan"/>): their standing idle animation stays a grunt's; their ANTIC
-    ///     is ONLY the drinking antic (a rocket fuel can), every OzHeroAnticPlan.Period s while a member stands idle with no enemy
-    ///     around (AnticDirector.StartThreatM, missiles as the game's antics), each member on his own and staggered (Brad first, Alan a
-    ///     few seconds later). The game's antic director gives them nothing else (its scan skips them: <see cref="OwnRule"/>; the
-    ///     level-start lounger lie stays as built). A drink starts through the director's own start (AnticDirector.Force: the kit,
-    ///     the props, the can throw, the sounds), and the game's own cancel ends it at once on an order, a hit, a selection or an
-    ///     enemy coming near. A drink due while the member is off screen is skipped (its 30 s run on), so a camera arriving later never
-    ///     finds both starting together.
-    ///  2. Play counters for the checks: hero antics started by kind, and the selection after a robot gets into a vehicle, gun, troop
-    ///     carrier or fort (PlayerInput keeps the squad's next member selected: a selection entry that has left the map must be gone
-    ///     within a frame or two, and the hero left outside must still be selected).
-    /// View only: UnityEngine.Random, nothing written to the sim.
-    /// </summary>
+                 
+                                                                                                                       
+                                                                                                                                       
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                        
+                                         
+                                                                                                                                      
+                                                                                                                                     
+                                                                                     
+                                                                  
+                  
     [DefaultExecutionOrder(59)]
     public sealed class OzHeroAntics : MonoBehaviour
     {
@@ -28,7 +28,7 @@ namespace OpenZ
         public static OzHeroAntics I { get; private set; }
 
         /// <summary>AnticDirector's scan hook: true = this robot's antics are the hero rule's, the director starts none on it.</summary>
-        public static bool OwnRule(ZObject o) => Enabled && o != null && o.IsHero;
+        public static bool OwnRule(ZObject o) => Enabled && o != null && (o.IsHero || o.IsEvilZod);
 
         // counters (OzHeroSquadView.Report)
         public static int Drinks, DrinksRefused, DueOffScreen, OtherAntics, Threatened;
@@ -120,7 +120,7 @@ namespace OpenZ
         }
         readonly List<Vector3> missiles = new List<Vector3>();
 
-        /// <summary>An enemy of <paramref name="team"/> within AnticDirector.StartThreatM, or a missile landing within MissileNearM.</summary>
+                                                                                                                                               
         bool Near(Vector3 p, Team team)
         {
             float r = AnticDirector.StartThreatM, rm = AnticDirector.MissileNearM;

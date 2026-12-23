@@ -6,23 +6,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// destroyed at every in-between moment, on level 16 in Play (EASY, the SHUTTLE box ON; menu OpenZ/V1.1/Shuttle: K418 Death Edge Cases
-    /// Proof (Level 16, Play), Editor/OzShuttleDoorwayMenu.cs). The computer player's orders removed, the other teams hold their fire, the day
-    /// clock held at morning, 60 fps; each case on its own ship (level 16's own for P1, the testing panel's drop for the rest), on the open
-    /// ground east of the robot factory, killed by the rules' own death (DamageHealth + UpdateObjectHealth; P2b from a frame step that runs
-    /// right after the rules' tick, so the ship dies in the very frame it touches down). One full-screen picture per case from the normal RTS
-    /// camera at 70 m, 0.6 s after the kill (folder <see cref="Folder"/>).
-    ///  P1 take-off (lift 0.5, the legs folding)        P2 normal landing (coming down, lift 0.3)   P2b at the touchdown (no landing voice after)
-    ///  P3 crash landing: the slam / P3b righting itself P4 boarding: two inside, two on the ramp / walking in
-    ///  P5 unloading: two on the ramp, two still seated  P6 ALAN &amp; BRAD into an EMPTY ship: Brad past the doorway, Alan still outside
-    ///  P7 mid kickflip                                  P8 the repair station: the crane moving away
-    /// Per case two counted lines: the RULES (aboard / lost / saved as DV126 says) and the DRAWING (one body thrown per lost robot; every
-    /// saved robot drawn, visible, on the ground at its rules place, at least 5 m from the wreck, and it walks when ordered; no figure left on
-    /// the ramp or held; the ship broken up and deselected; no landing voice after the kill). Plus: P2b the touchdown said nothing, P7 the flip
-    /// was drawn when it died, P8 the crane rolled back home, and at the end the console's errors and exceptions during the run: 0.
-    /// Test only.
-    /// </summary>
+                 
+                                                                                                                                                
+                                                                                                                                           
+                                                                                                                                               
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                              
+                                                                           
+                                                                                                                                                  
+                                                                                                               
+                                                                                                                                          
+                                                                                                      
+                                                                                                                                          
+                                                                                                                                               
+                                                                                                                                                
+                                                                                                                                    
+                  
+                  
     [DefaultExecutionOrder(-45)]                                                                         // after the rules' tick (-50), before the ship's view reads its notes (200)
     public sealed class OzShuttleDoorwayProof : MonoBehaviour
     {
@@ -94,7 +95,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ ships and squads
-        /// <summary>A fresh ship (the testing panel's drop) on the next free spot round the proof ground, drawn.</summary>
+                                                                                                                           
         ZObject Ship(Team team)
         {
             for (int tries = 0; tries < 24; tries++)

@@ -6,16 +6,16 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// What the animals of level 16 share (CrocodileView, JungleFauna): their sounds with the sound log, their materials and a model
-    /// with its takes played by hand.
-    ///   SOUNDS: every play request is one line of the sound log (source "L16", the event name, the clip, what became of it).
-    ///   An event whose file is not in Resources/OpenZ/Audio/Sfx/L16 is logged as "DROP clip missing" and stays silent: never
-    ///   another sound in its place. An event without a prepared sound looks for files named after it (sd_ + the event name + _a.wav and on). One-shots come from a small pool of 3D sources on the world bus; loops are sources of their own.
-    ///   MODELS: Resources/OpenZ/L16Animals (import settings: Editor/OpenZL16Animals.cs). A rig plays any two takes mixed, at times
-    ///   set by hand, and is only evaluated while one of its renderers is on screen.
-    /// View only.
-    /// </summary>
+                 
+                                                                                                                                     
+                                      
+                                                                                                                              
+                                                                                                                              
+                                                                                                                                                                                                                                               
+                                                                                                                                    
+                                                                                     
+                  
+                  
     public static class L16AnimalKit
     {
         public const string SoundRes = "OpenZ/Audio/Sfx/L16/", ModelRes = "OpenZ/L16Animals/";
@@ -77,7 +77,7 @@ namespace OpenZ
             return c;
         }
 
-        /// <summary>A loop of its own (wake, roll): null and one "DROP" line when the file is missing. Stop it with <see cref="StopLoop"/>.</summary>
+                                                                                                                                                      
         public static AudioSource Loop(string evt, Transform parent, Vector3 at, float vol, float minDist, float maxDist, params string[] files)
         {
             Count(Asked, evt);
@@ -138,6 +138,7 @@ namespace OpenZ
                 go.transform.localScale = go.transform.localScale * scale;
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
                 r.rends = go.GetComponentsInChildren<Renderer>(true);
+                OzGrd.KeepCpuCulling(r.rends);                                                            // v1.3: Visible() reads isVisible: these stay with the engine's own culling (View/OzLiveSet.cs)
                 foreach (var rd in r.rends)
                 {
                     var old = rd.sharedMaterials; var arr = new Material[Mathf.Max(1, old.Length)];

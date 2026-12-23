@@ -7,15 +7,16 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// details only fit the few non-walkable bank spots, so the water edges get LOW walk-over dressing: green grass tufts,
-    /// reeds at the waterline, pebbles and small flat stones, all under 0.3 m, in irregular groups along the banks and around
-    /// the bridge ends (never a continuous line). The bank line comes from the RENDERED terrain (TrackSurface.RenderY: the
-    /// carved river bed and the widened channels) against the flat water plane. No collider, no sim change, not on roads, not
-    /// under bridge decks, not on steep cliffs. Deterministic (fixed seed). URP Lit with a tiny generated swatch texture (grass /
-    /// reed gradients base -> tip, pebble tones); grass + reeds two-sided without shadow casting, stones cast shadows.
-    /// View only; L02 only (L17 has quay walls).
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                           
+                                                                                                                              
+                                                                                                                           
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                       
+                                                 
+                  
     [DefaultExecutionOrder(98)]
     public class ShoreDressing : MonoBehaviour
     {
@@ -41,7 +42,7 @@ namespace OpenZ
 
         static void OnLoaded(Scene s, LoadSceneMode m)
         {
-            if (!On || !Application.isPlaying || !s.IsValid() || !s.name.StartsWith("L02")) return;
+            if (!On || !Application.isPlaying || !s.IsValid() || (!OzDesert.IsNewScene(s.name) && !s.name.StartsWith("L02") && !s.name.StartsWith("L01"))) return;
             if (I && I.gameObject.scene == s) return;
             var go = new GameObject("ShoreDressing");
             SceneManager.MoveGameObjectToScene(go, s);
@@ -73,7 +74,7 @@ namespace OpenZ
             var W = ZGame.I ? ZGame.I.World : null;
             if (W == null || W.Map.planet == "city") return;
             surf = TrackMarks.I.Surface;
-            float wy = float.NegativeInfinity; Bounds gb = new Bounds(new Vector3(72, 0, -90), new Vector3(144, 1, 180));
+            float wy = float.NegativeInfinity; Bounds gb = new Bounds(new Vector3(W.Map.width, 0, -W.Map.height), new Vector3(W.Map.width * 2, 1, W.Map.height * 2));
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
             {
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy) wy = Mathf.Max(wy, r.bounds.max.y);
@@ -135,7 +136,7 @@ namespace OpenZ
             soft.Emit(root, "SHD_Grass", matSoft, ShadowCastingMode.Off, meshes, made);
             hard.Emit(root, "SHD_Stones", matStone, ShadowCastingMode.On, meshes, made);
             verts = soft.V.Count + hard.V.Count;
-            Debug.Log($"[OpenZ] shore dressing L02: water y {wy:F2}, {bankCells} bank cells, {groups} groups: {tufts} grass tufts, {reeds} reed clumps, " +
+            Debug.Log($"[OpenZ] shore dressing {ZGame.I.level}: water y {wy:F2}, {bankCells} bank cells, {groups} groups: {tufts} grass tufts, {reeds} reed clumps, " +
                       $"{pebbles} pebbles, {stones} flat stones ({verts} v, {made.Count} chunks), all <= {MaxH:F2} m, no collider");
         }
 

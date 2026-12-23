@@ -1,11 +1,14 @@
-// OpenZ/PyroGround: the burning ground surface of the flamer fire of our earlier projects, ported from its napalm ground shader
-// and terrain hook (diffuse x (1 - napalm.a), emissive += napalm.rgb x napalm.a x 5.2). There it is injected into the terrain
-// material; OpenZ draws it as a ground-conforming grid 4 cm over the terrain (Offset -1, no
+// OpenZ/PyroGround (pyro_fire_v2): the burning ground surface of the shooter project's map 12's earlier-project flamer fire, ported from
+// shooter-source/app/desert-v3/runtime/legacy-napalm-shaders.js (NAPALM_GROUND_FUNCTION, v3NapalmSurface) and the terrain hook in
+// napalm-ground.js:28-31 (diffuse x (1 - napalm.a), emissive += napalm.rgb x napalm.a x 5.2).
+// The shooter project's injects this into the terrain material; OpenZ draws it as a ground-conforming grid 4 cm over the terrain (Offset -1, no
 // z-fight) with Blend One OneMinusSrcAlpha, which is exactly dst x (1 - a) + emissive: the same result on the lit ground.
 //  * seeded three-lobe footprint (the same shape that places the tongues), near-black char, a thin hot edge, hot flowing spots
 //    (two scrolling fBm octaves), glowing cracks, and the HDR orange heart sqrt(mask) x (2.1, .65, .02);
 //  * OpenZ: a soft warm glow on the ground around the patch (_OZPatch.z: full when the light budget gave the patch no real light,
+//    faint when a real point light already lights the ground), vertex alpha 0 over open water (shooter-project masks lakes), the shooter project
 //    colour mapped through _LegacyToUrp rows (tools/color_fit.py, ground layer), URP fog.
+// _OZPatch (per patch, MaterialPropertyBlock) = (shooter-project napalmFade.z, seed, glow, fade).
 Shader "OpenZ/PyroGround"
 {
     Properties

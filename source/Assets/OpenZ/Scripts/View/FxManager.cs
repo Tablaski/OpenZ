@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 namespace OpenZ
 {
     /// <summary>
+    /// Port of the shooter project's map 12 `combat-fx.js` (createCombatFX): pooled instanced meshes from combat_fx.glb, the same
     /// emit / step rules (golden-angle bursts, gravity, size envelopes, smoke alpha fades, velocity-aligned sparks and
     /// projectiles) and the same explosion recipe (plan/04 4.1). HDR emissive kinds feed the Bloom. Projectiles fly over the
     /// sim's missile delay and do not explode by themselves: the sim's detonation event triggers Explosion() at that moment.
@@ -17,13 +18,13 @@ namespace OpenZ
         class Slot
         {
             public bool active; public Vector3 pos, vel; public float age, life, scale, gravity, hitDistance, speed, dustOpacity = -1, contactAge = -1, trail;
-            public int serial; public bool grounded, rocketTrail;
+            public int serial; public bool grounded, rocketTrail; public float melt;                  // melt: 1.3 level 7, its share of the way down into lava (OzLavaMelt)
             public float speed2 => vel.sqrMagnitude;
         }
 
         class Pool
         {
-            public string kind; public Mesh mesh; public Material mat; public Slot[] slots; public bool fading, aligned, flat, rubble, streak;
+            public string kind; public Mesh mesh; public Material mat; public Slot[] slots; public bool fading, aligned, flat, rubble, streak; public float rad;
             public Vector3 axis = Vector3.up; public Matrix4x4[] mats = new Matrix4x4[1023]; public float[] alpha = new float[1023];
             public MaterialPropertyBlock mpb = new MaterialPropertyBlock();
         }
@@ -32,7 +33,8 @@ namespace OpenZ
         int serial;
         Camera cam;
         RtsCamera rts;
-        // A pool of point lights (Forward+, no shadows) with a white-hot flash, a warm decay and Perlin flicker.
+                                                                                                                                  
+                                                                                                                              
         class FxLight { public Light l; public float age = 99, life, power, range, flicker, seed; public Color color; public bool flash; }
         readonly List<FxLight> lights = new List<FxLight>();
         const int MaxLights = 28;
@@ -51,7 +53,7 @@ namespace OpenZ
             var lib = Resources.Load<GameObject>("OpenZ/FX/combat_fx");
             var shader = Shader.Find("OpenZ/FxLit");
             if (!lib || !shader) { Debug.LogError("FxManager: combat_fx library or OpenZ/FxLit shader missing"); enabled = false; return; }
-            // kind -> (mesh, capacity), M12 definitions (capacities raised for Zod's 10 shots/s guns)
+            // kind -> (mesh, capacity), combat-fx.js definitions (capacities raised for Zod's 10 shots/s guns)
             var defs = new (string kind, string mesh, int cap)[]
             {
                 ("fire", "FX_Fireball", 192), ("flamepuff", "FX_Smoke", 320), ("core", "FX_Core", 64), ("smoke", "FX_Smoke", 480), ("dark", "FX_DarkSmoke", 240),
@@ -77,13 +79,14 @@ namespace OpenZ
                 if (!meshes.TryGetValue(meshName, out var mc)) { Debug.LogWarning("FX mesh missing " + meshName); continue; }
                 var p = new Pool { kind = kind, mesh = mc.Item1, slots = new Slot[cap] };
                 for (int i = 0; i < cap; i++) p.slots[i] = new Slot();
-                var b = p.mesh.bounds.size; p.axis = b.x >= b.y && b.x >= b.z ? Vector3.right : b.z >= b.y ? Vector3.forward : Vector3.up;
+                var b = p.mesh.bounds.size; p.axis = b.x >= b.y && b.x >= b.z ? Vector3.right : b.z >= b.y ? Vector3.forward : Vector3.up; p.rad = 0.5f * Mathf.Max(b.x, Mathf.Max(b.y, b.z));
                 p.fading = kind == "smoke" || kind == "dark" || kind == "dust" || kind == "pop" || kind == "ring" || kind == "glow" || kind == "fire" || kind == "flamepuff";
                 p.aligned = kind == "spark" || kind == "rocket" || kind == "shell" || kind == "flame" || kind == "bullet" || kind == "bolt" || kind == "bomb";
                 p.flat = kind == "ring"; p.rubble = kind == "stone" || kind == "metal" || kind == "wood";
                 p.streak = kind == "fire" || kind == "spark" || kind == "bullet" || kind == "flame";
                 var mat = new Material(shader) { enableInstancing = true, name = "FX_" + kind };
                 Color baseC = mc.Item2, emis = Color.black, rim = Color.black; float unlit = 0, rimPow = 0, soft = 0;
+                // The shooter project's combat-fx.js gains (core x12, fire x7, spark x12) are tuned for three.js; under our ACES every channel of
                 // those went over 1 and the fireballs and rings read white. Here: saturated colours at low gains (ACES keeps the hue,
                 // Unity ACES also desaturates anything above ~1.0 to pale yellow, so fire keeps an almost pure red/orange hue (tiny green, no blue: ACES keeps it orange even at 1.7, bright enough to beat the sunlit sand) and only the small core really blooms), hot yellow centres with red edges, dark smoke.
                 switch (kind)
@@ -94,21 +97,21 @@ namespace OpenZ
                     case "flamepuff": emis = Lin("#ff7418", 1.25f); rim = Lin("#b81404", 0.8f); rimPow = 1.2f; baseC = Color.black; soft = 0.95f; break;   // soft additive flame (pyro)
                     case "spark": emis = Lin("#ff8a1c", 1.6f); baseC = Color.black; break;
                     case "bullet": emis = Lin("#ffe08a", 2.4f); baseC = Color.black; break;                // hot tracer core, blooms
-                    case "bolt": emis = Lin("#3dff64", 1.8f); baseC = Color.black; break;
+                    case "bolt": emis = Lin("#3dff64", 1.8f); baseC = Color.black; break;                                                      
                     case "pop": emis = Lin("#83c4ff", 1.4f); baseC = Hex("#abd9ff"); break;
                     case "smoke": baseC = Hex("#5c524a"); soft = 0.8f; break;
                     case "dark": baseC = Hex("#231d1a"); soft = 0.8f; break;
-                    case "dust": baseC = Hex("#c89a66"); soft = 1f; break;
+                    case "dust": baseC = OzVolcanic.Dust(Hex("#c89a66")); soft = 1f; break;   // ZGame.Awake makes this object: the level is known
                     case "ring": emis = Lin("#ff7026", 0.75f); baseC = Color.black; unlit = 1; break;
                     case "glow": emis = Lin("#ff8a30", 3.2f); baseC = Color.black; unlit = 1; soft = 1f; break;   // ground flash (additive)
                     case "shell": case "bomb": emis = Lin("#ffb13b", 1.2f); break;
-                    case "stone": baseC = Hex("#9a7650"); break;                                     // glb cream read as white confetti on sand
+                    case "stone": baseC = OzVolcanic.Stone(Hex("#9a7650")); break;                                     // glb cream read as white confetti on sand
                 }
                 baseC.a = 1;
                 mat.SetColor("_BaseColor", baseC); mat.SetColor("_EmissionColor", emis); mat.SetFloat("_Unlit", unlit);
                 mat.SetColor("_RimColor", rim); mat.SetFloat("_RimPower", rimPow); mat.SetFloat("_SoftEdge", soft);
                 if (kind == "ring") p.mesh = ThinRing(p.mesh.bounds.extents.x, 0.9f, 48);
-                if (kind == "glow") { p.mesh = GlowDisc(40, 6); p.flat = true; }
+                if (kind == "glow") { p.mesh = GlowDisc(40, 6); p.flat = true; }   // The shooter project's draws a thin band on the terrain
                 if (p.fading)
                 {
                     mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
@@ -183,19 +186,22 @@ namespace OpenZ
 
         float Ground(float x, float z) => ZGame.I ? ZGame.I.GroundY(x, z) : 0f;
 
+                                                                                                                                     
+        public static System.Action<string, Vector3, float> EmitSeen;
         Slot Emit(string kind, Vector3 pos, Vector3 vel, float life, float scale = 1)
         {
+            EmitSeen?.Invoke(kind, pos, scale);
             if (!pools.TryGetValue(kind, out var p)) return null;
             Slot s = null;
             foreach (var c in p.slots) if (!c.active) { s = c; break; }
             if (s == null) { s = p.slots[0]; foreach (var c in p.slots) if (c.serial < s.serial) s = c; }   // recycle the oldest
             s.active = true; s.pos = pos; s.vel = vel; s.age = 0; s.life = life; s.scale = scale; s.serial = ++serial;
-            s.gravity = 0; s.hitDistance = 0; s.speed = 0; s.dustOpacity = -1; s.contactAge = -1; s.grounded = false; s.rocketTrail = false; s.trail = 0;
+            s.gravity = 0; s.hitDistance = 0; s.speed = 0; s.dustOpacity = -1; s.contactAge = -1; s.grounded = false; s.rocketTrail = false; s.trail = 0; s.melt = 0f;
             Emitted++;
             return s;
         }
 
-        // ------------------------------------------------------------------ effects
+        // ------------------------------------------------------------------ combat-fx.js effects
         /// <summary>Capture aid (editor only): &gt;= 0 pauses the editor this many seconds after the next big explosion.</summary>
         public static float BreakAfterExplosion = -1;
         /// <summary>Capture aid (editor only): pause the editor when Time.time reaches this (set to Time.time + delay).</summary>
@@ -213,21 +219,24 @@ namespace OpenZ
         {
             Exploded?.Invoke(at, strength);
             if (BreakAfterExplosion >= 0 && strength >= 1f) { LastBigExplosion = at; StartCoroutine(BreakLater(BreakAfterExplosion)); BreakAfterExplosion = -1; }
-            if (OpenZFxPlayer.I && OpenZFxPlayer.I.isActiveAndEnabled) { OpenZFxPlayer.I.BlastLegacy(at, strength); return; }
+            if (OpenZFxPlayer.I && OpenZFxPlayer.I.isActiveAndEnabled) { OpenZFxPlayer.I.BlastLegacy(at, strength); return; }   // The shooter project's FX port
             float floor = Ground(at.x, at.z) + 0.20f; at.y = Mathf.Max(at.y, floor);
-            // shock ring and more shake than the literal recipe
+                                                                                                                             
+            // shock ring and more shake than the literal combat-fx.js recipe
             Dust(at, strength * 1.3f);
             float rs = Mathf.Sqrt(strength);
             for (int j = 0; j < 14; j++) { float a = j * 2.399f; var s = Emit(j % 3 != 0 ? "stone" : "metal", at, new Vector3(Mathf.Cos(a) * (2.5f + j % 4) * rs, 6.5f + j % 4 * 1.6f, Mathf.Sin(a) * (2.5f + j % 4) * rs), 3.2f + j % 3 * 0.3f, (0.26f + j % 3 * 0.1f) * rs); if (s != null) s.gravity = 9.81f; }
             for (int j = 0; j < 8; j++) Emit("fire", at + new Vector3(Mathf.Cos(j * 2.4f) * 0.55f * rs, 0.3f + j * 0.12f, Mathf.Sin(j * 2.4f) * 0.55f * rs), new Vector3(Mathf.Cos(j * 2.4f) * 1.9f, 2.2f + j % 3 * 0.4f, Mathf.Sin(j * 2.4f) * 1.9f) * rs, 0.5f + j * 0.06f, (0.95f + j % 4 * 0.14f) * strength);
             Emit("core", at, new Vector3(0, 0.3f, 0), 0.26f, 1.35f * strength);
             Emit("core", at + Vector3.up * 0.4f, Vector3.zero, 0.09f, 2.1f * strength);                     // the first-frames flash that blooms
+                                                                                                                               
             Emit("glow", new Vector3(at.x, Ground(at.x, at.z) + 0.12f, at.z), Vector3.zero, 0.38f, 5.5f * rs);
             for (int j = 0; j < 18; j++) { float a = j * 2.399f; Emit(j % 2 == 0 ? "dark" : "smoke", at + Vector3.up * (j % 3) * 0.3f, new Vector3(Mathf.Cos(a) * (1 + j % 3) * 0.8f, 1.5f + j % 5 * 0.45f, Mathf.Sin(a) * (1 + j % 3) * 0.8f), 1.9f + j % 4 * 0.3f, (0.65f + j % 3 * 0.18f) * strength); }
             for (int j = 0; j < 28; j++) { float a = j * 2.399f; var s = Emit("spark", at, new Vector3(Mathf.Cos(a) * (3.5f + j % 4), 2.5f + j % 5, Mathf.Sin(a) * (3.5f + j % 4)) * rs, 0.5f + j % 5 * 0.12f, 0.6f * strength); if (s != null) s.gravity = 9.81f; }
             Emit("ring", new Vector3(at.x, Ground(at.x, at.z) + 0.07f, at.z), Vector3.zero, 0.6f, 1.15f * strength);
             Scorch(at, 1.1f + 0.8f * strength);
             LightPulse(at, strength);
+                                                                                                                                    
             OpenZFxShake.I?.Impact(at, strength * OpenZFxCatalog.LegacyToM12);
         }
 
@@ -236,8 +245,9 @@ namespace OpenZ
         public void NukeBlast(Vector3 at)
         {
             float floor = Ground(at.x, at.z);
+            // task_camera_shake_check: ONE subtle 2.6 s rumble that eases out, claimed first so the blasts below do not re-kick (OzShakeGate)
             OpenZFxShake.I?.TimedRumble(new Vector3(at.x, floor + 1.5f, at.z), OpenZFxCatalog.ShakeFortRumble, OpenZFxCatalog.ShakeFortRumbleSeconds, "fort_death");
-            OzEndingVignette.Begin(-1);
+            OzEndingVignette.Begin(-1);                                                              // bundle_ending_bugs (10): the ending blast = the tension vignette eases in
             Explosion(new Vector3(at.x, floor + 1.5f, at.z), 3f);
             Emit("ring", new Vector3(at.x, floor + 0.08f, at.z), Vector3.zero, 1.8f, 6.5f);
             Emit("ring", new Vector3(at.x, floor + 0.09f, at.z), Vector3.zero, 1.1f, 3.5f);
@@ -245,7 +255,7 @@ namespace OpenZ
             AddLight(at + Vector3.up * 12f, new Color(1f, 0.6f, 0.28f), 38f, 90f, 2.6f, 0.25f, true);
         }
 
-        /// <summary>demolitionDust: a broad lingering cloud over a collapsed building (8 big puffs, ~3 s).</summary>
+                                                                                                                                  
         public void DemolitionDust(Vector3 at, float width, float depth, float strength = 1f, float opacity = 0.6f, float sizeMul = 1f)
         {
             for (int j = 0; j < 8; j++)
@@ -267,8 +277,11 @@ namespace OpenZ
             if (Random.value < 0.6f) Emit("dark", at + Vector3.up * 0.6f, new Vector3(0.3f, 1.6f, 0.2f), 2.2f, 0.45f * strength);
         }
 
+                                                                                                                               
+        public static System.Action<Vector3, float> DustSeen;
         public void Dust(Vector3 at, float strength = 0.5f)
         {
+            DustSeen?.Invoke(at, strength);
             for (int j = 0; j < 5; j++) { float a = j * 2.399f; var s = Emit("dust", at, new Vector3(Mathf.Cos(a) * 1.7f, 0.4f + j * 0.08f, Mathf.Sin(a) * 1.7f), 1.1f + j * 0.11f, (0.4f + j * 0.09f) * strength); if (s != null) s.dustOpacity = 0.32f; }
         }
 
@@ -278,9 +291,9 @@ namespace OpenZ
             Dust(at, 0.26f * strength);
         }
 
-        /// <summary>breakup(): rubble + smoke burst (rocks, huts, crates).</summary>
-        /// <summary>A rebuilt bridge must not wear the rubble of its own destruction (critic 09:2x): chunks within the radius
-        /// retire at once (the pop-out scale-down plays over the next half second).</summary>
+                                                                                     
+                                                                                                                              
+                                                                                              
         public void ClearRubble(Vector3 at, float radius)
         {
             foreach (var kv in pools)
@@ -293,6 +306,35 @@ namespace OpenZ
                     sl.life = Mathf.Min(sl.life, sl.age + 0.5f);
                 }
             }
+        }
+
+                                                                                                                                              
+                                                                                                                                                     
+        public int ClearChunks()
+        {
+            int n = 0;
+            foreach (var kv in pools)
+            {
+                var p = kv.Value; if (p.kind == "bolt" || p.kind == "bullet") continue;
+                foreach (var sl in p.slots)
+                {
+                    if (!sl.active || !(p.rubble || sl.gravity > 0f)) continue;
+                    sl.life = Mathf.Min(sl.life, sl.age); n++;
+                }
+            }
+            return n;
+        }
+
+        /// <summary>Run 11 check: chunk slots still alive (rubble, or with gravity), the shots' kinds left out.</summary>
+        public int LiveChunks()
+        {
+            int n = 0;
+            foreach (var kv in pools)
+            {
+                var p = kv.Value; if (p.kind == "bolt" || p.kind == "bullet") continue;
+                foreach (var sl in p.slots) if (sl.active && sl.age < sl.life && (p.rubble || sl.gravity > 0f)) n++;
+            }
+            return n;
         }
 
         public void Breakup(Vector3 at, string material, float width, int count = 12, float chunk = 1f)
@@ -310,8 +352,8 @@ namespace OpenZ
 
         public void MuzzleFlash(Vector3 at, bool heavy = false) => MuzzleFlash(at, Vector3.zero, heavy);
 
-        /// <summary>
-        /// (not a ball), plus the flicker light.</summary>
+                                                                                                                             
+                                                           
         public void MuzzleFlash(Vector3 at, Vector3 dir, bool heavy)
         {
             Emit("core", at, Vector3.zero, 0.05f, heavy ? 0.22f : 0.13f);
@@ -327,7 +369,7 @@ namespace OpenZ
 
         public void Bullet(Vector3 from, Vector3 to)
         {
-            if (OpenZFxPlayer.I && OpenZFxPlayer.I.isActiveAndEnabled) { OpenZFxPlayer.I.Shot(from, to); return; }
+            if (OpenZFxPlayer.I && OpenZFxPlayer.I.isActiveAndEnabled) { OpenZFxPlayer.I.Shot(from, to); return; }            // The shooter project's FX port
             var d = to - from; float dist = d.magnitude;
             MuzzleFlash(from, d, false);
             if (dist < 0.01f) return;
@@ -335,25 +377,30 @@ namespace OpenZ
             var s = Emit("bullet", from + d / dist * 0.4f, d / dist * v, Mathf.Max(0.001f, (dist - 0.4f) / v), 0.5f); if (s != null) { s.hitDistance = dist; s.speed = v; }
         }
 
-        /// <summary>
-        /// an instant HDR green core line, a wider glow that lingers a little longer, a green muzzle and impact flash.</summary>
+                                                                                                                             
+                                                                                                                                 
         public void Laser(Vector3 from, Vector3 to)
         {
+            if (ShotLine.Stop(from, to, null, out var wall)) to = wall;                                // bullets_straight: it ends on what its line meets (View/ShotLine.cs)
+            bool over = ShotLine.LastOver;                                                             // shots_over_walls: the line's own material draws over a wall
             var d = to - from; float dist = d.magnitude; if (dist < 0.01f) return;
-            Beam(from, to, 0.09f, 0.16f, new Color(0.35f, 5f, 0.7f));                                // core
-            Beam(from, to, 0.42f, 0.38f, new Color(0.06f, 0.9f, 0.16f));                             // glow trail
+            Beam(from, to, 0.09f, 0.16f, new Color(0.35f, 5f, 0.7f), over);                          // core
+            Beam(from, to, 0.42f, 0.38f, new Color(0.06f, 0.9f, 0.16f), over);                       // glow trail
             Emit("pop", from, Vector3.zero, 0.1f, 0.25f);
             Impact(to, true);
             GreenPulse(to);
         }
 
-        /// <summary>
+        /// <summary>Pyro robots, shooter-project flamethrower look: a dense fire stream, rising embers, a heat glow at the nozzle and
         /// burning ground where it lands.</summary>
         public void Flame(Vector3 from, Vector3 to)
         {
+            if (ShotLine.StopPlain(from, to, null, out var wall)) to = wall;                           // bullets_straight: it ends on what its line meets (View/ShotLine.cs)
             var d = to - from; float dist = Mathf.Max(0.1f, d.magnitude); var dir = d / dist;
-            // critic L02 #7 ("pyro flame = yellow pills"): the fireballs flew at stream speed and the streak stretched them into
-            // capsules. Now: puffs spread along the whole stream, drifting slowly forward and up, growing with distance, plus
+                                                                                                                                               
+                                                                                                                                 
+                                                                                                                              
+                                                                                                       
             for (int j = 0; j < 12; j++)
             {
                 float u = (j + Random.value) / 12f;
@@ -381,7 +428,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ beams (pooled LineRenderers, additive HDR)
         readonly List<(LineRenderer lr, Material m, float life, float age, Color c)> beams = new List<(LineRenderer, Material, float, float, Color)>();
         Shader beamShader;
-        void Beam(Vector3 a, Vector3 b, float width, float life, Color hdr)
+        void Beam(Vector3 a, Vector3 b, float width, float life, Color hdr, bool over = false)
         {
             beamShader ??= Shader.Find("OpenZ/Beam"); if (!beamShader) return;
             int k = beams.FindIndex(x => x.age >= x.life);
@@ -400,6 +447,7 @@ namespace OpenZ
             var e = beams[k];
             e.lr.SetPosition(0, a); e.lr.SetPosition(1, b); e.lr.widthMultiplier = width; e.lr.enabled = true;
             e.m.SetColor("_Color", hdr);
+            e.m.SetFloat("_ZTest", over ? 8f : 4f);
             beams[k] = (e.lr, e.m, life, 0, hdr);
         }
         void StepBeams(float dt)
@@ -438,6 +486,7 @@ namespace OpenZ
         void Scorch(Vector3 at, float size)
         {
             // combatview: ONE scorch system, ScorchDecals (terrain-conforming grid, random size / rotation / variant, soft
+            // edges, shooter-project lifetimes and recycling). The old flat disc half sank into every slope; its list stays empty.
             ScorchDecals.Add(at, size, size < 1.2f ? ScorchKind.Contact : size >= 6f ? ScorchKind.Wreck : ScorchKind.Explosion);
         }
 
@@ -476,10 +525,11 @@ namespace OpenZ
             }
         }
 
+        // task_performance_pass: Graphics.DrawMesh copies the block's values at the call, so one block serves every scorch
         static readonly int ScorchColorId = Shader.PropertyToID("_Color");
         MaterialPropertyBlock scorchMpb;
 
-        // ------------------------------------------------------------------ step + draw
+        // ------------------------------------------------------------------ step + draw (combat-fx.js step())
         void LateUpdate()
         {
             float dt = Time.deltaTime;
@@ -507,11 +557,15 @@ namespace OpenZ
                 if (s.gravity > 0 && !(p.rubble && s.grounded)) s.vel.y -= s.gravity * dt;
                 s.pos += s.vel * dt;
                 if (s.hitDistance > 0 && s.age * s.speed >= s.hitDistance) { s.active = false; Impact(s.pos, p.kind == "bolt"); continue; }
-                if (p.rubble)
-                {
+                if (p.rubble && OzLavaMelt.Live && OzLavaMelt.RubbleStep(ref s.melt, ref s.pos, ref s.vel, ref s.life, s.age, s.scale * p.rad, dt))
+                {   // 1.3 level 7, kit LV5: it touched the lava: it stops tumbling, reddens and goes under (a plain bool read on every other level)
+                    s.grounded = true; if (s.contactAge < 0) s.contactAge = s.age;
+                }
+                else if (p.rubble)
+                {                                                                                                              
                     float floor = Ground(s.pos.x, s.pos.z) + 0.15f;
                     if (s.pos.y < floor && (OpenZFxPlayer.IsWaterTile(s.pos) || OzWaterLanding.OpenWaterAt(s.pos, floor - 0.15f, out _)))   // b27: also the drawn water over a land tile (the widened river, the water under a destroyed bridge, a ravine stream)
-                    {   // critic L02 #12 ("bridge debris floats for 10 s"): over water a chunk splashes once, sinks and is gone
+                    {                                                                                                           
                         if (!s.grounded) { s.grounded = true; s.life = Mathf.Min(s.life, s.age + 1.3f); if (s.contactAge < 0) s.contactAge = s.age; OzWaterLanding.Splash(new Vector3(s.pos.x, floor - 0.1f, s.pos.z), OzWaterSize.Small, "rubble chip", Mathf.Abs(s.vel.y)); }   // b27: the shared water landing rule (a few small splashes and plops for a whole burst)
                         s.vel = new Vector3(s.vel.x * 0.2f, -0.8f, s.vel.z * 0.2f);
                     }
@@ -541,7 +595,7 @@ namespace OpenZ
                 {
                     float k = Mathf.Min(s.contactAge >= 0 ? s.contactAge : s.age, 1f);
                     rot = Quaternion.Euler(s.serial * 0.23f * k * Mathf.Rad2Deg, s.serial * 0.17f * k * Mathf.Rad2Deg, s.serial * 0.09f * k * Mathf.Rad2Deg);
-                    scale *= PopOut.DebrisScale(s.age, s.life);
+                    scale *= PopOut.DebrisScale(s.age, s.life);                                    // combatview: shooter-project debrisPopScale (+12 %, out in .5 s)
                 }
                 if (p.aligned && s.vel.sqrMagnitude > 0.001f) rot = Quaternion.FromToRotation(p.axis, s.vel.normalized);
                 var sc = p.flat ? new Vector3(scale, 1, scale) : Vector3.one * Mathf.Max(0.001f, scale);
@@ -556,6 +610,7 @@ namespace OpenZ
                     sc = Vector3.Scale(sc, Vector3.one + axis * (stretch - 1f));
                 }
                 p.mats[count] = Matrix4x4.TRS(s.pos, rot, sc); p.alpha[count] = a;
+                if (s.melt > 0f) OzLavaMelt.RubbleDraw(p.mesh, ref p.mats[count], s.melt, s.scale * p.rad);
                 if (++count == 1023) { Flush(p, count); count = 0; }
             }
             if (count > 0) Flush(p, count);
@@ -564,14 +619,14 @@ namespace OpenZ
         void Flush(Pool p, int count)
         {
             if (p.fading) p.mpb.SetFloatArray("_Alpha", p.alpha); else p.mpb.Clear();
-            Graphics.DrawMeshInstanced(p.mesh, 0, p.mat, p.mats, count, p.mpb, ShadowCastingMode.Off, false);
+            if (SystemInfo.supportsInstancing) Graphics.DrawMeshInstanced(p.mesh, 0, p.mat, p.mats, count, p.mpb, ShadowCastingMode.Off, false);   // no instancing (no graphics): skip, never throw
         }
 
-        /// <summary>
+        /// <summary>bundle_exe2_repair_station DV62: one weld burst on a vehicle on the repair pad: a white-hot core, a short spray of
         /// orange sparks that fall and bounce off (gravity), and a blue-white arc flicker light on the hull and the ground.</summary>
         public void WeldSparks(Vector3 at, Vector3 outward, float strength = 1f)
         {
-            Emit("core", at, Vector3.zero, 0.07f, 0.3f * strength);
+            Emit("core", at, Vector3.zero, 0.07f, 0.3f * strength);                                 // bundle_exe2_repair_station rest: 0.16 -> 0.3 (did not read)
             int n = 5 + (int)(4 * strength);
             for (int j = 0; j < n; j++)
             {

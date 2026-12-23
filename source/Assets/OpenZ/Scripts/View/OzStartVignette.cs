@@ -5,12 +5,13 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// A soft cinematic vignette (URP Vignette override, 0.33, smooth, black) on a runtime global volume of its own
-    /// (the OpenZ_PostFX asset is never modified) during the level-start fly-by (Zod's briefing) / mission banner; the moment the
-    /// player gets control (ZodBriefing hands over, else OpenZHud.ControlAt = the HUD entrance) it eases to 0 over 1.5 s and the
-    /// volume is removed. Never on during normal play.
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                                 
+                                                       
+                  
     public class OzStartVignette : MonoBehaviour
     {
         public static float Intensity = 0.33f, FadeSeconds = 1.5f;
@@ -33,7 +34,14 @@ namespace OpenZ
             bornAt = OzMotion.Now; GoneAt = -1f;
             profile = ScriptableObject.CreateInstance<VolumeProfile>(); profile.name = "OZ_StartVignette (runtime)";
             var v = profile.Add<Vignette>(true);
-            v.intensity.Override(Intensity); v.smoothness.Override(0.85f); v.color.Override(Color.black); v.rounded.Override(false);
+            var game = FindFirstObjectByType<ZGame>();
+            bool desertBrief = game && OzDesert.IsNew(game.level);
+            if (desertBrief)
+            {
+                var morning = profile.Add<ColorAdjustments>(false);
+                morning.postExposure.Override(.62f);
+            }
+            v.intensity.Override(desertBrief ? .21f : Intensity); v.smoothness.Override(0.85f); v.color.Override(Color.black); v.rounded.Override(false);
             vol = gameObject.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 100f; vol.weight = 1f; vol.sharedProfile = profile;
             Weight = 1f;
             Debug.Log($"[OpenZ] level-start vignette on ({Intensity:0.00}), fades {FadeSeconds:0.0} s after the player gets control");
@@ -46,7 +54,7 @@ namespace OpenZ
             {
                 // the player gets control when Zod's level-start fly-by briefing hands over (sim, input + HUD back); without a
                 // briefing (skipped / off / bot match) when the HUD entrance starts after the mission banner
-                if (ZodBriefing.BriefingActive) { sawBriefing = true; return; }
+                if (ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive) { sawBriefing = true; return; }
                 bool control = sawBriefing || (now - bornAt > 1.2f && OpenZHud.ControlAt >= bornAt - 0.5f && now >= OpenZHud.ControlAt);
                 if (control || now - bornAt > 40f) { fadeFrom = now; Debug.Log($"[OpenZ] level-start vignette: player has control {now - bornAt:0.0} s after the level start ({(sawBriefing ? "briefing handed over" : "HUD entrance")}), easing out over {FadeSeconds:0.0} s"); }
                 return;

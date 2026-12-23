@@ -3,19 +3,19 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// OpenZ deviation DV103 (version 1.1, walking round rocks). Zod plans the path of a unit that carries explosives (a Tough, a
-    /// robot with grenades, a vehicle with a missile gun) on the grid on which destroyable rocks are open ground
-    /// (zpath_finding.cpp:810-900, the "no rocks" grids), and the unit blasts every rock that stands on that line or path when it
-    /// bumps into it (zobject.cpp:3716-3747), even when the rock only clips a corner and the way round is hardly longer.
-    /// With DV103, when such a unit's path or straight line runs through a destroyable rock, its way round on the normal grid is
-    /// measured too; when the way round exists and is at most RockRatio times as long AND at most RockExtra px longer, the unit
-    /// walks or drives round (it plans on the normal grid); otherwise (no way round, or clearly longer) it blasts as in Zod.
-    /// The choice is kept for the same goal for RockKeep s (no change of mind while it walks). Lengths are geometric (tile steps,
-    /// 16 px a side, 22.6 px a diagonal, each step weighted by its ground as Zod's search weighs it: a road shorter, water longer),
-    /// measured by the rule's own small search; Zod's own search is not touched.
-    /// Every team alike. Off (Zod exact, the parity rows): Zod's choice exactly.
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                 
+                                                                                                                                  
+                                                                                                                         
+                                                                                                                                 
+                                                                                                                                
+                                                                                                                             
+                                                                                                                                  
+                                                                                                                                    
+                                                                                 
+                                                                                 
+                  
     public sealed partial class ZPathing
     {
         /// <summary>DV103: the way round is taken when it is at most this many times as long as the way through the rocks ...</summary>
@@ -29,8 +29,8 @@ namespace OpenZ.Sim
 
         readonly Dictionary<int, (int gx, int gy, bool round, double until)> rockChoice = new Dictionary<int, (int, int, bool, double)>();
 
-        /// <summary>DV103: the "has explosives" argument of the unit's path search (Zod: HasExplosives()). False = plan on the normal grid
-        /// (rocks are walls): the way round.</summary>
+                                                                                                                                           
+                                                       
         public bool PlansThroughRocks(ZObject o, int sx, int sy, int ex, int ey)
         {
             bool zod = o.HasExplosives();

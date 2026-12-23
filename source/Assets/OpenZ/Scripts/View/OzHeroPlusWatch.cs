@@ -5,19 +5,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K442 Play watch: ALAN &amp; BRAD +15 % hit points and damage on top of DV112 (rule DV133, Sim/ZHeroSquad.K442.cs). Started from the menu
-    /// OpenZ/V1.1/Hero Squad: K442 Watch (Level 16, Play) (Editor/OzV11HeroK442Count.cs) in Level 16, any time. It only reads the running game
-    /// (no input, no order, no picture) and judges at once:
-    ///  W1 the rules at work as the game set them (DV108, DV112 and DV133 on) and the hero robots of the level found;
-    ///  W2 every hero on foot has the new full health (a grunt's x 3, x 1.20, x 1.15, each rounded half up: 4476), DV112's range and the shot
-    ///     pause unchanged;
-    ///  W3 the live table gives the new hits: the strong shot on a grunt and on a hull, and a thrown grenade of theirs with the grenade rule as
-    ///     the game set it (direct and area hit), each DV112's number x 1.15.
-    /// Then, as information only, for up to 5 minutes: the self-repair rate of a hurt hero on foot (wanted: 20 % of his full health a minute),
-    /// measured over 20 s of steady repair. Output: <see cref="Folder"/> (the work tree's records, milestones/heroes_stronger_k442, found
-    /// upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                                
+                                                                                                                                               
+                                                            
+                                                                                                                      
+                                                                                                                                              
+                            
+                                                                                                                                                
+                                                                              
+                                                                                                                                               
+                                                                                                                                          
+                                       
+                  
     public sealed class OzHeroPlusWatch : MonoBehaviour
     {
         public static string Report = "idle";

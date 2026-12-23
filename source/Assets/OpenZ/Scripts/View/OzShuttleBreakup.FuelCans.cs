@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The shuttle's break-up throws the rocket fuel cans out of its hull (a little joke, view only; the cans: OzFuelCan.cs). Called
-    /// once at the end of <see cref="Break"/> (every death: in the air, on the ground, the dropped ship hitting the ground), after the
-    /// pieces were launched: 5 to 10 cans (a seeded pick per death), each at a place inside the hull (the middle of the broken pieces'
-    /// box, in the ship's own frame), each thrown out of the blast's middle along its own way from there, with the speed of a light
-    /// piece of this very break (a leg, a shard, a dome half, an engine pod or the ramp leaf, picked by the same seed: whatever throws
-    /// those, throws the cans), a little faster and spinning hard; a piece not moving yet (launched a moment later) gives the break's
-    /// own light-piece throw instead. They go with the wreck: the pieces' own wreck time.
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                      
+                                                                                          
+                  
     public sealed partial class OzShuttleBreakup
     {
         static readonly List<Vector3> canAt = new List<Vector3>(), canVel = new List<Vector3>(), canSpin = new List<Vector3>();

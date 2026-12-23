@@ -1,11 +1,11 @@
-// OpenZ/NightPool: projected light pool, the budget's impostor for a night light that has no real Light this frame
-// (URP 17, camera depth texture, no normals). The renderer is a unit cube (NightMeshes.Cube, -0.5..0.5) placed and
-// scaled over the lit footprint (x/z = the pool ellipse, y = the height band it may light). Every pixel of the scene
-// behind the cube is reconstructed from the depth buffer and lit when it falls inside the ellipse, so the pool drapes
-// over sand, roads, kerbs, rubble and units like a real light. Two passes:
-//   "PoolLight" (UniversalForward): Blend DstColor One -> dst * (1 + light): albedo-correct brightening
-//   "PoolGlow"  (SRPDefaultUnlit):  Blend One One      -> a faint additive glow so black ground still shows the pool
-// Per renderer (MaterialPropertyBlock): _Color (HDR light colour x intensity x switch level, x (1 - real light share)).
+                                                                                                                   
+                                                                                                                   
+                                                                                                                     
+                                                                                                                      
+                                                                           
+                                                                                                        
+                                                                                                                     
+                                                                                                                        
 Shader "OpenZ/NightPool"
 {
     Properties
@@ -61,9 +61,10 @@ Shader "OpenZ/NightPool"
             float r = length(op.xz) * 2.0;                                   // 0 centre .. 1 ellipse edge
             half fall = saturate((1.0 - r) / max(_Softness, 1e-3));
             fall = fall * fall * (3.0 - 2.0 * fall);
-            half band = 1.0 - smoothstep(0.5 - _HeightFade, 0.5, a.y);       // fade at the top / bottom of the band
-            // bank walls) keep only _WallLight, and the pool fades with the vertical distance from its plane instead of
-            // lighting a whole wall evenly from top to bottom. Normal from the depth-reconstructed position's derivatives.
+            half band = 1.0 - smoothstep(0.5 - _HeightFade, 0.5, a.y);                                              
+                                                                                                                            
+                                                                                                                        
+                                                                                                                           
             if (dot(n, _WorldSpaceCameraPos - wp) < 0) n = -n;
             half up = saturate(n.y);
             half facing = lerp(_WallLight, 1.0, up * up);

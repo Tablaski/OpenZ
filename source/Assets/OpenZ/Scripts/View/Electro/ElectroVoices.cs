@@ -5,23 +5,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The Electrobot speaks his OWN select / move / attack / running-gag lines even when unit_voices_v1 is not in the
-    /// project. Three one-line hooks in AudioDirector (fx\patches\edits_fx.py):
-    /// <list type="bullet">
-    /// <item>SelectionVoice's classic generic branch asks <see cref="Select"/> first: the speaker Zod picked is an Electrobot -> his
-    /// vo_select_x_electrobot pool ("Electrobot! Fully charged!" ...), the 3rd+ quick click on the same Electrobot -> the running gag
-    /// vo_idle_x_electrobot ("Keep clicking! You'll get a shock!" ...). Robots with a Plural name keep Zod's 50 % type line; the
-    /// Electrobot has none, so he always speaks his own.</item>
-    /// <item>PollInput tells <see cref="Ordered"/> about an accepted order (before the classic order line), and the static
-    /// AudioDirector.Say routes (<see cref="Route"/>) that frame's classic vo_order_ack / vo_order_attack to his
-    /// vo_order_x_electrobot_move / _attack pools when the order's speaker (a random selected unit, like the selection voice) is an
-    /// Electrobot. "No way!" stays classic.</item>
-    /// </list>
-    /// When unit_voices_v1 is live AND knows the Electrobot (UnitVoices.Types contains "electrobot": fx\apply.py's optional edit), its
-    /// UvSelect / UvOrder own these pools (their 60 % share, the gag after 4 clicks, the channel rules) and this fallback stays silent,
-    /// so nothing is said twice. Every line still goes through AudioDirector.Say (SayImpl: a speaking line is never cut). View only.
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                                                                  
+                                                                                
+                            
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                 
+                                                                
+                                                                                                                           
+                                                                                                                 
+                                                                                                                                    
+                                                   
+               
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                     
+                  
     public static class ElectroVoices
     {
         public static bool Enabled = true;
@@ -32,7 +33,7 @@ namespace OpenZ
         public static int GagFromClick = 3;
 
         static int checkedUv; static bool uvOwns;
-        /// <summary>true when unit_voices_v1 is compiled in and lists "electrobot" in UnitVoices.Types (it then owns his pools).</summary>
+                                                                                                                                           
         public static bool UnitVoicesOwnHim
         {
             get
@@ -58,7 +59,7 @@ namespace OpenZ
         public static int SelectLines { get; private set; }
         public static int OrderLines { get; private set; }
 
-        /// <summary>AudioDirector.SelectionVoice, the classic generic branch (u = the speaker Zod picked). true = the Electrobot spoke.</summary>
+                                                                                                                                                  
         public static bool Select(ZObject u)
         {
             if (!Enabled || u == null || !u.IsElectrobot || UnitVoicesOwnHim) return false;
@@ -82,7 +83,7 @@ namespace OpenZ
             orderElectro = u != null && u.IsElectrobot;
         }
 
-        /// <summary>AudioDirector.Say: this frame's classic order line of an Electrobot's order becomes his own pool.</summary>
+                                                                                                                                
         public static string Route(string id)
         {
             if (!orderElectro || orderFrame != Time.frameCount || id == null) return id;

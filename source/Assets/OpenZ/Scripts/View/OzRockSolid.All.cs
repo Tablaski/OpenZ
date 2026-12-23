@@ -4,42 +4,42 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1, items 331 + 332: the rocks are solid for EVERY big falling piece, not only for the fort cannon's (OzRockSolid.cs):
-    /// <list type="bullet">
-    /// <item>bodies of physics (vehicle wreck pieces and gun bases, the flipped hull, robot bodies, the heavy chunks of a building, the
-    /// shuttle's pieces and its crew, the radar dish) meet the rock colliders of OzRockSolid (the drawn shapes, layer <see cref="Layer"/>)
-    /// through <see cref="OzRockBody"/>: only bodies whose longest side is at least <see cref="OzRockBody.BigM"/> and only when a rock lies
-    /// within their reach; the rocks round a moving body are switched on (<see cref="ArmAround"/>) and off again when it rests;</item>
-    /// <item>scripted landings move off the rocks: a tank's or a gun's turret (<see cref="TurretLanding"/>), a robot thrown by a blast when
-    /// the ragdolls are used up (<see cref="BodyLanding"/>), a felled level 16 tree (<see cref="TreeAway"/>); a landing that touches no
-    /// rock stays exactly where it was drawn;</item>
-    /// <item>every rock part is built once per level, one at a time in a small time budget from the level's start
-    /// (<see cref="Prebuild"/>), so a break never waits for a build; after that a rock is only switched on and off.</item>
-    /// </list>
-    /// Small chips (rock bits, sandbags, small concrete chunks, tyres, shards) stay as they are. View only, no rule changes.
-    /// Switch: <see cref="AllBigDebris"/> (off = only the fort cannon's pieces, as before).
-    /// </summary>
+                 
+                                                                                                                                       
+                            
+                                                                                                                                        
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                        
+                                                     
+                                                                                                                  
+                                                                                                                           
+               
+                                                                                                                             
+                                                                                            
+                  
     public sealed partial class OzRockSolid
     {
         /// <summary>Off = only the fort cannon's pieces and the fallen fort's chunks meet the rocks (the turret, body and tree landings as
         /// drawn): everything else as before.</summary>
         public static bool AllBigDebris = true;
-        /// <summary>Build every rock part's collider from the level's start, in at most <see cref="BuildBudgetMs"/> a frame (off: built when
-        /// a body comes near, the nearest at once).</summary>
+                                                                                                                                             
+                                                              
         public static bool Prebuild = true;
         public static float BuildBudgetMs = 0.6f, PrebuildAfter = 2f;
         /// <summary>Fallback switch (see the kit's notes): the layer table lets every body of the light debris layer meet the switched-on
         /// rocks (small chips too), for an engine where a collider's include does not decide the pair.</summary>
         public static bool AllLightDebris = false;
-        /// <summary>A turret lands at most this far (m) from the place the rules drew, inside the rules' debris blast (5 m radius); the
-        /// drawn landing blast (its fireball, dust and scorch) follows the moved turret (<see cref="TurretBlastAt"/>).</summary>
+                                                                                                                                        
+                                                                                                                                 
         public static float TurretMaxMove = 4f;
-        /// <summary>Only when no free place lies within <see cref="TurretMaxMove"/> (a wide rock block): the farthest a turret lands from the
-        /// rules' place (m).</summary>
+                                                                                                                                              
+                                       
         public static float TurretMaxMoveFar = 10f;
-        /// <summary>A turret's arc may rise to this share of its drawn height (at most <see cref="TurretApexMax"/> m) to clear a rock it would
-        /// pass through.</summary>
+                                                                                                                                               
+                                   
         public static float TurretApexMore = 2f, TurretApexMax = 12f;
         /// <summary>The ball (radius, m) a flying turret's body is tested as along its arc.</summary>
         public static float TurretArcBallM = 1.5f;
@@ -132,8 +132,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>OzRockDebris, every frame: queued rock parts are built, nearest first, while the frame's budget lasts; then (with
-        /// <see cref="Prebuild"/>, from <see cref="PrebuildAfter"/> s into the level) the parts not built yet, one rock after the other.</summary>
+                                                                                                                                      
+                                                                                                                                                   
         internal static void BuildStep()
         {
             if (!AllOn) return;
@@ -201,8 +201,8 @@ namespace OpenZ
             return OzStaticSolid.Disc(c, r, margin);                                                              // items 331 + 332: nor on a gun or a building
         }
 
-        /// <summary>What a ball of radius `r` flying the arc from → to (apex `apex` over the straight line) touches between `k0` and `k1` of
-        /// its flight (`n` samples): a standing rock part's drawn box (+ `margin`), or null.</summary>
+                                                                                                                                             
+                                                                                                       
         static string ArcRock(Vector3 from, Vector3 to, float apex, float k0, float k1, int n, float r, float margin)
         {
             for (int s = 0; s < n; s++)
@@ -224,7 +224,7 @@ namespace OpenZ
             return null;
         }
 
-        /// <summary>A moved place must not lie in a building's or a gun's map footprint either (+ `margin`), nor in open water.</summary>
+                                                                                                                                          
         static bool PlaceFree(ZWorld w, Vector3 c, float r, float margin)
         {
             if (OzWaterLanding.OpenWaterAt(c, out _)) return false;
@@ -263,12 +263,12 @@ namespace OpenZ
             return any ? far : fallback;
         }
 
-        // ------------------------------------------------------------------ the tank / gun turret (UnitView.TossTurret)
-        /// <summary>UnitView.TossTurret, after the arc's numbers are set: a turret whose landed body (a disc of its reach from its pivot, along
-        /// its short skid) would touch a rock's drawn shape, or whose arc would pass through a rock, lands on the nearest free place within
-        /// <see cref="TurretMaxMove"/> m of the rules' debris point (rings of 1 m, 30 deg apart; never into water, a building or a gun; only
-        /// when none lies that near, up to <see cref="TurretMaxMoveFar"/> m); an arc that only clips a rock with the landing free rises
-        /// instead. The rules' own debris blast stays where they put it; its drawn blast follows the turret (<see cref="TurretBlastAt"/>).</summary>
+                                                                                                                         
+                                                                                                                                                
+                                                                                                                                            
+                                                                                                                                             
+                                                                                                                                        
+                                                                                                                                                     
         public static void TurretLanding(int unitId, Transform turret, Vector3 from, ref Vector3 to, ref float apex)
         {
             if (!AllOn || !turret || OzWaterLanding.OpenWaterAt(to, out _)) return;
@@ -388,12 +388,12 @@ namespace OpenZ
             return ArcRock(from, to, apex, 0.15f, 0.97f, 10, Mathf.Min(TurretArcBallM, r * 0.6f), 0.2f);   // its body along the arc (the barrel's sweep left out)
         }
 
-        // ------------------------------------------------------------------ a robot thrown by a blast, scripted (UnitView, Death.Airborne)
-        /// <summary>UnitView.Die, the scripted blast fall (the ragdolls are used up): a body whose lying place would touch a rock's drawn
-        /// shape, or whose flight would pass through a rock, lands nearer along its way (0.5 m steps, down to 0.4 m), else turned off its way
-        /// (15 deg steps, then as far as <see cref="BodyMaxLandM"/>); `away` follows a turn. The lying place: the body along its way from half its height behind the landing to its
-        /// full height past it (0.5 m of clear air each side), and round the landing as far as half its height (it may lie turned).
-        /// A landing that touches no rock is kept.</summary>
+                                                                                                                                            
+                                                                                                                                          
+                                                                                                                                              
+                                                                                                                                                                                    
+                                                                                                                                    
+                                                             
         public static Vector3 BodyLanding(Vector3 from, Vector3 to, float airH, float height, ref Vector3 away)
         {
             if (!AllOn) return to;
@@ -455,10 +455,10 @@ namespace OpenZ
             return ArcRock(from + Vector3.up * 0.9f, land + Vector3.up * 0.4f, airH, 0.1f, 0.9f, 8, 0.45f, 0.1f);
         }
 
-        // ------------------------------------------------------------------ a felled level 16 tree (OzTreeFall)
-        /// <summary>OzTreeFall.OnBroken: a tree whose lying trunk (from its stump to its tip, 0.4 m thick) or crown (radius `crown` round
-        /// 0.72 of its height) would lie in a rock's drawn shape falls turned by the least turn that clears every rock (10 deg steps, at most
-        /// <see cref="TreeMaxTurn"/>, never back toward the hit); none clear: as drawn. A fall that touches no rock keeps its way.</summary>
+                                                                                                                 
+                                                                                                                                          
+                                                                                                                                              
+                                                                                                                                             
         public static Vector3 TreeAway(Vector3 foot, Vector3 away, float height, float crown, float cut)
         {
             if (!AllOn || away.sqrMagnitude < 1e-4f) return away;

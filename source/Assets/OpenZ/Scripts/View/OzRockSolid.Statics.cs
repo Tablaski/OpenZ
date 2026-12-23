@@ -3,20 +3,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1, items 331 + 332 for the guns and the buildings (with OzStaticSolid.cs): a tossed turret whose landing lies in a gun or a
-    /// building and that finds no free place within <see cref="TurretMaxMoveFar"/> m (a turret thrown off a fort's tower that would come
-    /// down inside the fort, a gun between factories) looks a little farther out, up to <see cref="TurretStaticFarM"/> m, first for the
-    /// whole turret, then for its core (as the rock search does), so it lies beside the building instead of inside it.
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                       
+                  
     public sealed partial class OzRockSolid
     {
-        /// <summary>The farthest a turret moves (m) when a gun or a building is in its way and nothing nearer is free.</summary>
+                                                                                                                                 
         public static float TurretStaticFarM = 16f;
-        /// <summary>Turret landings moved this farther search (a gun or a building in the way).</summary>
+                                                                                                          
         public static int TurretStaticFar;
 
-        /// <summary>TurretLandingCore, before a landing is kept: the farther search (only when guns and buildings are solid). True = moved.</summary>
+                                                                                                                                                      
         static bool TurretLandingFar(Vector3 from, ref Vector3 to, ref float apex, float r, Vector3 dir, Vector3 drawn, string why)
         {
             if (!OzStaticSolid.On) return false;

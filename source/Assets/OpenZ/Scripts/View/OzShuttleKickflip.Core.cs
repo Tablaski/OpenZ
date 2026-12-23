@@ -2,39 +2,39 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K344, the shuttle's kickflip (an easter egg, view only): the plain part, shared by the game (View/OzPlayableShuttle.Kickflip.cs),
-    /// the counted check (Editor/OzShuttleKickflipCount.cs) and the kit's headless runner. No engine type, no random draw, no clock of its
-    /// own (the caller hands in the seconds), nothing allocated per frame. The rules never know about it.
-    /// <list type="bullet">
-    /// <item>THE GESTURE (<see cref="OzKickflipGesture"/>): two plain order clicks (the right button that gives a move) within
-    /// <see cref="OzKickflipGesture.DoubleSec"/> s of real time, within <see cref="OzKickflipGesture.DoublePx"/> px (x the screen's UI
-    /// scale) of each other on screen and <see cref="OzKickflipGesture.DoubleM"/> m on the ground; neither a Shift queue click nor a
-    /// nearest-only (Z) order. Each shuttle that was in BOTH clicks' selections is told "double"; every other one "single". A third
-    /// click starts over (never a second double).</item>
-    /// <item>FAR: the ship's own line point to the goal the order gave it at least <see cref="OzKickflipState.FarM"/> m (about 8 s of
-    /// cruise at its top speed); nearer = nothing at all.</item>
-    /// <item>THE CURVE (<see cref="OzKickflipCurve"/>, 2.5 s; round 2: longer and bigger than the first round's 1.45 s in place): a pop
-    /// (the nose up 12 degrees, peak at 0.45 s, gone by 1.2 s; a hop of 0.8 m up and down over the whole flip), then ONE full roll round
-    /// the long axis from 0.32 s to 2.5 s whose rate rises quickly and eases out slowly (shape 20u^3 - 45u^4 + 36u^5 - 10u^6: the fastest
-    /// turn at 40 %, rate AND acceleration 0 at both ends, so the angle, its rate and its acceleration never step). With the roll the
-    /// hull's middle swings round its line like a barrel roll (<see cref="OzKickflipCurve.Arc"/>: out 3.2 m to the side of the rising
-    /// pod, 4.8 m up as it turns over the top upside down, across 3.2 m to the other side, home as it levels), all while the ship flies on
-    /// along its way at its cruise speed. The main jets flare at the pop and at the catch.</item>
-    /// <item>THE STATE (<see cref="OzKickflipState"/>): armed by a far double click; it starts only in the steady cruise (at cruise
-    /// height, at least 60 % of its top speed with almost no acceleration, no turn, no strafe, no fire at it, not braking, the lean, bank
-    /// and nose settled for 0.3 s, enough way left to finish before the planned stop, the ship on screen); ONE flip per order. A
-    /// strafe, a hit, fire at it, a turn or a new order (a goal more than 24 m away in the pop) before the roll has begun: the pop eases back to level (0.6 s); once the roll
-    /// has begun it rolls on to the end. The cruise ending under it (the descent, a hover turn, the height lost): it eases to the nearer
-    /// level (back to 0 before a quarter turn, on to 360 after) in 0.7 s. Every way out is a quintic from the angle, rate and
-    /// acceleration it has: nothing ever snaps.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                          
+                            
+                                                                                                                               
+                                                                                                                                       
+                                                                                                                                     
+                                                                                                                                    
+                                                         
+                                                                                                                                      
+                                                                 
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                                           
+                                                                                                  
+                                                                                                                                    
+                                                                                                                                          
+                                                                                                                                 
+                                                                                                                                                                              
+                                                                                                                                         
+                                                                                                                              
+                                                       
+               
+                  
     public static class OzKickflipCurve
     {
         /// <summary>The flip's length (s), the roll's start (s), the pop's length (s), its nose-up peak (deg), the hop's peak (m).</summary>
-        public const double TotalSec = 2.5, RollStartSec = 0.32, PitchSec = 1.2, PitchPeakDeg = 12.0, HopPeakM = 0.8;
-        /// <summary>Round 2, the barrel roll's arc round the line (m): out to the side (at a quarter turn) and up (upside down), see <see cref="Arc"/>.</summary>
+        public const double TotalSec = 2.5, RollStartSec = 0.32, PitchSec = 1.2, PitchPeakDeg = 12.0, HopPeakM = 0.8;                                                                                           
+                                                                                                                                                                  
         public const double ArcSideM = 3.2, ArcRiseM = 4.8;
         /// <summary>The main jets' flare: at the pop (0 .. PopFlareSec) and at the catch (from TotalSec - CatchLeadSec for CatchFlareSec,
         /// peak CatchFlarePeak); the effects run on CatchTailSec after the pose is level again.</summary>
@@ -172,7 +172,7 @@ namespace OpenZ
         /// the main jets' flare (0..1); the attitude jets (-1..1: + = the +x side's bottom port and the -x side's top port fire, - = the
         /// other pair; its size = the roll's acceleration over its peak).</summary>
         public double RollDeg, RollRate, RollAcc, PitchUpDeg, HopM, Flare, Puff;
-        /// <summary>Round 2: the arc this frame (m): the hull's middle out to the level ship's +x side, and up (<see cref="OzKickflipCurve.Arc"/>).</summary>
+                                                                                                                                                              
         public double SideM, RiseM;
         /// <summary>The pose or its effects are on this frame.</summary>
         public bool Active;
@@ -182,10 +182,10 @@ namespace OpenZ
 
     public enum OzKickflipPhase { Idle = 0, Armed = 1, Flip = 2, Settle = 3 }
 
-    /// <summary>One ship's flip (see <see cref="OzKickflipCurve"/> for the whole story).</summary>
+                                                                                                   
     public sealed partial class OzKickflipState                                                               // K411: + View/OzShuttleKickflip.Luck.cs (the flip by itself)
     {
-        /// <summary>The nearest goal that is "far" (m), the steady hold before it starts (s), the way it keeps in hand past the flip (s).</summary>
+                                                                                                                                                    
         public static double FarM = 30.0, SteadyHoldSec = 0.3, MarginSec = 0.35;
         /// <summary>The steady cruise: share of the top speed, acceleration share, turn rate (deg/s), bank, strafe lean, nose (deg), pads
         /// over the ground (m). A turn faster than SoftTurnDeg during the pop is a soft event.</summary>
@@ -194,10 +194,10 @@ namespace OpenZ
         /// the turn from which it rolls on to 360 then, the pads' height under which the cruise counts as over (m), the longest it stays
         /// armed while the ship has not taken off (s).</summary>
         public static double AbortSec = 0.75, WrapSec = 0.9, WrapOnShare = 0.25, HardFeetM = 6.0, ArmedGroundMaxSec = 60.0;
-        /// <summary>A goal that moves no farther than this (m) is the same order; farther = a new order (a new click on the map always
-        /// counts as one). RetargetM in the pop (a new order there eases it back); ArmedRetargetM while it waits for the steady cruise: the
-        /// rules may move a new goal to the nearest free landing spot round the ordered point when another ship holds that one (K338: rings
-        /// out to ZObject.ShuttleClaimReachM = 45 m), which is still the order that was double-clicked (review K344: 24 m lost those flips).</summary>
+                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                                       
         public static double RetargetM = 24.0, ArmedRetargetM = 48.0;
         public const int EvPop = 1, EvRoll = 2, EvPuffUp = 4, EvPuffDown = 8, EvCatch = 16, EvStart = 32, EvEnd = 64, EvAbort = 128, EvArmed = 256, EvDisarmed = 512, EvWrap = 1024;
 
@@ -222,17 +222,17 @@ namespace OpenZ
 
         public OzKickflipState(int id = 0) { Id = id; }
 
-        /// <summary>A plain order click this ship took part in. dbl = the second click of a double click; took = the rules' goal is now this
-        /// click's (clamped) point; distM = the ship's line point to that goal; (gx, gy) = the goal. A single click whose goal is the armed
-        /// (or waiting) one again, within <see cref="OzKickflipGesture.DoubleM"/> m (the third click of a triple click, the destination
-        /// clicked once more), is the same order: it stays armed (review K344: a triple click lost the flip).</summary>
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                        
+                                                                                                                        
         public int Click(bool dbl, bool took, double distM, int gx, int gy)
         {
             if (!dbl)
             {
                 if (pending && !(took && Near(gx, gy, pendX, pendY))) pending = false;
                 if (Phase == OzKickflipPhase.Armed && !(took && Near(gx, gy, ArmX, ArmY))) { Disarm(); return EvDisarmed; }
-                if (Phase == OzKickflipPhase.Flip && took && !Near(gx, gy, ArmX, ArmY)) clickNew = true;           // review K344: a new click on the map in the pop is a new order however near its goal (it eases back; the roll rolls on)
+                if (Phase == OzKickflipPhase.Flip && took && !Near(gx, gy, ArmX, ArmY)) clickNew = true;                                                                                                                                    
                 return 0;
             }
             if (!took) { NotTaken++; return 0; }
@@ -258,7 +258,7 @@ namespace OpenZ
             && Math.Abs(i.BankDeg) <= SteadyBankDeg && Math.Abs(i.LeanDeg) <= SteadyLeanDeg && Math.Abs(i.PitchDeg) <= SteadyPitchDeg && i.FeetM >= SteadyFeetM
             && i.RemainM - i.BrakeM >= i.SpeedMps * (OzKickflipCurve.TotalSec + MarginSec);
 
-        /// <summary>The first test of <see cref="Steady"/> that fails (null = steady): for the checks' logs.</summary>
+                                                                                                                       
         public static string WhyNot(in OzKickflipIn i)
         {
             if (EvadeRules) return WhyNotEvade(i);                                                   // K436 (View/OzShuttleKickflip.Evade.cs)
@@ -328,8 +328,8 @@ namespace OpenZ
                         SettlePose(ref o);
                         break;
                     }
-                    // review K344: the pose is level from TotalSec; the main jets' catch flare runs out to EffectsEndSec even if the cruise
-                    // ends in that tail (ending it there cut a flare of up to 0.8 to 0 in one frame)
+                                                                                                                                            
+                                                                                                     
                     if (T >= OzKickflipCurve.EffectsEndSec) { End(ref ev); break; }
                     if (t0 < OzKickflipCurve.RollStartSec && T >= OzKickflipCurve.RollStartSec) { ev |= EvRoll | EvPuffUp; rollBegan = true; }
                     if (t0 < OzKickflipCurve.SpinDownSec && T >= OzKickflipCurve.SpinDownSec) ev |= EvPuffDown;
@@ -378,10 +378,10 @@ namespace OpenZ
             o.Puff = Clamp(ra / OzKickflipCurve.PeakAcc, -1, 1); o.Active = true;
         }
 
-        /// <summary>The main jets' flare on the way out (review K344: it was 0 from the first frame of the way out, so a pop flare of up to
-        /// 1.0, or a catch flare of up to 0.85, went out in one frame: the second flame, the halo and the lights' gain snapped off). The flare
-        /// the flip had at the switch runs on along its own curve (the pop's dies out by PopFlareSec, a catch flare that had begun runs out by
-        /// EffectsEndSec), and a roll that is caught on the way out gets its own catch flare, timed on the way out's end as on the curve.</summary>
+                                                                                                                                            
+                                                                                                                                               
+                                                                                                                                               
+                                                                                                                                                    
         double SettleFlare()
         {
             double u = sFrom + sT, f = OzKickflipCurve.Bump(u / OzKickflipCurve.PopFlareSec, 2, 2, out _, out _);
@@ -394,7 +394,7 @@ namespace OpenZ
         static double Clamp(double x, double a, double b) => x < a ? a : x > b ? b : x;
     }
 
-    /// <summary>The double click (see <see cref="OzKickflipCurve"/>): one per game (PlayerInput's order clicks), one per check.</summary>
+                                                                                                                                          
     public sealed class OzKickflipGesture
     {
         /// <summary>The longest gap between the two clicks (s, real time), their farthest distance on screen (px at 1080 lines, x the UI

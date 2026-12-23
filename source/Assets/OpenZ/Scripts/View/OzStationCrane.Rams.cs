@@ -5,28 +5,28 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K342: the repair station's crane is carried by two telescopic hydraulic rams (view only). When a shuttle calls the
-    /// station, the gantry (the beam, its west end block over the tower, the east post) rolls 5 m north and settles, or rolls to its rail's
-    /// end and lifts (<see cref="Move"/>). Before this, nothing visibly held the beam up out there. Now every repair station has one
-    /// ram at each end of the gantry, in a vertical plane just outside the station's side walls (x = -5.05 west, +5.05 east, station frame;
-    /// the station reaches x -4.75 .. +4.74 and the ship turning over its deck x -3.39 .. +4.39), so a ram never meets the deck, the tower
-    /// or the ship. Only its two mounts reach in:
-    ///  * the base mount, fixed to the station: a console bolted to the base slab's side, two ears and a pin with nuts;
-    ///  * the ram: a barrel in the station's team paint (the beam's own texel), a chrome stage and a chrome rod sliding out of it, dark
-    ///    glands, eyes on both pins, a hose with two port blocks on the barrel's upper side. Fixed lengths, never stretched: each stage
-    ///    takes half of the stroke and keeps at least <see cref="RamOvMin"/> inside the one below;
-    ///  * the top mount, riding the gantry: a dark arm bolted to the beam's west end block / the east post, two ears and a pin with nuts.
-    /// Each frame (right after the gantry is stepped) the top mounts move by the gantry's own offset (<see cref="Move"/>, so the rams are in
-    /// step with it by construction) and the rams swing about their pins and extend. A hiss when a move starts, a pressure release when
-    /// it stops. The painted parts use the station's own material with every vertex's UV on one texel of the station's atlas (the texel a
-    /// big face of the station shows: the post's team paint, the tower's cream, a dark rail), found on the body mesh at bind; the chrome is
-    /// the project's ram steel (View/FortGunView.cs). The rams hide with the station (destroyed, hidden) and come back with it.
-    /// K342b: the parts are baked into seven merged meshes by how they move (View/OzCraneRamParts.cs: 7 renderers per station instead of
-    /// 50, every part still casting its shadow, the look the same), and the west top mount is bolted to the beam's own end block
-    /// (the tower's top stays on the tower now: View/OzCraneCut.cs). The station's clean cut is worked out here too, when the rams are
-    /// built (the level's first frame), so a shuttle's call has no hitch.
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                                            
+                                                                                                                                     
+                                                                                                                                            
+                                                                                                                                           
+                                                  
+                                                                                                                        
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                   
+                                                                                                                                          
+                                                                                                                                             
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                
+                                                                                                                                         
+                                                                                                                                 
+                                                                                                                                       
+                                                                          
+                  
     public static partial class OzStationCrane
     {
         /// <summary>The least length of a stage inside the one below it (m).</summary>
@@ -35,9 +35,9 @@ namespace OpenZ
         static readonly Vector3[] PaintAt = { new Vector3(3.86f, 1.99f, 1.91f), new Vector3(-4.51f, 2.38f, -2.35f), new Vector3(-2.86f, 2.86f, -0.83f) };
         static readonly Vector2[] PaintUv = { new Vector2(0.66889f, 0.69307f), new Vector2(0.60316f, 0.46138f), new Vector2(0.23578f, 0.40336f) };
 
-        /// <summary>Proof: rams built (stations), poses set, the largest pin-to-pin length (m), the smallest stage overlap (m), the
-        /// largest gap between a top mount and the gantry it rides (m: 0 = in step), hisses at a start / releases at a stop; K342b: the
-        /// renderers of the last rig built (7) and the shadow casters among them (7).</summary>
+                                                                                                                                    
+                                                                                                                                        
+                                                                                                
         public static int RamRigs, RamPoses, RamHisses, RamReleases, RamOverReach, RamRenderers, RamShadowCasters;
         static bool ramReachSaid, ramSideSaid; static int ramPaintFound;
         public static float RamMaxLength, RamMinOverlap = 9f, RamLagMax;
@@ -60,7 +60,7 @@ namespace OpenZ
         static readonly int AccentLoId = Shader.PropertyToID("_AccentLo"), AccentHiId = Shader.PropertyToID("_AccentHi"),
                             PanelId = Shader.PropertyToID("_OZPanel"), PanelYId = Shader.PropertyToID("_OZPanelY");
 
-        /// <summary>Once a frame from <see cref="Tick"/>, after the gantries are stepped: every repair station's rams built (once) and posed.</summary>
+                                                                                                                                                        
         static void RamsTick(ZGame g)
         {
             if (g != ramGame) { RamsDispose(); ramGame = g; ramScanAt = -1; }
@@ -140,7 +140,7 @@ namespace OpenZ
             return rig;
         }
 
-        /// <summary>The UVs of the three paints on this body mesh: the face nearest each reference point (within 3 cm), else the kit's.</summary>
+                                                                                                                                                  
         static Vector2[] PaintUvs(MeshFilter mf, Transform root)
         {
             var mesh = mf.sharedMesh; int key = mesh.GetInstanceID();
@@ -239,9 +239,9 @@ namespace OpenZ
             if (start) RamHisses++; else RamReleases++;
         }
 
-        // ------------------------------------------------------------------ proof (Play): the same test as the kit's tools/ram_check.py
-        /// <summary>Proof: vertices of the station's body, the gantry, the hoist and the ship (its SH_ parts; null = none) strictly inside a
-        /// ram part now (shrunk 5 mm; the bolted-on ends excepted). -1 = no rams on that station.</summary>
+                                                                                                                                         
+                                                                                                                                             
+                                                                                                            
         public static int RamHits(int stationId, Transform ship, out string where)
         {
             where = "-";
@@ -280,7 +280,7 @@ namespace OpenZ
             return hits;
         }
 
-        /// <summary>Proof: the rams' pin-to-pin length now (m) on a station (west, east); false = no rams there.</summary>
+                                                                                                                           
         public static bool RamLengths(int stationId, out float west, out float east)
         {
             west = east = 0f;
@@ -290,7 +290,7 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>Proof: the world middle of the rams of a station (for the camera), false = none.</summary>
+                                                                                                               
         public static bool RamCentre(int stationId, out Vector3 at)
         {
             at = Vector3.zero;

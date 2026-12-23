@@ -3,19 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// imported meshes (m06_apc.glb 19164 verts / m07_crane.glb, one primitive, ONE welded vertex island: the tyres are fused into
-    /// the body), so VehicleMotion found no WheelSpin_ / Wheel_ node and only rocked the whole model.
-    /// <para>Fix (view only, once per source mesh, shared by every APC / crane): the wheels are cut out of the mesh at spawn. Each
-    /// fit + wheel_split.py renders, preview/split_*): a triangle belongs to wheel w when its centroid is inside the cylinder
-    /// (radius Cut, |z| inside the tyre slab) and every vertex within Cut x VertexSlack of the axis. A cylinder is symmetric
-    /// under its own rotation, so the spinning wheel always fills exactly the hole it was cut from (checked offline at 22.5 deg
-    /// steps). The body keeps every other triangle and its original bounds (TeamPaint's panel / accent band stay where they
-    /// were); each wheel becomes a child "WheelSpin_OZ_n" of the Model node, pivot on the axle, local x = the root's x, so
-    /// a clone of the model's material named *_wheels with the accent band off (no team paint on tyres).</para>
-    /// <para>GLB -> Unity mesh space: glTFast negates x; both signs are tried and the one that finds the measured wheels is used
-    /// (at least 60 % of the offline triangle count), else nothing is cut (logged once).</para>
-    /// </summary>
+                 
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                      
+                                                                                                                                   
+                                                                                                                            
+                                                                                                                              
+                                                                                                                             
+                                                                                                                                
+                                                                                                                            
+                                                                                                                           
+                                                                                                                                            
+                                                                                                                
+                                                                                                                                 
+                                                                                                
+                  
     public static class WheelSplit
     {
         public static bool Enabled = true;
@@ -43,12 +46,12 @@ namespace OpenZ
         static readonly Dictionary<string, float> signOf = new Dictionary<string, float>();
         static readonly Dictionary<Mesh, Mesh> wreckFrag = new Dictionary<Mesh, Mesh>();
         static readonly Dictionary<Mesh, Bounds> ownBounds = new Dictionary<Mesh, Bounds>();
-        static readonly Dictionary<Mesh, float> cutR = new Dictionary<Mesh, float>();
+        static readonly Dictionary<Mesh, float> cutR = new Dictionary<Mesh, float>();                 // task_wheel_clip_fix: each cut wheel's cut radius
         static readonly Dictionary<Mesh, Mesh> flight = new Dictionary<Mesh, Mesh>();                 // cut wheel -> its closed flight mesh
         static readonly Dictionary<Mesh, float> flightR = new Dictionary<Mesh, float>();
-        static readonly Dictionary<Mesh, int> flightOpen = new Dictionary<Mesh, int>();
+        static readonly Dictionary<Mesh, int> flightOpen = new Dictionary<Mesh, int>();               // task_wheel_rest2: open edges left per flight mesh
 
-        /// <summary>
+        /// <summary>task_wheel_clip_fix: the living APC / crane wheels get the closed tyre too (rubber + hub, sheen off), so the gaps
         /// where the tyre was fused to the arch never rotate into view while driving. false = the old open cut with the model texture.</summary>
         public static bool ClosedLiving = true;
         public static string FlightLog = "";
@@ -56,10 +59,10 @@ namespace OpenZ
         /// <summary>A wreck fragment's own geometry bounds (WreckFragment copies carry the whole model's bounds).</summary>
         public static Bounds FragmentBounds(Mesh m) => m && ownBounds.TryGetValue(m, out var b) ? b : (m ? m.bounds : default);
 
-        /// <summary></summary>
+        /// <summary>task_wheeled_wreck_breakup: this type's wheels were cut out (its baked wreck fragments can be stripped of them).</summary>
         public static bool Strips(string type) => type != null && signOf.ContainsKey(type);
 
-        /// <summary>
+        /// <summary>task_wheeled_wreck_breakup: a baked wreck fragment of an APC / crane (OpenZWreckFragments, cut from the whole imported mesh,
         /// tyres included) without the tyre triangles (they are their own WheelSpin_OZ nodes since NB23, same Classify rule), with
         /// `bounds` = the whole model's (TeamPaint's accent band / panels are measured on the mesh bounds: a fragment's own bounds
         /// would paint a band on every fragment). Cached per fragment mesh; an unreadable mesh comes back as it is.</summary>
@@ -86,13 +89,13 @@ namespace OpenZ
         }
         static readonly int AccentFromId = Shader.PropertyToID("_AccentFrom"), AccentToId = Shader.PropertyToID("_AccentTo");
 
-        /// <summary>
-        /// APC / crane tyre is an open shell (54-70 open edges along the upper tread where it was fused to the arch, an open inner
-        /// hub) and TeamLit culls back faces, so the ground showed through it. The flight mesh (cached per cut wheel, also used by the
-        /// living wheels when <see cref="ClosedLiving"/>): axle = the smallest bounds axis through the wheel's own origin (the cut
-        /// re-based it on the axle); triangles with a vertex beyond the cut radius x 1.02 (the arch horns) are dropped; every open
-        /// boundary loop is fan-filled (tread openings as a tent at the loop's own radius, hub openings flat), so the shell is
-        /// closed; 2 submeshes: 0 rubber (outer), 1 hub (centroid inside 0.5 r and the hub caps). `r` = the cut radius.</summary>
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                               
+                                                                                                                                  
         public static Mesh FlightMesh(Mesh w, out float r)
         {
             r = 0f;
@@ -217,7 +220,7 @@ namespace OpenZ
         /// <summary>Open (single-use) edges of a mesh after welding equal positions: 0 = closed.</summary>
         public static int OpenEdges(Mesh m)
         {
-            if (!m || !m.isReadable) return -1;
+            if (!m || !m.isReadable) return -1;                                                            // task_wheel_rest2 (d): the jeep's unreadable Wheel_FR
             var v = m.vertices; var weld = new int[v.Length]; var at = new Dictionary<Vector3Int, int>();
             for (int i = 0; i < v.Length; i++)
             {
@@ -244,9 +247,9 @@ namespace OpenZ
         static readonly Dictionary<Material, Material[]> tyreMats = new Dictionary<Material, Material[]>(), burntMats = new Dictionary<Material, Material[]>();
         static readonly int UnitShadeId = Shader.PropertyToID("_UnitShade");
 
-        /// <summary>
-        /// no sheen (_UnitShade.w 1 = TeamLit's matte opt-out: no smoothness add, no raised highlight cap, no env gloss, never
-        /// "bare metal"). burnt = the wreck's burnt rubber / scorched hub; else the living tyre.</summary>
+                                                                                                                                       
+                                                                                                                               
+                                                                                                           
         public static Material[] TyreMats(Material like, bool burnt)
         {
             if (!like) return null;
@@ -276,7 +279,7 @@ namespace OpenZ
             return m;
         }
 
-        /// <summary>
+        /// <summary>The closed backstop inside a tyre (radius 0.9 x cut), rubber. task_wheel_rest2 (c): its caps sat at +-0.47 of the
         /// width, outside the recessed hub, so the living closed tyre read as a flat black puck: now +-0.28 (inside the hub), and none
         /// at all for a flight mesh with 0 open edges (closed: nothing to back up). TyreCoreSkipped counts the closed ones.</summary>
         public static float TyreCoreHalf = 0.28f;
@@ -315,7 +318,7 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>Stats for the Play proof: vehicles split, wheels made.</summary>
+                                                                                     
         public static int Vehicles { get; private set; }
         public static int WheelsMade { get; private set; }
 
@@ -323,7 +326,7 @@ namespace OpenZ
         public static void Apply(GameObject go, string type)
         {
             if (ApcCraneKit.ApplyLive(go, type))
-            {
+            {   // task_wheel_rest3: the modelled apc_crane_rebuild_v1 kit (closed body + closed tyres), no run-time cut
                 Vehicles++;
                 var vk = go.GetComponent<VehicleMotion>(); if (vk) vk.Rescan();
                 return;
@@ -357,7 +360,7 @@ namespace OpenZ
                 r.shadowCastingMode = mr.shadowCastingMode; r.receiveShadows = mr.receiveShadows;
                 r.lightProbeUsage = mr.lightProbeUsage; r.reflectionProbeUsage = mr.reflectionProbeUsage;
                 r.renderingLayerMask = mr.renderingLayerMask; r.motionVectorGenerationMode = MotionVectorGenerationMode.Object;   // spinning: motion blur
-                if (ClosedLiving) CloseTyre(w.transform, false);
+                if (ClosedLiving) CloseTyre(w.transform, false);                                         // task_wheel_clip_fix: closed tyre, no gaps rotating into view
                 WheelsMade++;
             }
             Vehicles++;
@@ -366,7 +369,7 @@ namespace OpenZ
 
         static void Warn(string type, string why) { if (warned.Add(type + why)) Debug.LogWarning($"[OpenZ] WheelSplit {type}: {why}; its wheels stay fused (no spin)"); }
 
-        /// <summary></summary>
+        /// <summary>task_wheel_rest3: the *_wheels clones (accent band off) for the kit tyres.</summary>
         internal static Material[] WheelMatsFor(Material[] mats) => WheelMats(mats);
 
         static Material[] WheelMats(Material[] mats)
@@ -402,7 +405,7 @@ namespace OpenZ
             }
             if (bestN < 0.6f * spec.expectTris) { Warn(type, $"found {bestN} wheel triangles, expected ~{spec.expectTris}"); return null; }
             var cut = new Cut { sign = sign, tris = bestN };
-            signOf[type] = sign;
+            signOf[type] = sign;                                                                       // task_wheeled_wreck_breakup
             axisLocal = axisLocal.sqrMagnitude > 1e-6f ? axisLocal.normalized : Vector3.forward;
             cut.rot = Quaternion.FromToRotation(Vector3.right, axisLocal);
             var inv = Quaternion.Inverse(cut.rot);
@@ -459,14 +462,14 @@ namespace OpenZ
                 if (pu0.Count == pv.Count) m.SetUVs(0, pu0); if (pu1.Count == pv.Count) m.SetUVs(1, pu1); if (pc.Count == pv.Count) m.SetColors(pc);
                 m.subMeshCount = subs; for (int s = 0; s < subs; s++) m.SetTriangles(sub[s], s, false);
                 m.RecalculateBounds();
-                cutR[m] = ws.z;
+                cutR[m] = ws.z;                                                                            // task_wheel_clip_fix: FlightMesh drops the arch horns beyond it
                 cut.wheels.Add((m, centre));
             }
             Debug.Log($"[OpenZ] WheelSplit {type}: {cut.wheels.Count} wheels, {bestN} triangles (GLB x sign {sign:+0;-0}) cut from {src.name}");
             return cut;
         }
 
-        /// <summary>Wheel index per triangle (w = 2 x wheel + side, side 0 = +z), -1 = body. Same rule as tools/wheel_split.py.</summary>
+                                                                                                                                          
         static int[] Classify(Vector3[] v, int[] tri, Spec spec, float sx)
         {
             int n = tri.Length / 3; var owner = new int[n];

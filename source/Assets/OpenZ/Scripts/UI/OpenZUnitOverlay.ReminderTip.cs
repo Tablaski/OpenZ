@@ -3,20 +3,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Factory reminder (k247b), the tip's place (math: OzReminderTip.cs): DrawBadges hands every marked badge's drawn place to
-    /// ReminderTipAnchor (after the neighbour nudge and the edge rule, on whole pixels), and the mouseover tip (FactoryReminderTip)
-    /// hangs under that badge's "!" chip, aligned to it, following the badge as the camera moves. Only while the factory's badge is
-    /// not drawn (its anchor is off screen) does the tip keep its old place beside the pointer. HUD panels: the tip never lies on
-    /// one when it can go above the "!" instead.
-    /// </summary>
+                 
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                  
+                                                 
+                  
     public partial class OpenZUnitOverlay
     {
         struct RemTipAnchor { public Vector2 at; public float k, compact, plateW; public bool flag; }
         readonly Dictionary<int, RemTipAnchor> remTipAnchors = new Dictionary<int, RemTipAnchor>(); int remTipAnchorFrame = -1;
         System.Func<Rect, bool> remTipHud; float remTipSf = 1f;
-        /// <summary>Play check: frames the tip hung under the "!" / went above it / stayed under it kept on screen / sat beside the
-        /// pointer (no badge drawn); its last rect (screen px, origin bottom-left); the last gap between the badge and the tip (px).</summary>
+                                                                                                                                    
+                                                                                                                                               
         public static int ReminderTipUnder, ReminderTipAbove, ReminderTipClamped, ReminderTipBeside; public static Rect ReminderTipRect; public static float ReminderTipGapPx;
 
         /// <summary>DrawBadges, for every drawn badge that carries the mark: its medallion centre (canvas u, whole pixels), its resting
@@ -27,8 +27,8 @@ namespace OpenZ
             remTipAnchors[id] = new RemTipAnchor { at = at, k = k, compact = compact, flag = flag, plateW = plateW };
         }
 
-        /// <summary>FactoryReminderTip: the tip's top-left corner (canvas u) under the "!" of this factory's badge; false = its badge is
-        /// not drawn this frame (the caller keeps the place beside the pointer).</summary>
+                                                                                                                                         
+                                                                                           
         bool ReminderTipUnderBadge(int id, Vector2 size, Vector2 cs, float sf, out Vector2 p)
         {
             p = default;

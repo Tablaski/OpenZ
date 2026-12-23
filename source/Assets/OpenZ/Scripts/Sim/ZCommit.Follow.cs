@@ -3,34 +3,34 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV44 part 1 (PT1 / PT2): squads follow their leader's walked trail. Replaces the DV24 formation step while
-    /// ZWorld.PathCommitDeviation is on (ZFormation.cs keeps the V offsets, the catch-up factor and the switch; off = DV24 as before).
-    ///  - The leader records a breadcrumb trail of its current MOVE (a point every 2 px walked, the last TrailKeep px) and its
-    ///    smoothed walking speed.
-    ///  - V: minion i keeps its DV24 slot (RowBack x row behind, SideOut x row to its side) measured ALONG that trail: on a straight
-    ///    walk this is DV24's V; at a corner the V bends round it like people walking round a corner instead of swinging. A slot
-    ///    that is not free ground (a unit outside the squad in it, a wall) narrows that minion's side offset to half (at once; wider
-    ///    again after WideTicks of room). The whole squad goes single file only when the leader's way ahead has no room for a
-    ///    half-width V (a gap, a bridge, a lane) or a minion has had no slot at all for VBadTicks: each minion then walks the trail
-    ///    FileGap behind the one before it (ranks by who is nearest the leader along the trail, then kept). The V re-opens after
-    ///    FileMin s once every slot has fitted for VReturnTicks. Hysteresis and minimum commit times on every switch: no flicker.
-    ///  - Pace (never the leader's speed, never a Zod rule changed): the minion's own Zod speed (tile, run, damage: RealMoveSpeed)
-    ///    is the top; it keeps its place by matching its smoothed leader: DV24's catch-up (up to CatchUp x, on dry ground only;
-    ///    in water or on any slow tile never faster than its own Zod speed) when behind its place, slower down to a stop when ahead
-    ///    of it, a car-following limit behind the unit ahead in the file, and a stop / go hysteresis (it stops under StopSpeed and
-    ///    walks again over GoSpeed): no bang-bang stop-go, and a unit never walks back to a place behind it.
-    ///  - Steering: a point AimAhead px ahead of the minion's own projection on the trail (never behind it), moved into its V lane
-    ///    near its place; round a corner the look-ahead shortens instead of cutting it.
-    ///  - Followers make no A* of their own (PT2); their "path" is the trail ahead of them plus the leader's own path, so the lane,
-    ///    bridge and arrival rules see where they really go.
-    ///  - Bridge keep-clear areas keep DV24 / DV8's rule (each minion its own Zod path over the deck, the bridge queue serves it); a
-    ///    minion that cannot see its steering point (a wall between), is more than JoinLimit px off the trail or MaxLagFollow px
-    ///    behind its place leaves the follow for its own path (the DV44 path budget serves it) and re-joins after ReenterDelay.
-    ///  - Arrival: Zod clears the minions' orders when the leader's MOVE ends. A minion in reach of its squad and outside any lane,
-    ///    gap or bridge area stays where it stopped (no walk-in, no correction); one out of reach or standing in such an area walks
-    ///    to a free spot next to its leader outside them (the layer's follow-through, ZStuckGuard.cs).
-    /// </summary>
+                 
+                                                                                                                  
+                                                                                                                                       
+                                                                                                                               
+                                  
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                     
+                                                                                                                              
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                             
+                                                                                                                                   
+                                                                                        
+                                                                                                                                    
+                                                             
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                       
+                  
     public partial class ZObject
     {
         /// <summary>DV44 hook at the top of FormationStep (ProcessMoveWP, stoppable MOVE after attack-move).</summary>
@@ -53,9 +53,9 @@ namespace OpenZ.Sim
                 if (c.noPath) { c.noPath = false; formOn = false; StopMove(); PathReissue(); c.followMode = 6; return true; }
                 formOn = false; c.followMode = 6; return false;
             }
-            bool want = ZWorld.FormationDeviation && Kind == ZKind.Robot && Leader != null && !Leader.Destroyed && Leader.KillAt < 0 && Leader.Waypoints.Count > 0
-                        && Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Move && Leader.Waypoints[0].Equals(Waypoints[0]) && World.Time >= formRetry;
-            if (want && c.ownPath && c.ownWp.Equals(Waypoints[0]) && !cur.gotPfResponse) want = false;     // its own path request is still on its way
+            bool want = ZWorld.FormationDeviation && Kind == ZKind.Robot && Leader != null && !Leader.Destroyed && Leader.KillAt < 0 && !Leader.Stunned
+                        && Leader.Waypoints.Count > 0 && Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Move && Leader.Waypoints[0].Equals(Waypoints[0]) && World.Time >= formRetry;
+            if (want && c.ownPath && c.ownWp.Equals(Waypoints[0]) && !cur.gotPfResponse) want = false;                                                
             if (want && !formOn && !c.noPath && !P.RejoinOk(this)) want = false;                // pathing v3: after a zone, back on the trail only where it runs straight its way (ZPathV3.cs)
             int sx = 0, sy = 0, mode = 0; double v = 0;
             if (want && !P.FollowTarget(this, out sx, out sy, out mode, out v)) want = false;
@@ -86,10 +86,10 @@ namespace OpenZ.Sim
             double rs = RealMoveSpeed;
             if (rs > 1e-6) { double f = v / rs; Dx = (float)(Dx * f); Dy = (float)(Dy * f); }
             double cap = P.MateCap(this, PosX + (WidthPix >> 1) + Dx * dt, PosY + (HeightPix >> 1) + Dy * dt);
-            if (P.FollowStalled(this, cap < 0.02)) { c.vCmd = 0; return LeaveFollowStalled(); }   // review round 2 (v3): held > 1 s by its own squad's spacing while its leader walks: own path
+            if (P.FollowStalled(this, cap < 0.02)) { c.vCmd = 0; return LeaveFollowStalled(); }                                                                                                 
             if (cap < 0.02) { c.vCmd = 0; StopMove(); return true; }                     // (safety: the pace keeps it clear of the one ahead)
             if (cap < 1) { Dx = (float)(Dx * cap); Dy = (float)(Dy * cap); c.vCmd *= cap; }   // (the one behind sets off with what it really walks)
-            if (!ProcessMove(dt, true, out _, out _) && !FollowSlide(dt))
+            if (!ProcessMove(dt, true, out _, out _) && !FollowSlide(dt))                                                                                           
             {                                                                            // a wall the sweep missed: own path
                 c.wallBlocks = Math.Min(c.wallBlocks + 1, 5);                              // again and again at the same wall: back off longer
                 P.LogPublic(this, $"DV44: blocked by a wall on its follow step: own path{(c.wallBlocks > 1 ? $" for {ZFormation.ReenterDelay * (1 << (c.wallBlocks - 1)):0} s" : "")}");
@@ -103,8 +103,8 @@ namespace OpenZ.Sim
 
     public partial class ZObject
     {
-        /// <summary>Review round 2 (v3): the follow is left for the minion's own Zod path (from where it stands, budgeted) after its squad's spacing
-        /// held it StallLimit s while its leader walked on; it re-joins after ZFormation.ReenterDelay like after any other exit.</summary>
+                                                                                                                                                     
+                                                                                                                                           
         bool LeaveFollowStalled()
         {
             var c = PC;
@@ -280,9 +280,9 @@ namespace OpenZ.Sim
             return bestArc;
         }
 
-        /// <summary>A follower's "path" (cur.pfPoints, the same list every tick): trail points every 16 px from its own place on the
-        /// trail up to its leader, then the leader's current target and the rest of the leader's path. The lane / bridge rules,
-        /// crowd arrival and the checks see where it really goes; nothing is searched.</summary>
+                                                                                                                                     
+                                                                                                                                
+                                                                                                 
         internal void FollowPath(ZObject m, List<(int x, int y)> pts)
         {
             pts.Clear();
@@ -298,9 +298,9 @@ namespace OpenZ.Sim
             if (pts[pts.Count - 1].x != gx || pts[pts.Count - 1].y != gy) pts.Add((gx, gy));
         }
 
-        /// <summary>ResolveDeadlocks: a minion standing in its squad's follow waits for its leader - the "held by" chain goes on
-        /// through him, so a loop of two squads blocking each other (leader A held by a minion of B that waits for leader B, held by
-        /// a minion of A) is found and broken like any waiting loop.</summary>
+                                                                                                                                 
+                                                                                                                                     
+                                                                               
         internal ZObject FollowHold(ZObject x) => FollowsSquad(x) && !Walking(x) && x.Leader != null && !x.Leader.Destroyed ? x.Leader : null;
 
         internal bool FollowsSquad(ZObject o) => FollowOn(o) && o.IsMinion && o.InFormation && o.PC.followMode != 3 && Following(o);
@@ -313,7 +313,7 @@ namespace OpenZ.Sim
         /// side-steps round it: the V / file places keep them apart, a block is a moment.</summary>
         internal bool MateQueue(ZObject a, ZObject b)
         {
-            if (ZonedMateQueue(a, b)) return true;                                        // pathing v3 (review round 2): zoned mates queue too (ZPathV3.cs)
+            if (ZonedMateQueue(a, b)) return true;                                                                                                          
             if (!FollowOn(a, b) || !a.IsMinion || !SameSquad(a, b)) return false;
             if (!a.InFormation) return false;                                             // (a regroup on its own path: the ordinary gate)
             if (InNarrowArea(a) || InNarrowArea(b)) return false;                         // lanes, gaps, bridges: the queue / evacuation rules
@@ -373,7 +373,7 @@ namespace OpenZ.Sim
             var c = l.PC;
             if (c.squadMode == 1)
             {                                                                            // file: whoever is ahead of it along the trail, and any mate that stands
-                bool tie = ZonesOn && R2(8) && HandbackSquad(l);                         // review round 2 (v3): two standing mates level on the trail (re-joined from their
+                bool tie = ZonesOn && R2(8) && HandbackSquad(l);                                                                                                            
                 foreach (var x in l.Minions)                                             // own paths side by side) held each other for 9 s: of two standing mates neither of
                     if (x != null && x != m && Separable(x) && (x.PC.arc < m.PC.arc || (Stands(x) && x.PC.predId != m.Id && (!tie || FileRankBefore(l, x, m)))))   // them ahead
                         ahead.Add(x);                                                    // along the trail, only the one first in the file holds the other (not one that waits for m)
@@ -383,8 +383,8 @@ namespace OpenZ.Sim
             foreach (var x in VOrder(l)) { if (x == m) { before = false; continue; } if (x != null && Separable(x) && (before || Stands(x))) ahead.Add(x); }
             return ahead;
         }
-        /// <summary>A mate that really stands (its follow stands it, or it is not with the squad): one only held by this very cap wants to
-        /// walk on and does not count - two mates held by each other never wait for each other for ever (the squad's order decides).</summary>
+                                                                                                                                           
+                                                                                                                                               
         static bool Stands(ZObject x) => !Walking(x) && (!WithSquad(x) || x.PC.standing || x.PC.vCmd <= 0);
 
         /// <summary>PushApart: two minions of one squad that both walk with it are spaced by the follow (MateCap), never pushed.</summary>
@@ -416,7 +416,7 @@ namespace OpenZ.Sim
         bool FollowThroughCommit(ZObject m, ZObject l)
         {
             if (!FollowOn(m) || m.Kind != ZKind.Robot || LiveOrder(m)) return false;      // (pathing v3: a group order with the live arrivals: the live follow-through too)
-            if (R3(524288) && SquadZonedRecently(l)) return false;                       // (pathing v3, review round 2: a squad that crossed a zone on this order: the live follow-through)
+            if (R3(524288) && SquadZonedRecently(l)) return false;                                                                                                                          
             var c = l.PC;
             if (c.trail.Count == 0 || !m.PS.tracked.Equals(c.trailWp) || m.PS.tracked.mode != WpMode.Move) return false;
             bool narrow = InNarrowArea(m);
@@ -623,7 +623,7 @@ namespace OpenZ.Sim
             var c = l.PC;
             if (c.evalTime == W.Time) return;
             c.evalTime = W.Time;
-            double bhx, bhy, lvl = Math.Sqrt((double)l.Dx * l.Dx + (double)l.Dy * l.Dy);   // "ahead of the leader": along his heading now
+            double bhx, bhy, lvl = Math.Sqrt((double)l.Dx * l.Dx + (double)l.Dy * l.Dy);                                                  
             if (Moving(l) && lvl > 1e-6) { bhx = l.Dx / lvl; bhy = l.Dy / lvl; } else BackDir(l, out bhx, out bhy);
             foreach (var m in l.Minions)
                 if (m != null)
@@ -703,7 +703,7 @@ namespace OpenZ.Sim
 
         /// <summary>The minion walks with its squad this tick (not on its own path, same order as its leader).</summary>
         static bool Following(ZObject m) =>
-            m.Leader != null && m.Waypoints.Count > 0 && m.Leader.Waypoints.Count > 0 && m.Waypoints[0].Equals(m.Leader.Waypoints[0]) && !(m.PC.ownPath && m.PC.ownWp.Equals(m.Waypoints[0]));
+            !m.Stunned && m.Leader != null && m.Waypoints.Count > 0 && m.Leader.Waypoints.Count > 0 && m.Waypoints[0].Equals(m.Leader.Waypoints[0]) && !(m.PC.ownPath && m.PC.ownWp.Equals(m.Waypoints[0]));
 
         /// <summary>ProcessMoveWP (DV44): a minion walking a regroup MOVE back to its squad (its own path) more than RegroupHurry px from its
         /// spot hurries at DV24's catch-up on dry ground (the same pace rule as a following minion behind its place: its own Zod speed x
@@ -787,6 +787,7 @@ namespace OpenZ.Sim
                         sx = (int)Math.Round(tx); sy = (int)Math.Round(ty); Want(mc, mx, my, sx, sy); return true;
                     }
                 }
+                if (AheadWalk(m, l, mx, my)) return false;                               // DV166: where the follow would stand it, farther than AheadReach from him or a wall / rock right in front of it: its own path to the goal (ZCommit.AheadWalk.cs)
                 mode = 4; mc.standing = true; mc.vCmd = 0; sx = (int)Math.Round(mx); sy = (int)Math.Round(my); return true;
             }
             // pace: the smoothed leader's speed, DV24's catch-up behind the place, slower ahead of it (walking on slowly while the
@@ -853,9 +854,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-        /// <summary>Review round 2 (v3 only): a following minion whose step its squad's spacing (MateCap) has blocked for more than StallLimit s
-        /// while its leader walks and it is more than StallAlong px behind its place leaves the follow for its own Zod path at once (it stood
-        /// v = 0 for 9 s until MaxLagFollow's 150 px). blocked: its step was blocked this tick (false resets the stall clock).</summary>
+                                                                                                                                                 
+                                                                                                                                              
+                                                                                                                                         
         internal bool FollowStalled(ZObject m, bool blocked)
         {
             var c = m.PC;
@@ -969,8 +970,8 @@ namespace OpenZ.Sim
             return best + FileGap(l);
         }
 
-        /// <summary>Review round 2 (v3): x ranks before m in the squad's file order (RankFile, rebuilt every tick from where each member stands
-        /// along the trail; the member index breaks a tie).</summary>
+                                                                                                                                                
+                                                                      
         static bool FileRankBefore(ZObject l, ZObject x, ZObject m)
         {
             var fo = l.PC.fileOrder; int ix = fo.IndexOf(x), im = fo.IndexOf(m);

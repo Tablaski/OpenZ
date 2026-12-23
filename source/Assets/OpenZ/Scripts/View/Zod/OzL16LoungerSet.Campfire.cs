@@ -119,9 +119,9 @@ namespace OpenZ
         public static float EmberK() => Mathf.Lerp(1f, NightEmberK, NightShare());
         MaterialPropertyBlock emberMpb;
 
-        /// <summary>For the fort's blast and the trees round it (OzTreeFall.Blast.cs): where the set stands and where the endings' camera
-        /// will stand for either ending (the same placement as Begin: the set turned toward the fort with each ending's own staging), on
-        /// the ground. Returns how many spots were written (0: no set in this level).</summary>
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                
         public static int SceneSpots(Vector3 fort, Vector3[] into)
         {
             var s = I; if (!s || !s.root || into == null || into.Length == 0) return 0;
@@ -138,7 +138,7 @@ namespace OpenZ
                         into[n++] = cam;
                     }
             if (n < into.Length)
-            {   // the endings' own camera numbers as they stand now (the staging of the data file writes them at Begin)
+            {                                                                                                           
                 Vector3 cam = place + ZodBriefing.EndingSetRotation(place, fort) * new Vector3(ZodBriefing.EndingCamPos.x, 0f, ZodBriefing.EndingCamPos.z); cam.y = 0f;
                 into[n++] = cam;
             }

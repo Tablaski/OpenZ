@@ -7,23 +7,26 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// (refs/robots_v3/{tough,psycho,sniper,pyro,laser}_ref.png) as five new models of the BS-01 family: the SAME skeleton names and
-    /// hierarchy as BS01_Robot (SkinRoot / Armature / mixamorig*), rigid mech parts on the bones, the BS-01 face, a flat-colour vinyl
-    /// atlas whose alpha is the team mask (TeamLit mode 3, like M_BS01_Kit), separate weapons with named sockets.
-    /// Menu "OpenZ/Robots v3: 1 Import + prefabs":
-    ///  1. import settings: textures, weapons, bodies as Humanoid (own avatar per type; its T-pose keeps a SLIGHT knee bend, never
-    ///  2. materials M_BS01_V3 (copy of M_BS01_Kit on the v3 atlas) and M_BS01_V3_Glow (laser glow, HDR green)
-    ///  3. RobotBS01.controller: base-layer states tough_prepare, tough_aim, psycho_aim, psycho_fire and the 8 sniper stance states
-    ///     (BS01Stance plays them); override controllers RobotV3_Tough (bazooka_idle -> tough_carry, bazooka_fire -> tough_fire,
-    ///     walking -> tough_walk: the waddle), RobotV3_Psycho (shooting -> psycho_walkfire, aim_hold / idle -> psycho_hold) and RobotV3_Pyro
-    ///  4. prefabs Z_bs01_{tough,psycho,sniper,pyro,laser}: the Model child replaced by the v3 model (grunt's Model scale), the v1 type kit
-    ///     taken off, the v3 weapon under RightHandWeapon, BS01Stance (tough / psycho / sniper), WeaponHold tunables (tough: the tube on
-    ///     the RIGHT pad, left arm hanging; laser / pyro: left arm hanging), fuel / power hoses (pyro / laser) as BS01KitCable, a RobotV3 marker.
-    ///     Z_bs01_laser is new (a copy of Z_bs01_grunt's root); ZGame / BoardingView / CombatView pick it for lasers when it exists.
-    /// Menu "OpenZ/Robots v3: 2 Lasers in this level -> v3 laser" swaps the open level's laser robots (Z_robot instances) to Z_bs01_laser
-    /// and adds it to ZGame.unitPrefabs; run it once per level scene. The grunt is untouched (BS-01 + its v1 kit).
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                  
+                                                   
+                                                                                                                                   
+                                                                                                                   
+                                                                                                               
+                                                                                                                                    
+                                                                                                                                 
+                                                                                                                                             
+                                                                                                                                                      
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                                  
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                                   
+                  
     public static class OpenZRobotsV3
     {
         const string Dir = "Assets/OpenZ/Models/RobotsV3", Tex = Dir + "/Textures", Pref = "Assets/OpenZ/Prefabs", Mat = "Assets/OpenZ/Materials/Units",
@@ -40,16 +43,18 @@ namespace OpenZ.EditorTools
         static readonly string[] Loops = { "tough_carry", "tough_aim", "tough_walk", "psycho_hold", "psycho_aim", "psycho_fire", "psycho_walkfire", "sniper_kneel_aim", "sniper_prone_aim", "pyro_hold", "sniper_hold", "sniper_walk", "sniper_run", "sniper_strafe_l", "sniper_strafe_r", "sniper_back" };
         static readonly string[] States = { "tough_prepare", "tough_aim", "psycho_aim", "psycho_fire", "sniper_kneel_down", "sniper_kneel_aim", "sniper_kneel_fire", "sniper_kneel_up",
             "sniper_prone_down", "sniper_prone_aim", "sniper_prone_fire", "sniper_prone_up" };
-        /// <summary></summary>
+                                                                                                                                                        
         public static bool ToughWaddle = true;
         /// <summary>Knee bend of the avatar T-pose (deg): slight, never exactly straight (legs_rootcause DIAGNOSIS R1).</summary>
         public const float AvatarKneeBend = 6f;
 
-        // OUTER slope of the right pad (r 0.28), 0.20 outside the shoulder joint and 0.38 above it (on its cushion), the pad point 0.30
-        // behind the pistol grip, the tube axis 0.27 above the grip; the head stays clear by 0.74; multiplied by the prefab's Model scale
-        // for WeaponHold (its tunables are unit-root metres). Carry pitch 8 deg (BS01Stance): nearly level like the reference, the face
-        // stays visible from the front-right.
-        const float ToughRestUp = 0.291f, ToughRestOut = -0.115f, ToughRestAlong = 0.56f, ToughTubeAxisY = 0.121f, ToughHeadClear = 0.45f, ToughCarryPitch = 8f, ToughCarryLift = 0f, ToughElbowOut = 0.8f;
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
+                                                                                                                                            
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                        
+                                              
+        const float ToughRestUp = 0.291f, ToughRestOut = -0.115f, ToughRestAlong = 0.56f, ToughTubeAxisY = 0.121f, ToughHeadClear = 0.45f, ToughCarryPitch = 8f, ToughCarryLift = 0f, ToughElbowOut = 0.8f;                                                                                               
 
         [MenuItem("OpenZ/Robots v3: 1 Import + prefabs (tough, psycho, sniper, pyro, laser)")]
         public static string Run()
@@ -66,8 +71,10 @@ namespace OpenZ.EditorTools
                 ? new Dictionary<string, string> { { "bazooka_idle", "tough_carry" }, { "bazooka_fire", "tough_fire" }, { "walking", "tough_walk" } }
                 : new Dictionary<string, string> { { "bazooka_idle", "tough_carry" }, { "bazooka_fire", "tough_fire" } }, log);
             var psycho = Override("RobotV3_Psycho", clips, new Dictionary<string, string> { { "shooting", "psycho_walkfire" }, { "aim_hold", "psycho_hold" }, { "idle", "psycho_hold" } }, log);
+            // the pyro's flamer is held in front of its fat belly by pyro_hold (the shooter project's rifle poses would push the fists into the belly)
             var pyro = Override("RobotV3_Pyro", clips, new Dictionary<string, string> { { "shooting", "pyro_hold" }, { "aim_hold", "pyro_hold" }, { "idle", "pyro_hold" } }, log);
             // robot_polish_v2: the standing sniper (idle, aim hold, standing shots, the upper-body layer over the walk) holds its long
+            // rifle with sniper_hold: stock on the right pad, left fist on the handguard (the shared shooter-project poses could not reach it); its
             // own locomotion (the shared legs + sniper_hold's bladed spine) keeps the chest those arms were made for while it walks
             var sniper = Override("RobotV3_Sniper", clips, new Dictionary<string, string> { { "shooting", "sniper_hold" }, { "aim_hold", "sniper_hold" }, { "idle", "sniper_hold" },
                 { "walking", "sniper_walk" }, { "run_forward", "sniper_run" }, { "strafe_left", "sniper_strafe_l" }, { "strafe_right", "sniper_strafe_r" }, { "run_backward", "sniper_back" } }, log);
@@ -90,7 +97,7 @@ namespace OpenZ.EditorTools
             if (AssetImporter.GetAtPath(Atlas) is TextureImporter ti)
             {   // A = team mask (TeamLit mode 3), flat colour cells: bilinear, mips, no crunch
                 ti.sRGBTexture = true; ti.alphaSource = TextureImporterAlphaSource.FromInput; ti.alphaIsTransparency = false;
-                ti.mipmapEnabled = true; ti.filterMode = FilterMode.Bilinear; ti.wrapMode = TextureWrapMode.Clamp; ti.anisoLevel = 8;   // REVIEW: standing rule aniso 8-16
+                ti.mipmapEnabled = true; ti.filterMode = FilterMode.Bilinear; ti.wrapMode = TextureWrapMode.Clamp; ti.anisoLevel = 8;                                      
                 ti.maxTextureSize = 1024; ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.crunchedCompression = false;   // full source size (1024)
                 ti.SaveAndReimport();
             }
@@ -105,8 +112,8 @@ namespace OpenZ.EditorTools
             return m;
         }
 
-        /// <summary>M_BS01_V3_Head: the grunt's M_BS01_Body settings on a copy of its toy texture whose HEAD islands had the imported model's orange
-        /// rust blotches cleaned to stone grey (tools/head_texture.py); the grunt keeps its own material untouched.</summary>
+                                                                                                                                                     
+                                                                                                                              
         static Material HeadMaterial(List<string> log)
         {
             var src = AssetDatabase.LoadAssetAtPath<Material>($"{Mat}/M_BS01_Body.mat");
@@ -212,7 +219,7 @@ namespace OpenZ.EditorTools
             try
             {
                 inst.transform.position = Vector3.zero; inst.transform.rotation = Quaternion.identity;
-                ToBindPose(inst);                                                        // REVIEW: never the pose the FBX happened to be saved in
+                ToBindPose(inst);                                                                                                                 
                 var all = inst.GetComponentsInChildren<Transform>(true);
                 Transform F(string n) => all.FirstOrDefault(x => x.name == "mixamorig" + n);
                 var hips = F("Hips");
@@ -267,10 +274,10 @@ namespace OpenZ.EditorTools
             finally { Object.DestroyImmediate(inst); }
         }
 
-        /// <summary>
-        /// first). The first robots_v3 export wrote the tough / psycho / sniper / pyro FBX default pose from a clip frame (the sniper came
-        /// in kneeling: hips 0.64 m, spine 33 deg bent); an avatar T-pose or a prefab pose built from that is bent. The shipped FBXs are
-        /// fixed (tools/fbx_rest_default.py); this keeps the menu right for any re-export. Returns the largest correction (m).</summary>
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                         
         public static float ToBindPose(GameObject go)
         {
             float moved = 0f;
@@ -379,7 +386,7 @@ namespace OpenZ.EditorTools
                 PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                 model.name = "Model"; model.transform.SetParent(root.transform, false);
                 model.transform.localPosition = Vector3.zero; model.transform.localRotation = Quaternion.identity; model.transform.localScale = Vector3.one * scale;
-                float bindFix = ToBindPose(model);                                                   // REVIEW: the prefab's resting pose = the bind pose
+                float bindFix = ToBindPose(model);                                                                                                       
                 if (bindFix > 0.001f) log.Add($"bind pose restored ({bindFix:F3} m)");
                 foreach (var tr in model.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = layer;
                 var an = model.GetComponent<Animator>(); if (!an) an = model.AddComponent<Animator>();
@@ -412,9 +419,9 @@ namespace OpenZ.EditorTools
                 if (type == "tough" || type == "laser" || type == "pyro" || type == "psycho" || type == "sniper")
                 {
                     if (!h) h = root.AddComponent<WeaponHold>();
-                    h.leftHang = type == "tough" || type == "laser";                         // the reference (tough / laser): the left fist hangs free
-                    // robot_polish_v1: the pyro holds its flamer TWO-HANDED (the reference; pyro_hold + flamer rebuilt) and the psycho its
-                    // gatling with the arms clear of its chest: the left-arm IK keeps the clip's elbow plane (elbows out)
+                    h.leftHang = type == "tough" || type == "laser";                                                                                   
+                                                                                                                                           
+                                                                                                                          
                     h.leftElbowFromClip = type == "pyro" || type == "psycho" || type == "sniper";   // robot_polish_v2: + the sniper
                     if (type == "tough")
                     {
@@ -503,7 +510,7 @@ namespace OpenZ.EditorTools
             var log = new List<string>(); AddLaserToOpenScene(log);
             EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
             var msg = $"{scene.name}: {n} lasers swapped to the v3 laser. " + string.Join(" ", log);
-            Debug.Log("[OpenZRobotsV3] " + msg);
+            Debug.Log("[OpenZRobotsV3] " + msg);                                                                                                                
             return msg;
         }
 
@@ -533,8 +540,9 @@ namespace OpenZ.EditorTools
             var s_ = string.Join("\n", log); Debug.Log("[OpenZRobotsV3 report]\n" + s_); return s_;
         }
 
-        /// <summary>Play mode: grunt, psycho, tough, sniper, pyro, laser in turn, 15 s each, near the camera, each attacking a harmless
-        /// </summary>
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                                
         [MenuItem("OpenZ/Robots v3: 4 Robot Types Show (Play mode, day)")]
         static void ShowDay() => StartShow(false);
 
@@ -553,9 +561,9 @@ namespace OpenZ.EditorTools
         [MenuItem("OpenZ/Robots v3: 9 Revert to the BS-01 v1 robots")]
         public static string Revert()
         {
-            // BS-01 steps 2 + 4 rebuild every Z_bs01_* prefab of the five v1 types from BS01_Robot + the v1 kits (same asset paths);
-            // the v3 laser prefab is deleted (ZGame / BoardingView / CombatView fall back to Z_robot); placed v3 lasers go back via
-            // the scene snapshot / menu "BS-01: 3 Swap scene robots" does not touch lasers, so re-open the level from before menu 2
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                    
             var a = OpenZBS01.Build(); var b = OpenZBS01Types.BakeAll();
             bool del = AssetDatabase.DeleteAsset($"{Pref}/Z_bs01_laser.prefab");
             var ctl = AssetDatabase.LoadAssetAtPath<AnimatorController>(Ctl);

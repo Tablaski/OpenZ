@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K248b: the sniper's stance holds through a fight (the rules: SniperStanceGate.cs). Drive() hands the sniper's frame to
-    /// <see cref="SteadySniper"/>, which feeds the gate and passes DriveSniper a "walking" that is true only when the stance has to
-    /// change for it: standing, "not ready to go down yet" (it has not stood still with a target for DownStill s, or it got up for a
-    /// walk in this fight); kneeling or lying, "a real walk" (the sim moves it for RealWalkTime s, or the drawn body is RealWalkDist m
-    /// from where it went down; at once when the sim sets off on an order or a chase). It stays down until the fight is over (<see cref="SteadyLinger"/>). Everything else of DriveSniper
-    /// (clips, water, grenade throw) is as it was. Counters for the Play check: SniperStanceGate's, and per
-    /// sniper the lie-downs and get-ups (<see cref="SteadyCounts"/>).
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                       
+                                                                                                                                                                                          
+                                                                                                            
+                                                                      
+                  
     public partial class BS01Stance
     {
         readonly SniperStanceGate steady = new SniperStanceGate();
@@ -22,9 +22,9 @@ namespace OpenZ
         public static readonly Dictionary<int, Vector3Int> SteadyCounts = new Dictionary<int, Vector3Int>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void SteadyStatics() { SteadyCounts.Clear(); SniperStanceGate.ResetCounters(); SniperStanceGate.On = true; }   // every Play start: the new rules (an A/B look ends with the session)
+        static void SteadyStatics() { SteadyCounts.Clear(); SniperStanceGate.ResetCounters(); SniperStanceGate.On = true; }                                                                         
 
-        /// <summary>DriveSniper: how long it stays down after its last target (SniperStanceGate.Linger).</summary>
+                                                                                                                   
         float SteadyLinger => SniperStanceGate.Linger(linger);
 
         bool SteadySniper(bool engaged, bool walking, bool throwing, ref string viewState, float animMul, float dt)

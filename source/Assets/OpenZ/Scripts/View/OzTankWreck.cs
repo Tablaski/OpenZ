@@ -6,32 +6,32 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1, item 378 (the request: a tank wreck "reads as 4 perfect black boxes attached to each other, improve wreck to be falling apart
-    /// not so ideal 4 boxes"). A tank's wreck used to break into its baked bins (x halves x z halves x 3 layers, cut at the bin walls, each
-    /// squashed onto a rounded dark core block), and the break's 12-group budget glued some thirty bins and wheels into one rigid clump: a
-    /// few black rounded boxes stuck together. Now (switch <see cref="On"/>; off = exactly the old break) a light or heavy tank breaks
-    /// into its own model's broken pieces:
-    /// <list type="bullet">
-    /// <item>the hull: a few seeded fracture cuts that are never on a grid (across, along the bigger half, a wedge off the other half, two
-    /// corner shards; OzTankWreck.Cut.cs with the cannon's fracture cut: jagged, stepped, relief faces with thickness, the lip bent in);</item>
-    /// <item>both tracks torn where the hull broke across (torn ends, plates with a wall), each length riding with the hull piece over it,
-    /// the road wheels and lamps on the piece they sit in, one wheel loose (<see cref="Regroup"/>);</item>
-    /// <item>the paint is the unit's own (its own materials and team colour), burnt less than the old near-black wreck
-    /// (<see cref="PieceChar"/>) and sooted in patches and along every break by vertex colours; the broken faces are dark torn steel
-    /// (the cannon's fracture maps, no grid, nothing white); no core blocks.</item>
-    /// </list>
-    /// <see cref="Variants"/>
-    /// after the level starts and for a new model at its first death); the main thread only reads the baked fragments (one part a frame)
-    /// and builds the pieces' meshes (within <see cref="FrameMs"/> a frame). A break that would come before its set is ready waits for it
-    /// (at most <see cref="HoldMax"/> s, the wreck burns on meanwhile), else the old break. The pieces are WreckPieces' own bodies: the
-    /// rocks and statics rules (items 331 / 332) are unchanged. View only.
-    /// </summary>
+                 
+                                                                                                                                                  
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                                       
+                                           
+                            
+                                                                                                                                           
+                                                                                                                                                
+                                                                                                                                           
+                                                                                                           
+                                                                                                                       
+                                                                                                                                     
+                                                                                    
+               
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                        
+                                                                           
+                  
     public static partial class OzTankWreck
     {
         public static bool On = true;
         /// <summary>The vehicle types that break this way.</summary>
-        public static readonly HashSet<string> Types = new HashSet<string> { "light", "heavy" };
+        public static readonly HashSet<string> Types = new HashSet<string> { "light", OzMediumTank.Type, "heavy" };   // DV145 the medium tank (Sim/ZMTank.cs)
         /// <summary>Break-ups prepared per tank model (each tank takes one by its id).</summary>
         public static int Variants = 3;
         /// <summary>The pieces' paint burn (TeamPaint Charred scale: 0.82 = the old near-black wreck, 0 = clean paint).</summary>
@@ -39,14 +39,14 @@ namespace OpenZ
         /// <summary>The broken steel (sRGB, x its texture and the vertex colours), metallic and smoothness over its mask map.</summary>
         public static Color FractureColor = new Color(0.18f, 0.176f, 0.172f, 1f);
         public static float FractureMetallic = 0.15f, FractureSmoothness = 0.12f;
-        /// <summary>The longest a break waits for its set (s); the main thread's share of the work in one frame (ms); loose parts kept.</summary>
+                                                                                                                                                  
         public static float HoldMax = 2f, FrameMs = 3f;
         public static int LooseParts = 1;
         /// <summary>The sets of the tanks on the map are made this long after the level is running (s).</summary>
         public static float WarmDelay = 6f;
         public const string FractureDir = "OpenZ/FortV2/Wreck/";
 
-        // ------------------------------------------------------------------ proof
+                                                                                   
         public static int SetsQueued, SetsReady, SetsFailed, Breaks, PiecesMade, NotReady, Holds, HoldTimeouts, CapFaces, CoreFallbacks;
         public static float WorkerMsMax, FrameMsMax, HoldWaitMax, LastHoldWait;
         public static string LastPlan = "-", LastError = "-", LastBreak = "-", MatState = "-";
@@ -272,6 +272,7 @@ namespace OpenZ
             return any && all.Tris > 0 ? all : null;
         }
 
+                                                                                               
         static void Work(TankSet s)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -393,8 +394,8 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>WreckPieces.Break, before its budget: when this break made tank pieces, every torn track length joins the hull piece it lies
-        /// under (most overlap), the road wheels and lamps join the piece they sit in, and <see cref="LooseParts"/> wheel(s) fly on their own.</summary>
+                                                                                                                                                 
+                                                                                                                                                         
         internal static void Regroup(UnitView view, List<List<Transform>> groups)
         {
             if (view == null || !madeFor.Remove(view)) return;

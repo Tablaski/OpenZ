@@ -5,17 +5,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K434 Play watch: the EASY computer takes its big decisions 30 % slower (rule DV127, Sim/ZBot.EasySlow.cs). Started from the menu
-    /// OpenZ/V1.1/CPU: K434 Easy Slower Decisions Watch (Editor/OzEasySlowMenu.cs) in a level started on EASY, within its first 40 s of game
-    /// time. It only reads the running game (no input, no order, no picture) and judges once the game clock passes 2:30 (later, up to 5:00,
-    /// while no two rounds in a row fell in the same flag tier yet: W4 needs one such gap):
-    ///  W1 the game runs EASY and its computer player is Easy with the rule at work;
-    ///  W2 the first order round no sooner than 58.5 s and on the slower 2.6 s clock (was 46 s);
-    ///  W3 production not slowed: its first production change from 45 s, before that first order round;
-    ///  W4 every gap of two order rounds in the same flag tier as the rule says (13 / 18.2 / 26 / 39 s; was 10 / 14 / 20 / 30 s).
-    /// Output: <see cref="Folder"/> (the work tree's records, milestones/easy_cpu_slower_k434, found upward at run time). Test only.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                                            
+                                                                                            
+                                                                                     
+                                                                                                 
+                                                                                                        
+                                                                                                                                  
+                                                                                                                                     
+                  
     public sealed class OzEasySlowWatch : MonoBehaviour
     {
         public static string Report = "idle";

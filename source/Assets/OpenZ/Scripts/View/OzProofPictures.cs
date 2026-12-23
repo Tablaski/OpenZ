@@ -4,13 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Picture hygiene for the Play proofs (K256e, FIX_LIST rule 2 and S7): a picture named "h70" is taken from the normal RTS camera at the
-    /// standard 70 m and the frame is really drawn at that height (a picture is grabbed at the END of its frame: the camera must not move
-    /// in that frame; the round-2 night proof moved it to the close height in the same frame, so its "h70" pictures were the close view);
-    /// each h70 picture differs from its close twin by at least <see cref="TwinMin"/> of 255 (mean luma difference); no two pictures of a
-    /// take are the same file (md5); a strip is a FIXED camera's frames side by side in one sheet. Test only.
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                              
+                  
     public static class OzProofPictures
     {
         public static float TwinMin = 15f;
@@ -28,7 +28,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Waits for the end of the frame and one more frame: a picture asked this frame is on disk before the camera moves.</summary>
+                                                                                                                                                
         public static IEnumerator AfterGrab() { yield return new WaitForEndOfFrame(); yield return null; }
 
         static Texture2D Load(string path)
@@ -60,7 +60,7 @@ namespace OpenZ
             return (float)(sum / (nx * ny));
         }
 
-        /// <summary>The files among these that are the same bytes as an earlier one (md5): "b = a".</summary>
+                                                                                                              
         public static List<string> Duplicates(IEnumerable<string> paths)
         {
             var seen = new Dictionary<string, string>(); var dup = new List<string>();

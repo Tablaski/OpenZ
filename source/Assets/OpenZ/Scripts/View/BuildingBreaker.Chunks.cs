@@ -5,20 +5,21 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// With <see cref="ChunkLibrary"/> each big fort /
-    /// building part breaks into SEVERAL modelled library chunks (ConcreteChunkLib, README_IMPORT 5) that share the building's
-    /// chunk cap by part volume (fort 90, others 40; 4-24 per part, L first, then M / S / XS), placed on the part's own wall surface,
-    /// randomly rotated / mirrored / scaled, M / L heavy on layer 28 (they stack), S / XS on 31; every fracture cell becomes an S / XS
-    /// library chunk (3 heaps in the fort's rubble), band chunks carry the owner's colour. MakeConcretePart / ChunkLook stay as the
-    /// fallback (ChunkLibrary = false or the library missing). Everything is built inactive at level load (pooled), the death only
-    /// activates and launches.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                                                              
+                                                                                                                               
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                                   
+                               
+                  
     public partial class BuildingBreaker
     {
         public static bool ChunkLibrary = true;
         public static int ChunkCapFort = 90, ChunkCapOther = 40;
-        public const int HeavyLayer = 28;                                                            // TagManager "DebrisHeavy"
+        public const int HeavyLayer = 28;                                                                                       
         public static readonly int[] LibCrashes = new int[3];                                        // L large crashes, M / L thuds, S / XS knocks
         public static string LastChunkStats = "";
         static bool libWarm;
@@ -98,8 +99,8 @@ namespace OpenZ
         sealed class PartTriSet { public Vector3[] v, n; public int[] t; public float[] cdf; }
         static readonly Dictionary<Mesh, PartTriSet> partTris = new Dictionary<Mesh, PartTriSet>();
 
-        /// <summary>The part mesh's FRONT triangles (BuildingRuins.Make appends the flipped back faces after the front ones of every
-        /// submesh) with cumulative areas; null when the mesh is not readable.</summary>
+                                                                                                                                     
+                                                                                         
         static PartTriSet PartTris(Mesh pm)
         {
             if (partTris.TryGetValue(pm, out var ps)) return ps;
@@ -152,7 +153,9 @@ namespace OpenZ
                 int rest = quota - nL, nM = Mathf.RoundToInt(0.35f * rest), nS = Mathf.RoundToInt(0.35f * rest), nX = rest - nM - nS;
                 if (nX < 1) { if (nS >= nM && nS > 0) nS--; else if (nM > 0) nM--; nX = rest - nM - nS; }
                 bool top = pm.bounds.center.y > srcB.min.y + 0.74f * srcB.size.y;
+#if UNITY_EDITOR || OPENZ_DETAIL_LOG
                 Debug.Log($"[OpenZ] chunks {name} part {pi}: quota {quota} L{nL} M{nM} S{nS} XS{nX}{(top ? " (top: band M / S / XS)" : "")}");
+#endif
                 var plan = new List<KeyValuePair<string, bool>>();
                 for (int k = 0; k < nL; k++) plan.Add(new KeyValuePair<string, bool>("L", false));
                 for (int k = 0; k < nM; k++) plan.Add(new KeyValuePair<string, bool>("M", top && k == 0));
@@ -160,6 +163,15 @@ namespace OpenZ
                 for (int k = 0; k < nX; k++) plan.Add(new KeyValuePair<string, bool>("XS", top && k == 0));
                 var tri = PartTris(pm);
                 var partCenterW = mt.TransformPoint(pm.bounds.center);
+                // Only this cut panel spans the two radio masts above the rear wall.
+                // Leave the actual panel and all random draws untouched.
+                bool rearAerials = obj.IsFort && pi == 3 && srcB.size.y > 0f
+                    && pm.bounds.max.y >= srcB.min.y + .92f * srcB.size.y
+                    && pm.bounds.center.y >= srcB.min.y + .72f * srcB.size.y;
+#if UNITY_EDITOR
+                if (obj.IsFort && pi == 3)
+                    Debug.Log($"[OpenZ] rear aerials id={obj.Id} panel={pm.name} active={rearAerials} partY={pm.bounds.center.y}/{pm.bounds.max.y} baseY={srcB.min.y}/{srcB.max.y}");
+#endif
                 for (int ci = 0; ci < plan.Count; ci++)
                 {
                     var rnd = new System.Random(obj.Id * 131 + pi * 17 + ci * 7919 + 1);
@@ -189,6 +201,19 @@ namespace OpenZ
                     {
                         var bb = pm.bounds;
                         pos = mt.TransformPoint(bb.center + Vector3.Scale(bb.extents, new Vector3((float)rnd.NextDouble() * 2f - 1f, (float)rnd.NextDouble() * 2f - 1f, (float)rnd.NextDouble() * 2f - 1f) * 0.8f));
+                    }
+                    var launchOrigin = partCenterW;
+                    if (rearAerials && mt.InverseTransformPoint(pos).y > .137f)
+                    {
+                        // The solid rear parapet tops out at .133 to .136 here.
+                        // Space the four fragments inside its width, below that surface.
+                        float wallX = Mathf.Lerp(-.162f, .162f, ci / (float)Mathf.Max(1, plan.Count - 1));
+                        float wallZ = (ci & 1) == 0 ? -.703f : -.688f;
+                        pos = mt.TransformPoint(new Vector3(wallX, .082f, wallZ));
+                        launchOrigin = mt.TransformPoint(new Vector3(0f, .082f, -.696f));
+#if UNITY_EDITOR
+                        Debug.Log($"[OpenZ] rear aerial pinned id={obj.Id} ci={ci} x={wallX} z={wallZ}");
+#endif
                     }
                     float gy = game ? game.GroundY(pos.x, pos.z) : mt.position.y;
                     pos.y = Mathf.Max(pos.y, gy + inset);
@@ -221,7 +246,7 @@ namespace OpenZ
                     rb.maxDepenetrationVelocity = 2f;                                                   // chunks start packed in the wall: ease them apart, never pop
                     rb.interpolation = RigidbodyInterpolation.Interpolate;
                     rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-                    var bp = root.AddComponent<BigPart>(); bp.owner = this; bp.rb = rb; bp.concrete = true; bp.lib = e; bp.partCenter = partCenterW;
+                    var bp = root.AddComponent<BigPart>(); bp.owner = this; bp.rb = rb; bp.concrete = true; bp.lib = e; bp.partCenter = launchOrigin;
                     root.SetActive(false);
                     bigParts.Add(rb);
                     Count(e, sc, mirror, false);
@@ -234,8 +259,8 @@ namespace OpenZ
         {
             var e = bp.lib; var tr = rb.transform;
             if (e.band) ConcreteChunkLib.SetTrim(tr.GetComponentInChildren<MeshRenderer>(), e, obj.Owner != Team.Neutral ? TeamColors.Of(obj.Owner) : TeamColors.Neutral, new System.Random(rb.GetInstanceID()));
-            float cs = e.cls == "L" ? 1.0f : e.cls == "M" ? 1.15f : e.cls == "S" ? 1.25f : 1.4f;
-            if (obj != null && obj.IsFort) k = Mathf.Min(k, 1.1f);
+            float cs = e.cls == "L" ? 1.0f : e.cls == "M" ? 1.15f : e.cls == "S" ? 1.25f : 1.4f;                // task_endings_record_final EXTRA (a): S / XS were 1.8 / 2.4, M 1.3 (onto the L02 cliff tops)
+            if (obj != null && obj.IsFort) k = Mathf.Min(k, 1.1f);                                                                                                                                
             else if (e.cls == "S" || e.cls == "XS") k = Mathf.Min(k, 1.3f);
             var away = tr.position - center; away.y = 0f;
             if (away.sqrMagnitude < 0.01f) { away = Random.insideUnitSphere; away.y = 0f; }

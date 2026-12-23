@@ -4,29 +4,33 @@ using System.Text;
 
 namespace OpenZ
 {
-    // ============================================================================================================================
-    //
-    // The per-type line picker AND the voice channel rules, plain C# (no UnityEngine: the offline harness in
-    // say; the lines are the sound table events vo_select_x_<type>, vo_order_x_<type>_move / _attack / _refuse and vo_idle_x_<type>
-    // (2 takes per line; the take is AudioDirector.Pick's "=line" filter, never the same clip twice in a row).
-    //  - ADDED to the existing pools, never replacing them: a selection says a type line with SelectShare, an order with OrderShare,
-    //    otherwise the existing vo_select_* / vo_order_* lines play exactly as before ("No way!" refusals stay the old lines).
-    //  - random with no repeat of the last NoRepeat (6) lines per TYPE; a category smaller than that falls back to its least
-    //    recently used line, so a line never follows itself. A line counts as said when it STARTS (a line that only waited and was
-    //    then dropped or replaced never enters the history).
-    //  - running gag: JokeAfter (3) or more quick clicks (<= QuickGap s apart) on the SAME unit say that type's next idle joke, in
-    //    order 1 -> 2 -> 3 -> 1 (back to 1 after GagReset s without a joke of that type); each further joke needs another JokeAfter
-    //    quick clicks. Every other quick re-click stays silent while Alan speaks (before AND after a joke: spam never queues lines).
-    //  - cannons cannot move: a refused move order of a cannon-only selection says a "refuse" line; the crane cannot attack: its
-    //    attack pool holds its repair lines, and an attack order of a crane-only selection says its refuse line. At most one refuse
-    //    line every RefuseGap s.
-    //  - never cuts a line: every line goes through AudioDirector.SayImpl on alan_main (the speaking line finishes; a different
-    //    event waits, only the latest one, at most 1.1 s after the end; the same family is dropped). On top of that (review round):
-    //    an order line is skipped while an order line speaks (right-click spam never chains lines) and while the speaking line
-    //    still has more than OrderWaitMax s to go (no order acknowledgement arrives late): an order line starts at most
-    //    OrderWaitMax s after the right-click; and at most one order acknowledgement every OrderGap s (right-click spam gets one
-    //    answer, not one per click as soon as the last line ended).
-    // ============================================================================================================================
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                           
+      
+                                                                                                             
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                               
+                                                                                                                                     
+                                                                                                                               
+                                                                                                                             
+                                                                                                                                   
+                                                             
+                                                                                                                                   
+                                                                                                                                    
+                                                                                                                                     
+                                                                                                                                 
+                                                                                                                                    
+                                 
+                                                                                                                                
+                                                                                                                                    
+                                                                                                                               
+                                                                                                                        
+                                                                                                                                 
+                                                                    
+                                                                                                                                   
     public sealed class UnitVoices
     {
         public enum Cat { Select = 0, Move = 1, Attack = 2, Refuse = 3, Idle = 4 }
@@ -45,8 +49,8 @@ namespace OpenZ
             }
         }
 
-        /// <summary>The 17 types with lines: 6 robots, 7 crewed vehicles (medium = the mech), 4 cannons.</summary>
-        public static readonly string[] Types = { "grunt", "psycho", "tough", "sniper", "pyro", "laser", "electrobot", "jeep", "light", "medium", "heavy",   // electrobot_v1: + electrobot
+        /// <summary>The 20 types with lines: 7 robots, 8 crewed vehicles (medium = the mech, mtank = the medium tank), 4 cannons, the shuttle.</summary>
+        public static readonly string[] Types = { "grunt", "psycho", "tough", "sniper", "pyro", "laser", "electrobot", "jeep", "light", "medium", "mtank", "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, /* 1.5 DV180 / DV181 */   // electrobot_v1: + electrobot; DV145: + the medium tank's own lines (Sim/ZMTank.Type; this file stays plain C# for the offline harness)
                                                   "missile_launcher", "apc", "crane", "gun", "gatling", "howitzer", "missile_cannon", "shuttle" };   // DV118: the playable shuttle's lines
 
         /// <summary>One picker for the whole game (outlives a level restart, like DeathVoices.Shared).</summary>
@@ -106,9 +110,9 @@ namespace OpenZ
             switch (c) { case Cat.Select: Selects++; break; case Cat.Idle: Jokes++; break; case Cat.Refuse: Refuses++; break; default: Orders++; break; }
         }
 
-        /// <summary>A new selection whose speaker is unitId. click = a left click (not a box drag, group key or Ctrl+R/V/C/A). Returns
-        /// the length of the quick-click streak on that unit (1 = first click). A joke does NOT restart the streak (review round: the
-        /// click after a joke is still a quick re-click and stays silent while Alan speaks).</summary>
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                       
         public int OnSelect(int unitId, bool click, double now)
         {
             if (click && unitId >= 0 && unitId == streakId && now - lastClick <= QuickGap) streak++;
@@ -132,7 +136,7 @@ namespace OpenZ
             return line;
         }
 
-        /// <summary>The joke NextJoke would say, without advancing the gag (AudioDirector advances it only when the joke starts).</summary>
+                                                                                                                                            
         public string PeekJoke(string type, IList<string> jokes, double now)
         {
             int n = jokes?.Count ?? 0;
@@ -140,9 +144,9 @@ namespace OpenZ
             return jokes[GagIndex(type, now) % n];
         }
 
-        /// <summary>A joke started: the gag moves on from the joke that was SAID (said = the gag index when it was asked, which
-        /// PeekJoke chose it by; a joke that waited behind a line keeps its place in the gag even if the reset time passed while it
-        /// waited). said &lt; 0 = the index at <paramref name="now"/>.</summary>
+                                                                                                                                
+                                                                                                                                    
+                                                                                 
         public void AdvanceJoke(string type, int count, double now, int said = -1)
         {
             if (count <= 0) return;
@@ -153,8 +157,8 @@ namespace OpenZ
             gag.TryGetValue(type ?? "", out int g) && lastJoke.TryGetValue(type ?? "", out double lj) && now - lj <= GagReset ? g : 0;
 
         public static bool Known(string type) => type != null && Array.IndexOf(Types, type) >= 0;
-        /// <summary>The unit types whose own lines are recorded in the second, deeper voice. They never answer from the shared
-        /// pools of the first voice: they have their own shared select, move and cheer pools (the "_brad" events).</summary>
+                                                                                                                               
+                                                                                                                             
         public static readonly string[] SecondVoiceTypes = { "psycho", "laser", "heavy", "missile_launcher" };
         public static bool SecondVoice(string type) => type != null && Array.IndexOf(SecondVoiceTypes, type) >= 0;
         public static bool IsCannonType(string type) => type == "gun" || type == "gatling" || type == "howitzer" || type == "missile_cannon";   // electrobot_v1: by name (the list grew)
@@ -187,9 +191,9 @@ namespace OpenZ
         public enum Act { Nothing, Joke, TypeLine, Classic }
         public enum OrderAct { Nothing, TypeLine, Classic, Refuse, NoWay }
 
-        /// <summary>After OnSelect: what the selection says. Joke = the next joke (plays now, or waits for the speaking line: the
-        /// select line, then the punchline); Nothing = a quick re-click while Alan speaks (never queued, also after a joke), or a
-        /// select line speaking (the same family, dropped by SayImpl anyway).</summary>
+                                                                                                                                  
+                                                                                                                                  
+                                                                                        
         public Act DecideSelect(bool hasJokes, bool hasSelect, Channel ch, Func<double> rnd)
         {
             if (JokeDue && hasJokes)
@@ -203,10 +207,10 @@ namespace OpenZ
             Fallbacks++; return Act.Classic;
         }
 
-        /// <summary>An accepted order at <paramref name="now"/>: Nothing = the speaking line has more than OrderWaitMax s left (the
-        /// acknowledgement would come late), an order line speaks, or the last order acknowledgement was asked less than OrderGap s
-        /// ago (right-click spam: one answer per burst): the type and the classic line both stay silent; NoWay = Zod's refusal (the
-        /// classic "No way!" line, as before; it may wait behind a short order line); Refuse = a crane sent at an enemy.</summary>
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                   
         public OrderAct DecideOrder(bool noWay, bool hasPool, bool refuse, Channel ch, Func<double> rnd, double now)
         {
             if (ch.speaking && ch.left > OrderWaitMax) { OrdersSkipped++; return OrderAct.Nothing; }
@@ -219,7 +223,7 @@ namespace OpenZ
             Fallbacks++; return OrderAct.Classic;
         }
 
-        /// <summary>A refused order (a cannon asked to move, a crane asked to attack) may complain now.</summary>
+                                                                                                                  
         public bool RefusedMayTalk(Channel ch, double now) =>
             RefuseFree(now) && !(ch.speaking && (IsOrderLine(ch.id) || ch.left > OrderWaitMax));
 

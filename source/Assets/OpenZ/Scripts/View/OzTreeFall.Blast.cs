@@ -1,23 +1,24 @@
-// OpenZ (GPL-3.0) - Level 16, round 4: the fort's blast fells the trees round it as its wave reaches them.
-// When the blast's shockwave starts (OpenZFortShockwave.Fire: the strike on the fallen fort) and the game is already over
-// (OpenZEnding runs: the fort fell, the rules decide nothing any more), the trees of the level within BlastFellRadius of the blast
-// are felled VIEW ONLY: each falls when the wave's front reaches it (OpenZFortShockwave.TimeAt: the same front as the ring, the dust
-// wall and the shove), so they go down ring by ring outward, away from the blast, with the trees' own break, creak, crash and dust.
-// Every tree in the reach falls: the trees of the rules AND the level's other trees (the tall plants of the flora's tree cells,
-// BlastFellFlora, read at the level start; each gets its holder the moment its turn comes, as the trees of the rules got theirs at
-// the level start). In the wave every tree falls whole from its foot (no stump is cut: that is the cost of a felled tree). The felled
-// trees' cells keep their near objects from then on (the game is over: no far mesh is folded in the wave).
-// Paced: at most BlastFellPerFrame begin in one frame and at most BlastFellBudgetMs of work (the rest wait for the next frames);
-// BlastFellMost caps the total (0 = no cap, the nearest first when a cap is set). No rule is read or changed (a game that is still on never sees it: then nothing happens and
-// the log says why).
-// Never INTO the ending's set: a tree whose fall (from its foot, away from the blast, as long as it is tall plus its crown) would
-// come within its crown + BlastSceneClear metres of the lounger set, the endings' camera or the line between them stays up (it
-// would fall onto the loungers, across the shot or across the lens); a tree beside the set that falls away from it falls.
-// BlastLast says how many stayed up.
-// kept; BlastFrameStatus() gives frames, median, 95th share, longest, frames over 50 ms.
-// Switch: BlastFell (true = on). If the count shows a cost (median more than about 2 ms over the count without it, or new frames
-// over 50 ms), a total cap (BlastFellMost) is the setting that keeps it under that.
-// Play check: return OpenZ.OzTreeFall.BlastStatus();   return OpenZ.OzTreeFall.BlastFrameStatus();
+                                                                                                           
+                                                                                                                          
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                    
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                                      
+                                                                                                           
+                                                                                                                                 
+                                                                                                                                                                              
+                     
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                          
+                                     
+                                                                                                                                   
+                                                                                         
+                                                                                                                                 
+                                                                                    
+                                                                                                   
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -55,6 +56,7 @@ namespace OpenZ
         /// <summary>The flora's tall plants, read once at the level start (so the blast's frame only measures distances).</summary>
         struct FloraTree { public Transform plant; public Vector3 foot; public float height, radius; }
         readonly List<FloraTree> floraTrees = new List<FloraTree>();
+        readonly Dictionary<Transform,int> hoverTrunks = new Dictionary<Transform,int>();
         public static int BlastFloraKnown;
 
         /// <summary>Level start: the tall plants of the flora's tree cells (not the trees of the rules: those stand in their holders
@@ -73,6 +75,9 @@ namespace OpenZ
                         var box = mr.bounds; var foot = p.position;
                         if (foot.y - box.min.y > 1f) foot.y = box.min.y;                                    // a hanging vine: its own origin is at its top
                         float h = box.max.y - foot.y; if (h < BlastFloraMinH) continue;
+                        // Use the rooted tree, never the reach of its leaves or the transient debris collider.
+                        if (ZGame.I && ZGame.I.World != null)
+                            hoverTrunks[p] = ZGame.I.World.Path.AddHoverFoot(foot.x * 8, -foot.z * 8, OzTreeCrush.TrunkR * 8);
                         floraTrees.Add(new FloraTree { plant = p, foot = foot, height = h, radius = Mathf.Max(0.5f, Mathf.Max(box.extents.x, box.extents.z)) });
                     }
                 }
@@ -145,7 +150,7 @@ namespace OpenZ
             if (BlastFellFlora)
                 foreach (var f in floraTrees)
                 {   // the level's other trees (read at the level start; one that went away or fell meanwhile is passed over)
-                    if (!f.plant || !f.plant.gameObject.activeInHierarchy || f.plant.parent == null || !f.plant.parent.name.StartsWith("T_")) continue;
+                    if (!f.plant || !f.plant.gameObject.activeInHierarchy || f.plant.parent == null || !(f.plant.parent.name.StartsWith("T_") || BlastOutside(f.plant.parent))) continue;   // level 16, round 5e: also the plants outside the map (OzTreeFall.RimEdge.cs)
                     Vector3 d = f.foot - at; d.y = 0f; float dist = d.magnitude;
                     if (dist > BlastFellRadius) continue;
                     if (FallsIntoScene(f.foot, f.height, f.radius)) { keptUp++; continue; }
@@ -208,6 +213,11 @@ namespace OpenZ
         /// <summary>A plant of the flora gets a holder at its foot the moment it falls (as the trees of the rules have from the start).</summary>
         Stand FloraStand(Transform p, Vector3 foot, float height, float radius)
         {
+            if (hoverTrunks.TryGetValue(p, out int handle))
+            {
+                if (ZGame.I && ZGame.I.World != null) ZGame.I.World.Path.RemoveHoverFoot(handle);
+                hoverTrunks.Remove(p);
+            }
             var cellT = p.parent;
             var t = new Stand { tx = Mathf.FloorToInt(foot.x * 0.5f), ty = Mathf.FloorToInt(-foot.z * 0.5f), main = p, cell = cellT ? cellT.GetComponent<LODGroup>() : null, height = Mathf.Max(1f, height), radius = radius, flora = true };
             var mr = p.GetComponent<Renderer>();

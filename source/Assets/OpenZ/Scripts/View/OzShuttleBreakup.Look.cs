@@ -5,29 +5,29 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The look of the shuttle's break-up (rule DV118, view only; the third round). At 70 m the pieces were near-black slabs (paint burnt
-    /// 85 %, the cut faces closed by the wreck's black core) with nothing burning once they lay. Now:
-    /// <list type="bullet">
-    /// <item>the pieces keep the hull's own paint, lightly burnt (<see cref="PaintCharred"/>: x0.65 of the paint);</item>
-    /// <item>the rear body breaks into eight curved hull panels: open cuts down its middle, at the roof line and across its length (each
-    /// panel at most about 2.7 m, under half the ship's 6.4 m width), never a capped block. Every panel shows its inside: grey ribbed
-    /// metal (<see cref="InnerMat"/>, albedo about 0.3, metallic 0.6, ribs every 0.3 m and frames every 0.6 m) and an ember-orange rim
-    /// along its cuts that cools over <see cref="EmberSec"/> s. A capped cut elsewhere takes the same inside metal;</item>
-    /// <item>the three biggest pieces (the biggest body panel of each side and the heavier engine pod) burn with a dark smoke column, the
-    /// main one for 15 s, the others for 12-13 s (the wreck burn the vehicles use, sized for the RTS camera), with the fire crackle; the
-    /// main one leaves a scorch where it lies; every other piece smoulders for 5 s;</item>
-    /// <item>every piece's first contact is heard: the landing sound shuttle_piece_land (no gap, no cooldown) when the sound table has
-    /// it, else the debris clank; one the table drops (its 0.04 s gap) is queued and played in turn.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                      
+                            
+                                                                                                                          
+                                                                                                                                         
+                                                                                                                                      
+                                                                                                                                       
+                                                                                                                           
+                                                                                                                                          
+                                                                                                                                         
+                                                                                           
+                                                                                                                                       
+                                                                                                            
+               
+                  
     public sealed partial class OzShuttleBreakup
     {
         // ------------------------------------------------------------------ numbers
         /// <summary>The pieces' paint (TeamPaint.Charred at the break; the paint keeps 1 - 0.78 c of itself: 0.45 = x0.65).</summary>
-        public static float PaintCharred = 0.05f;   // run 28 knob (Proof K painted 41/43/44/49 < 45, SPEC: 0.05 once): K419a 0.18; was 0.45 (x0.65 of the paint): x0.86, Break-up Proof K's painted faces 45-55
-        /// <summary>The panels' inside: tint (sRGB; x the rib map: linear albedo about 0.29 between the ribs), metallic, smoothness, the rib
-        /// map's tile (m).</summary>
+        public static float PaintCharred = 0.05f;                                                                                                                                                               
+                                                                                                                                             
+                                     
         public static Color InnerTint = new Color(0.64f, 0.64f, 0.66f, 1f);
         public static float InnerMetallic = 0.6f, InnerSmoothness = 0.38f, RibTileM = 1.2f;
         /// <summary>The ember rim along the cuts: colour (linear HDR), gain, how long it glows (s), its width and its lift off the surface (m).</summary>
@@ -42,10 +42,10 @@ namespace OpenZ
         /// <summary>The roof cut's height over the pad soles (m) and the queued clanks' spacing and patience (s).</summary>
         public const float RoofCutY = 3.3f, ClankGapS = 0.05f, ClankLateS = 1.2f;
 
-        // ------------------------------------------------------------------ counts (the Play proof reads them)
+                                                                                                                
         public static int ShellPieces, RimPieces, FirePieces, Smoulderers, FireBurns, SmoulderPuffs, FireLoops, WreckFiresAtRest, MainScorches,
                           FirstContacts, FirstContactsHeard, QueuedClanks, QueuedDropped, DeckCleared;
-        /// <summary>The body panels of the plan, and the largest side of any of them (m).</summary>
+                                                                                                                          
         public static string LastShellSizes = "-";
         public static float ShellMaxM;
 
@@ -58,7 +58,7 @@ namespace OpenZ
         /// <summary>A queued first-contact clank.</summary>
         sealed class Clank { public Vector3 at; public float vol, pitch, t; public int emitter; }
 
-        /// <summary>A burning piece now (the proof's count of fires after the pieces lie).</summary>
+                                                                                                     
         public bool BurningNow => bigFire && !retiring && age < burnUntil;
         public static int Burning() { int n = 0; foreach (var p in LastPieces) if (p && p.BurningNow) n++; return n; }
         /// <summary>The farthest and the mean distance (m, flat) of the last break's pieces from the ground point under where it broke.</summary>
@@ -267,7 +267,7 @@ namespace OpenZ
             return ribMap;
         }
 
-        /// <summary>Build(): the piece's ember rim, a child of its drawn mesh (none for a part that was never cut).</summary>
+                                                                                                                              
         static MeshRenderer AddRim(Transform vis, Mesh mesh, Material like, int layer)
         {
             if (!mesh || !like || !rims.TryGetValue(mesh, out var rm) || !rm) return null;
@@ -327,7 +327,7 @@ namespace OpenZ
                 var ad = AudioDirector.I;
                 grp.fireLoopKey = "shuttle_wreck_fire_" + grp.emitter;
                 if (ad && AudioDirector.Has("dst_fire_loop") && ad.StartLoop(grp.fireLoopKey, "dst_fire_loop", c, transform, 0.6f) > 0) { grp.fireLoopOn = true; FireLoops++; }
-                else grp.fireLoopOn = true;                                                          // no fire sound in this build: not asked again
+                else grp.fireLoopOn = true;                                                                                                         
             }
         }
 

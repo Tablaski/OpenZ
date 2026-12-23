@@ -6,13 +6,14 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// soak_hitch_fix: fallback for wreck fragment sets the editor has NOT cut (WreckClipBaked missing or made with another
-    /// SquashOuter). In the level's first frames (the load tail, under the briefing's letterbox) every OZ_WreckFragments holder of the
-    /// thigh set cut at its first break made 128 / 151 / 251 ms frames at L17 c3 t+169-170). With every set baked it finds nothing
-    /// to do and logs "0 cut". Units of a type that first appears later (built mid-match) still take the runtime cut: the bake is
-    /// the fix, this is the net. View only: the sim is never touched.
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                                       
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                  
+                                                                      
+                  
     public class WreckClipWarmup : MonoBehaviour
     {
         /// <summary>Off = no warm-up (A/B).</summary>

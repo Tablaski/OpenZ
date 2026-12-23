@@ -3,19 +3,21 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    ///  - Group spots (ZSlots) are spaced by each unit's real size: a vehicle's chassis radius (DV6 ChassisRadii, 16-22 px) + 2, a lone
-    ///    robot 8, a squad its whole V (the last row's offset + a robot) - Zod's 17 px for every vehicle put a heavy tank's spot
-    ///    inside a medium's spacing, so the second one could never reach it and inched / side-stepped round it.
-    ///  - Arrival tolerance: on the last leg of a MOVE within ArriveTol px (robots 24, vehicles 32) of its spot, a unit blocked by a
-    ///    team-mate that stands arrives there (the order ends); blocked by one still walking in, it waits for it - it never pushes,
-    ///    asks to step aside or side-steps round units at its goal.
-    ///  - Separation dead-band + hysteresis: a pair of standing units is only pushed apart when it is DeadBand px inside the spacing
-    ///    (walking: 1 px); a push, once started, runs until the pair is PushClear px beyond the spacing (a real move of a pixel or
-    ///    more, never a sub-0.1 m correction); settled vehicles are never nudged by robots (the robot steps away), standing units
-    ///    get no hand-on "carry" pressure, and a walker that must displace a standing team-mate moves it at least 1 px.
-    ///  - DV22's idle ease out of a building margin starts only EaseDeadBand px deep and then runs until the unit is out.
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                            
+                                                                                                                                        
+                                                                                                                                 
+                                                                                                                
+                                                                                                                                     
+                                                                                                                                    
+                                                                    
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                        
+                                                                                                                          
+                  
     public sealed partial class ZPathing
     {
         public const double DeadBand = 1.0, WalkDeadBand = 0.5, PushClear = 0.75, EaseDeadBand = 1.0;
@@ -161,13 +163,13 @@ namespace OpenZ.Sim
         }
         public const int ReslotTiles = 4;
 
-        /// <summary>Within the squad's regroup reach of its leader.</summary>
-        /// <summary>Review round 3 (island E->W: a minion on its own path stopped in the group's footprint 12 tiles short of its leader, who
-        /// walked on; its regroups then failed against the standing group): a minion whose leader still walks his MOVE does not stop with
-        /// the group - it stops with its squad (Zod: minions stop when their leader stops).</summary>
-        /// <summary>A minion on its way back to its leader (a regroup, or its own path while he walks on) that an arrived unit of the group has
-        /// held for FootprintHoldTicks may nudge it like any unit (the live rules): the arrived-group protection must not wall a squad member
-        /// off from its squad (it gave up there and its regroups were dropped for ever).</summary>
+                                                                              
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                      
+                                                                                                                                                
+                                                                                                                                              
+                                                                                                   
         internal bool MinionMustPass(ZObject a, ZObject b) => a.IsMinion && a.PS.heldBy == b && a.PS.heldTicks >= FootprintHoldTicks
                                                               && (a.Waypoints[0].refId == RefRegroup || LeaderWalksOn(a));
         bool LeaderWalksOn(ZObject a) => a.IsMinion && a.Leader != null && !a.Leader.Destroyed && a.Leader.Waypoints.Count > 0 && Moving(a.Leader);
@@ -181,9 +183,9 @@ namespace OpenZ.Sim
             return false;
         }
 
-        /// <summary>Detour (DV44): a "detour" of one point is no way round anything - taking it pressed the unit into the same units again
-        /// (at an unreachable goal an overlap that never ended). It is taken only as a short hop (at most OneHop px, e.g. the last tile of a
-        /// waypoint list round a fort) whose straight leg does not pass the unit it is held by; it is then walked as a two-point path.</summary>
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                                 
         internal bool NoWayRound(ZObject o, ref List<(int x, int y)> pts)
         {
             if (!SettleFor(o) || pts == null || pts.Count >= 2) return false;
@@ -202,16 +204,63 @@ namespace OpenZ.Sim
         }
         public const double OneHop = 24;
 
-        /// <summary>Review round 3 (the DV22 fort walk, the stress rows): the live layer resolves an unreachable goal whose nearest reachable
-        /// point lies in a lane / gap / bridge area to a point outside it (up to 3 tiles farther) so that a unit never PARKS there. A waypoint
-        /// that is not the order's last one is only passed through: it resolves to the plain nearest reachable point (Zod's own end of the
-        /// path), else a chain of waypoints along a lane (a perimeter walk, a queued route) sends the unit out of the lane and back for every
-        /// one of them. The last waypoint (where the unit parks) keeps the live rule.</summary>
+                                                                                                                                              
+                                                                                                                                               
+                                                                                                                                           
+                                                                                                                                              
+                                                                                                
         internal bool NearestReachableFor(ZObject o, int x, int y, bool robot, bool nr, int c, out int rx, out int ry)
         {
             if (SettleFor(o) && o.Waypoints.Count > 1 && o.Waypoints[0].mode == WpMode.Move && o.Waypoints[1].mode == WpMode.Move)
                 return Reach.Nearest(x, y, robot, nr, c, out rx, out ry);
-            return NearestReachable(x, y, robot, nr, c, out rx, out ry);
+            if (!NearestReachable(x, y, robot, nr, c, out rx, out ry)) return false;
+            if (!robot && o.Kind == ZKind.Vehicle && !o.IsHovercraft && !o.BizonHoldsCourse &&
+                o.PathMode == WpMode.Move && o.Waypoints.Count == 1 && W.IsHumanTeam(o.Owner))
+            {
+                var wp = o.Waypoints[0];
+                if (wp.playerGiven && wp.mode == WpMode.Move && wp.x == x && wp.y == y)
+                    PreferNearBank(o, x, y, nr, c, ref rx, ref ry);
+            }
+            return true;
+        }
+
+        // A click on an inaccessible island can have two almost equally close
+        // landing points. Do not send a Jeep to the opposite shore for a tiny
+        // improvement. Reachable clicks and intentional routes are untouched.
+        void PreferNearBank(ZObject o, int x, int y, bool nr, int c, ref int rx, ref int ry)
+        {
+            static double Gap(int ax, int ay, int bx, int by) =>
+                Math.Sqrt((double)(ax - bx) * (ax - bx) + (double)(ay - by) * (ay - by));
+
+            double miss = Gap(x, y, rx, ry);
+            if (miss < 48 || miss > 448) return;
+            int samples = (int)Math.Ceiling(miss / 8);
+            bool water = false;
+            for (int i = 0; i < samples; i++)
+            {
+                int px = x + (rx - x) * i / samples, py = y + (ry - y) * i / samples;
+                ZClass tile = W.Map.ClassAt(px >> 4, py >> 4);
+                if (tile == ZClass.Water || tile == ZClass.DeepWater) { water = true; break; }
+            }
+            if (!water) return;
+            int ox = o.CenterX, oy = o.CenterY;
+            double far = Gap(ox, oy, rx, ry);
+            if (far < 96) return;
+            double best = miss + .48 * far;
+            var (cx, cy) = ZReach.FootTileAt(x, y, false);
+            int radius = (int)Math.Ceiling((miss + 48) / 16) + 1;
+            for (int j = cy - radius; j <= cy + radius; j++)
+                for (int i = cx - radius; i <= cx + radius; i++)
+                {
+                    var (px, py) = ZReach.FootCentre(i, j, false);
+                    double gap = Gap(x, y, px, py);
+                    if (gap > miss + 48) continue;
+                    double travel = Gap(ox, oy, px, py);
+                    double cost = gap + .48 * travel;
+                    if (travel + 64 > far || cost >= best || !Reach.PointOk(px, py, false, nr, c) ||
+                        KeepClearAt(px, py) != null) continue;
+                    best = cost; rx = px; ry = py;
+                }
         }
 
         /// <summary>Detour hysteresis and budget (round its own group that already stands there): a way round those units longer than
@@ -242,12 +291,12 @@ namespace OpenZ.Sim
         }
         public const double DetourFactor = 2.5, DetourExtra = 192, DetourNear = 64, GroupNear = 12 * 16;
 
-        /// <summary>Review round 3 (L02 east bridge N->S, 3 of 4 order timings: a medium tank 90 px from its spot, walled in by its standing
-        /// group, took an 18-point "detour" back over the bridge and round the island, then shuttled between the two bridges until the 360 s
-        /// cap): a detour round standing units to an end point that is near (straight line within DetourLocal px) is refused when it is longer
-        /// than DetourFactor x the straight line (and DetourExtra px more), for any move - a way round the map is never the way to a spot a few
-        /// tiles off. On its group order (outside lanes / gaps / bridges) the unit arrives where it stands; any other move goes on as without
-        /// a detour (the stuck guard: re-path, nearest reachable, give up / drop the helper move).</summary>
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                                
+                                                                                                                                              
+                                                                                                             
         internal bool LongWayToNearGoal(ZObject o, List<(int x, int y)> pts)
         {
             if (!SettleFor(o) || pts == null || pts.Count == 0) return false;
@@ -265,20 +314,20 @@ namespace OpenZ.Sim
         }
         public const double DetourLocal = 160;
 
-        /// <summary>ZStuckGuard.ParkingInLane (review round 3): the live rule lets a unit within 40 px of its goal stop even with its box in a
-        /// lane / gap / bridge zone the goal lies outside ("the goal itself is here"); a group spot just outside a bridge's approach then
-        /// parks its unit in the approach (L02 east bridge N->S: a squad leader walled his minion and a tank in on the deck). With DV44 such a
-        /// unit walks the last pixels out of a BRIDGE zone (deck, approach, mouth); gaps and corridors keep the live 40 px rule (the strict
-        /// rule there cost the head-on runs reversals and settle time).</summary>
-        /// <summary>How far outside its group's footprint a unit still counts as at its group (a long way round the group is refused).</summary>
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                                                               
+                                                                                                                                            
+                                                                                  
+                                                                                                                                                 
         public const double GroupEdge = 128;
         public const int DetourBudget = 2;
         /// <summary>A squad's V trails its leader: its group spot's radius covers this share of the V's reach (neighbouring spots may
         /// take the room beside the V's open end).</summary>
         public const double SquadSlotShare = 0.5;
-        /// <summary>Review round 3 (stress rows ended farther from the goal than live): a unit's spot is the free one nearest its ideal place
-        /// AMONG the spots of the innermost free ring + RingSlack px (the live ZSlots rule), so the group's shape never pushes a unit out
-        /// past the ring live would give it (an ideal place in water / a wall no longer sends a vehicle 16 tiles down the shore).</summary>
+                                                                                                                                              
+                                                                                                                                          
+                                                                                                                                            
         public const double RingSlack = 40;
 
         /// <summary>ZSlots (DV44): a group order keeps the group's own shape. Every unit's ideal spot is the clicked point + its offset from
@@ -318,7 +367,7 @@ namespace OpenZ.Sim
                 if (!cands.TryGetValue((robot, nr, comp), out var list))
                 {
                     cands[(robot, nr, comp)] = list = Candidates(px, py, robot, nr, comp);
-                    GroupWalkPenalty(list, px, py, robot, nr, comp);                              // A/B fix 1: spots far by foot last (ZPathV3.Owner.cs)
+                    GroupWalkPenalty(list, px, py, robot, nr, comp);                                                                                           
                     DoorWays();                                                                   // (once for the whole list, not once per spot)
                     var dl = new bool[list.Count]; for (int i = 0; i < list.Count; i++) dl[i] = InDoorWay(list[i].x, list[i].y);
                     doors[(robot, nr, comp)] = dl;
@@ -331,7 +380,7 @@ namespace OpenZ.Sim
                 {
                     var (sx, sy, d) = list[i];
                     if (d >= (1L << 40) || door[i]) continue;                                    // (a building's margin or door: only when nothing else)
-                    if (ringLimit >= 0 && d > ringLimit) break;                                  // review round 3: the live ring rule (innermost free ring + 2.5 tiles)
+                    if (ringLimit >= 0 && d > ringLimit) break;                                                                                                         
                     double c = (sx - ix) * (sx - ix) + (sy - iy) * (sy - iy);
                     if (ringLimit >= 0 && c >= bestC) continue;                                  // (the ring is set and this spot is no nearer its place than the best free one: taken or free, it changes nothing)
                     bool free = true; int wi = way[i];
@@ -365,12 +414,12 @@ namespace OpenZ.Sim
             }
             GroupFootprint(group, px, py);
         }
-        /// <summary>A spot in a building's door: closer than DoorClear px to the way a new unit leaves it (its creation point -> the
-        /// exit point it force-moves to, Zod's GetBuildingCreationPoint / GetBuildingCreationMovePoint). A group parked there blocked
-        /// the building's output (the new unit pressed into it every second); its spots go elsewhere, the door only as a last resort.</summary>
+                                                                                                                                     
+                                                                                                                                      
+                                                                                                                                                
         bool InBuildingDoor(int x, int y) { DoorWays(); return InDoorWay(x, y); }
-        /// <summary>The door way (creation point, exit point) of every standing building that has one, in object order: read once for
-        /// a whole list of spots (SpreadGroupCommit), not once per spot.</summary>
+                                                                                                                                      
+                                                                                   
         readonly List<(int cx, int cy, int ex, int ey)> doorWays = new List<(int, int, int, int)>();
         void DoorWays()
         {

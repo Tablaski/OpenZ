@@ -3,64 +3,66 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// The Zod CPU player (zbot.cpp, zbot_events.cpp), 1:1, as a client of the Zod server (ZWorld).
-    /// Loop: ProcessAI (zbot.cpp:100-125) once per game second = Stage1AI_3 (orders) then ChooseBuildOrders (production);
-    /// "ignored" bots do nothing (:111-112). Orders: aggression tier from the flag share with neutral counted as an owner
-    /// (GoAllOut_3 :635-691), order delay 4/5/8/12 s from last_order_time = 0 (:10-11, :140), idle units
-    /// (CollectOurUnits_3 :578-633), targets (CollectOurTargets_3 :513-576: foreign flags, every grenade box, enemy forts,
-    /// our repair stations, crane-repairable buildings, empty vehicles and cannons, enemy units only when all-out), a random
-    /// 15-35 % (+1) wave (ReduceUnitsToPercent :176-201), spread over untargeted targets unless that leaves 25 % or less
-    /// (RemoveTargetedFromTargets :203-220), same-region eligibility (MatchTargets_3 :416-511) and mutual-nearest matching by
-    /// top-left distance (GiveOutOrders_3 :222-414, NearestObjectFromList zobject.cpp:3917-3938) with the full-list second
-    /// pass (:161-169). Production: the first of Medium, Light, Jeep, Pyro, Tough, Sniper, Tough, Psycho that the building
-    /// can make at its level, via STOP_BUILDING + START_BUILDING (:20-27, :1372-1432).
-    ///
-    /// It acts ONLY through the player's command layer (ZWorld.SendWaypoints / StopBuilding / StartBuilding, the same calls
-    /// PlayerInput makes) and it decides from what a Zod bot CLIENT knows (<see cref="ClientView"/>, default on):
-    ///  - its own map regions, built from the tile classes at map read before any object exists and never rebuilt
-    ///    (zmap.cpp:700-705 -> zpath_finding.cpp:224-285). ZWorld.Path's regions also contain building/rock footprints,
-    ///    which hides every fort_back, repair station and factory centre (region -2) from the bot.
-    ///  - no rocks, huts or map objects: the bot deletes every map item except flags and grenade boxes on arrival
-    ///    (zbot_events.cpp:96-118), so a unit blasting a rock looks idle.
-    ///  - unit waypoints as last RELAYED to its team (zserver.cpp:1193-1198 KillWP, :1565/:1634 new units, :1841-1868 snipes,
-    ///    zserver_events.cpp:407 SEND_WAYPOINTS; relays go to the owner's team only, zserver.cpp:2367-2385). Waypoints the
-    ///    server inserts on its own (agro, attack-move diversions, dodges, rock blasting, scuffle nudges, idle auto-grabs,
-    ///    rally points) are invisible until the next KillWP, so a unit fighting on its own looks idle and can be re-ordered,
-    ///    exactly like Zod.
-    /// ClientView = false restores the first OpenZ port (server lists, all objects, ZWorld.Path regions) for A/B checks.
-    /// No other knowledge beyond Zod's bot: it sees the whole map (no fog), like zbot.
-    /// </summary>
-    /// <summary>CPU strength. Normal = the Zod bot exactly (zbot.cpp), the default and the only level used for bot vs bot,
-    /// the parity checks and the balance runs. Easy = OpenZ-only handicap for a human vs the CPU (not in Zod): the CPU waits
-    /// <see cref="ZBot.EASY_START_DELAY"/> s before its first order or production change, thinks half as often, re-plans
-    /// 2.5x slower, orders at most <see cref="ZBot.EASY_MAX_WAVE"/> units per round and keeps at most
-    /// <see cref="ZBot.EASY_MAX_ATTACKERS"/> units on hostile orders (attack, enter the enemy fort) at a time.
-    /// PlayerPrefs "oz_difficulty": 0 = Normal, 1 = Easy (read by ZGame).</summary>
-    public enum ZBotDifficulty { Normal = 0, Easy = 1 }
+                 
+                                                                                                    
+                                                                                                                          
+                                                                                                                          
+                                                                                                         
+                                                                                                                           
+                                                                                                                             
+                                                                                                                         
+                                                                                                                              
+                                                                                                                           
+                                                                                                                           
+                                                                                       
+       
+                                                                                                                            
+                                                                                                                  
+                                                                                                                  
+                                                                                                                        
+                                                                                                   
+                                                                                                                  
+                                                                          
+                                                                                                                              
+                                                                                                                           
+                                                                                                                           
+                                                                                                                             
+                            
+                                                                                                                         
+                                                                                       
+                  
+                                                                                                                           
+                                                                                                                             
+                                                                                                                         
+                                                                                                      
+                                                                                                               
+                                                                                    
+                                                                                                                                                
+                                                                                                                                                   
+    public enum ZBotDifficulty { Normal = 0, Easy = 1, Bot2026 = 2 }
 
     public sealed partial class ZBot
     {
         // ------------------------------------------------------------------ Zod knobs (all hard-coded in zbot.cpp)
         /// <summary>zbot.cpp:109 next_ai_time = the_time + 1 (game time).</summary>
         public const double AI_INTERVAL = 1.0;
-        /// <summary>zbot.cpp:216-219: "if we removed more than 75 % of targets then nevermind".</summary>
+                                                                                                          
         public const double TARGETED_UNDO_SHARE = 0.25;
         /// <summary>The sim adds 0.01 s per tick in floating point; without this the 1 s AI tick drifts one tick later each
         /// second (Zod checks a real clock every 10 ms loop, zbot.cpp:39-57).</summary>
         const double TIME_EPS = 1e-6;
-        /// <summary>zbot.cpp:20-27 preferred_build_list, first entry the building can make wins.</summary>
+                                                                                                           
         public static readonly string[] Preferred = { "medium", "light", "jeep", "pyro", "tough", "sniper", "tough", "psycho" };
 
         public readonly Team Team;
         readonly ZWorld W;
-        readonly ZRng rng;                                    // the bot runs its own client: its own rand()
-        double nextAiTime = 0, lastOrderTime = 0;             // ZBot::ZBot (zbot.cpp:10-11)
+        readonly ZRng rng;                                                                                  
+        double nextAiTime = 0, lastOrderTime = 0;                                           
 
-        /// <summary>Zod "Manage Bots: Off" / bots_start_ignored (zbot.cpp:111-112): still receives the game state, gives no
-        /// orders and leaves production alone.</summary>
+                                                                                                                            
+                                                         
         public bool Ignored;
-        /// <summary>true = decide from the bot client's knowledge like Zod (see class notes); false = first-port behaviour.</summary>
+                                                                                                                                      
         public bool ClientView = true;
         /// <summary>Also log every order (production changes are always logged).</summary>
         public bool Verbose;
@@ -85,6 +87,8 @@ namespace OpenZ.Sim
         // ---- counters for the bot match / parity checks
         public int Orders { get; private set; }               // waypoint lists sent (SEND_WAYPOINTS)
         public int BuildChanges { get; private set; }         // STOP + START pairs sent
+                                                                                                                        
+        public int RuinSkips { get; private set; }
         public int Rounds { get; private set; }               // order rounds that passed the delay
         public int RejectedOrders { get; private set; }       // sent waypoint dropped by the server's CheckWaypoint
         public readonly Dictionary<WpMode, int> OrdersByMode = new Dictionary<WpMode, int>();
@@ -98,13 +102,13 @@ namespace OpenZ.Sim
         public double LastPercent { get; private set; } = 0.35;
         public double LastDelay { get; private set; } = 4;
 
-        // ai_list / ai_orig_list (zobject.h:556-558), per bot (each Zod bot has its own client objects)
+                                                                                                        
         readonly Dictionary<ZObject, List<ZObject>> aiList = new Dictionary<ZObject, List<ZObject>>();
         readonly Dictionary<ZObject, List<ZObject>> aiOrig = new Dictionary<ZObject, List<ZObject>>();
 
         public ZBot(ZWorld world, Team team, int seed)
         {
-            W = world; Team = team; rng = new ZRng(seed * 7919 + (int)team);
+            W = world; Team = team; rng = new ZRng(seed * 7919 + (int)team); mixRng = MixRng(seed, team);   // DV148: the mech / medium tank coin's own stream (ZBot.MechMix.cs)
             BuildClientRegions();
             // connect: the objects arrive without any waypoint list (waypoints only travel in relays)
             foreach (var o in W.Objects) if (o.IsMobile) known[o.Id] = new Known { live = o.Owner == Team };
@@ -114,10 +118,10 @@ namespace OpenZ.Sim
         /// <summary>Zod seeds per team as used by ZGame / OpenZBotMatch (red = seed, blue = seed + 101).</summary>
         public static int SeedFor(Team team, int seed) => team == Team.Blue ? seed + 101 : seed;
 
-        /// <summary>
-        /// Adds CPU players to the world: every team except <paramref name="human"/> (Z: the player is red, the CPU blue);
-        /// with <paramref name="demo"/> both teams are bot-driven (bot vs bot). Blue is added first, like ZGame.
-        /// </summary>
+                     
+                                                                                                                           
+                                                                                                                 
+                      
         public static List<ZBot> Attach(ZWorld w, Team human, bool demo, int seed)
         {
             var added = new List<ZBot>();
@@ -142,8 +146,13 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ loop (called by ZWorld.Tick every server tick)
         public void Tick()
         {
+            if (Difficulty == ZBotDifficulty.Bot2026) { Tick2026(); return; }                                                                                                                                           
             if (ClientView) ObserveRelays();                  // the event handler runs every 10 ms loop (zbot.cpp:39-57)
             StrikeGroupTick();                                // DV107 enemy strike groups: forming, march, release (ZBot.StrikeGroup.cs); with the switch off it returns at once
+            CpuShuttleTick();                                 // DV138 the computer flies its shuttles: one step a second, Normal and Easy (Sim/ZBot.CpuShuttle.cs); with the switch off it returns at once
+            CpuRepairTick();                                  // 1.2 item 13 DV137: the computer sends its strongest damaged vehicle to repair and back, once every 5 minutes (ZBot.CpuRepair.cs); with the switch off it returns at once
+            DefendTick();                                     // DV136 the computer defends its frontier from 8:00: guards walk to their spots, hold 2 minutes, are released (ZBot.CpuDefend.cs); with the switch off it returns at once
+            BigTankDriveTick();                               // 1.5 DV202 (kit l18_cpu_bigtank_r2): the computer drives its own Mammoth / Bizon once a second (Sim/ZBot.BigTankDrive.cs); with the switch off it returns at once
             if (EasySlowTick()) return;                                                 // K434: the Easy computer's order rounds on a 1.3 x slower clock, production on today's (Sim/ZBot.EasySlow.cs); false = this tick below, untouched
             if (W.Time + TIME_EPS < nextAiTime) return;
             bool easy = Difficulty == ZBotDifficulty.Easy;
@@ -152,8 +161,8 @@ namespace OpenZ.Sim
             if (Ignored) return;
             if (easy && W.Time + TIME_EPS < EASY_START_DELAY) return;                   // Easy: the CPU sits still at the start
             Stage1AI_3();
-            CommitIdleGroups();
-            FinishGame();
+            CommitIdleGroups();                                                          // bundle_bugs_ai_combat DV56 (ZObject.AiCombat.cs)
+            FinishGame();                                                                // bundle_exe2_gameplay DV60 (ZBot.FinishGame.cs)
             ChooseBuildOrders();
         }
 
@@ -170,6 +179,7 @@ namespace OpenZ.Sim
             var units = new List<ZObject>(); var targeted = new List<ZObject>(); var targets = new List<ZObject>();
             CollectOurUnits_3(units, targeted);
             CollectOurTargets_3(targets, allOut);
+            GunManRound(units, targeted, targets);                                         // 1.3 item 11 DV157: squads man the empty guns they pass and the ones at the frontier (ZBot.CpuGunMan.cs); with the switch off it returns at once
             CarParkRound(units, targeted, targets);                                        // boarding_nb_v1 DV37 (L17, Normal CPU): squads to empty vehicles first
             var escorts = ElectrobotHoldBack(units);                                       // DV72: the Electrobot leaves with a unit ordered out near him (ZBot.Electrobot.cs)
             var idleAll = escorts != null ? new List<ZObject>(units) : null;
@@ -188,7 +198,7 @@ namespace OpenZ.Sim
             lastOrderTime = W.Time;
         }
 
-        /// <summary>zbot.cpp:635-691. Returns all_out; neutral counts as a flag owner.</summary>
+                                                                                                 
         public bool GoAllOut_3(out double percent, out double delay)
         {
             percent = 0.35; delay = 4;
@@ -203,17 +213,21 @@ namespace OpenZ.Sim
             return false;
         }
 
-        /// <summary>zbot.cpp:578-633 over mobile_olist (robots + vehicles, zolists.cpp:70): minions never get orders; a unit
-        /// whose first (known) waypoint points at an existing object is busy and that object "targeted", except a flag we own
-        /// (idle) and a repair station (busy, not recorded); a first waypoint without a target is idle unless it is a dodge.</summary>
+                                                                                                                             
+                                                                                                                              
+                                                                                                                                       
         public void CollectOurUnits_3(List<ZObject> units, List<ZObject> targeted)
         {
             foreach (var o in W.Objects)
             {
-                if (!o.IsMobile || o.Owner != Team || Gone(o) || o.IsFortDefender) continue;   // fort_defender_v1 DV41: the fort's, not the CPU's
+                if (!o.IsMobile || o.Owner != Team || Gone(o) || o.IsFortDefender || o.EvilGuarding) continue;   // fort_defender_v1 DV41: the fort's, not the CPU's; DV165: nor EvilZod on guard (Sim/ZEvilZod.Appear.cs)
                 if (o.Kind == ZKind.Robot && o.IsMinion) continue;
+                if (o.CommanderFighting) continue;
                 if (o.StrikeHeld) continue;                                                    // DV107: a member of a strike group that forms or marches is no idle unit of the planner (its order rounds, DV37, DV56, DV72)
+                if (o.CpuRepairHeld) continue;                                                 // DV137: a vehicle on its repair trip is no idle unit of the planner (its order rounds, DV37, DV56, DV72) until it is back (ZBot.CpuRepair.cs)
+                if (o.CpuDefendHeld) continue;                                                 // DV136: a guard of the frontier (on its way to its spot or holding it) is no idle unit of the planner either (ZBot.CpuDefend.cs)
                 if (o.IsShuttle) continue;                                                       // DV118: the CPU never uses the playable shuttle (Sim/ZWorld.Shuttle.cs)
+                if (BigTankDriveHeld(o)) continue;                                               // 1.5 DV202 (kit l18_cpu_bigtank_r2): the computer's own big tank is driven by its own round (Sim/ZBot.BigTankDrive.cs), not by these rounds
                 var wps = KnownWaypoints(o);
                 if (wps.Count > 0)
                 {
@@ -291,12 +305,12 @@ namespace OpenZ.Sim
             if (1.0 * targets.Count / orig.Count <= TARGETED_UNDO_SHARE) { targets.Clear(); targets.AddRange(orig); }
         }
 
-        /// <summary>The crane jobs the CPU picks (zbot.cpp: every building its crane may repair). DV74 lets a crane rebuild a ruin in
-        /// any zone; the CPU takes bridges and the ruins of its own or a neutral zone only, as before: a building rebuilt in the other
-        /// side's zone would belong to that side.</summary>
+                                                                                                                                      
+                                                                                                                                       
+                                                            
         bool CraneJob(ZObject t) => t.CanBeRepairedByCrane(Team) && (t.IsBridge || t.Owner == Team.Neutral || t.Owner == Team);
 
-        /// <summary>Bot target point: building centre, else top-left + 8 (zbot.cpp:437-447).</summary>
+                                                                                                       
         static void TargetPoint(ZObject t, out int x, out int y)
         {
             if (t.Kind == ZKind.Building) { x = t.CenterX; y = t.CenterY; }
@@ -316,7 +330,7 @@ namespace OpenZ.Sim
                 foreach (var t in targets)
                 {
                     TargetPoint(t, out int tx, out int ty);
-                    if (!InSameRegion(ux, uy, tx, ty, robot)) continue;                 // :449-451
+                    if (!BotPairRegion(u, t, ux, uy, tx, ty)) continue;                  // :449-451; 1.5 DV199 (kit level18_rules): a big tank of the computer asks the live reachability on its own grid (Sim/ZBot.BigTanks.cs)
                     bool add = false;
                     switch (t.Kind)
                     {
@@ -347,6 +361,7 @@ namespace OpenZ.Sim
         public void GiveOutOrders_3(List<ZObject> units, List<ZObject> targets)
         {
             foreach (var u in units) aiOrig[u] = new List<ZObject>(AI(u));
+            HoverCrossings(units, targets);
             while (units.Count > 0)
             {
                 bool orderGiven = false;
@@ -399,6 +414,7 @@ namespace OpenZ.Sim
             if (mode == WpMode.None) return;
             bool hostile = mode == WpMode.Attack || mode == WpMode.EnterFort;
             if (Difficulty == ZBotDifficulty.Easy && hostile && !finisher && easyAttackers >= EASY_MAX_ATTACKERS) { EasyHeldBack++; return; }   // DV60: finishing a won game is not an attack wave
+            if (!finisher && DefendTurn(u, t, mode)) return;                                  // DV136: from 8:00 one in four attack / capture orders becomes a defend order, given there (ZBot.CpuDefend.cs); with the switch off it is false at once
             var wp = new ZWaypoint { mode = mode, refId = t.Id, attackTo = true, playerGiven = true };
             if (mode != WpMode.Attack) { wp.x = t.CenterX; wp.y = t.CenterY; }
             else { wp.x = t.LocX + 8; wp.y = t.LocY + 8; }
@@ -416,8 +432,8 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ production
-        /// <summary>zbot.cpp:1372-1432: every own building except radar, repair and bridges (= ZObject.IsProducer); first
-        /// preferred unit in its build list at its level; if that differs from the current production: STOP then START.</summary>
+                                                                                                                          
+                                                                                                                                  
         public void ChooseBuildOrders()
         {
             ElectrobotRound();                                                                      // electrobot_v1 DV46 (ZBot.Electrobot.cs)
@@ -425,36 +441,49 @@ namespace OpenZ.Sim
             {
                 if (b.Owner != Team || b.Kind != ZKind.Building || !b.IsProducer) continue;
                 string pick = null;
-                foreach (var p in Preferred) if (ZBuildLists.InList(b.Type, b.BuildLevel, p)) { pick = p; break; }
+                foreach (var p in Preferred) if (ZBuildLists.InList(b, p)) { pick = p; break; }
                 pick = LaserPick(b, pick);                                                          // DV71: a Laser squad now and then
+                string zodPick = pick;                                                              // DV145: the pick before DV115 (MTankPick reads it)
                 pick = RobotMixPick(b, HeavyPick(b, pick));                                         // DV115: heavy tanks / missile launchers from 8:00, the robot squads in turn (ZBot.HeavyMix.cs)
-                pick = ElectrobotPick(b, pick);                                                     // electrobot_v1 DV46: Zod's pick unless claimed
+                pick = MechMixPick(b, zodPick, pick);                                               // DV145 the medium tank beside the mech; DV148: mech or medium tank, whichever its team has built fewer of, a coin when even (Sim/ZBot.MechMix.cs; off: DV145's MTankPick)
+                pick = ElectrobotPick(b, pick);
+                pick = HoverPick(b, pick);                                                     // electrobot_v1 DV46: Zod's pick unless claimed
                 if (pick == null || b.CurUnit == pick) continue;
-                W.StopBuilding(Team, b);
-                W.StartBuilding(Team, b, pick);
+                if (b.Destroyed && ZWorld.RuinNoBuildDeviation) { RuinSkips++; continue; }                                                                                                                               
+                                                                                          
+                                                                                          
+                if (EasySlowActive && ZWorld.FifoQueueDeviation && b.Building && b.CurUnit != null)
+                {
+                    if (b.Queue.Count != 0 || !W.AddBuildingQueue(Team, b, pick)) continue;
+                }
+                else
+                {
+                    W.StopBuilding(Team, b);
+                    W.StartBuilding(Team, b, pick);
+                }
                 BuildChanges++; if (pick == "laser") LaserPicks++;
                 Log.Add($"{W.Time:F0}s {Team} {b.Type}({b.LocX / 16},{b.LocY / 16}) L{b.Level} -> build {pick}");
             }
         }
 
-        /// <summary>OpenZ deviation DV71 "the CPU builds Lasers sometimes". Zod's preferred list (zbot.cpp:20-27) has no Laser, so a
-        /// producer that can make Lasers (robot factory and fort at build levels 4-5, zbuildlist.cpp) builds only Zod's pick (Pyros,
-        /// Medium tanks). With DV71 such a producer makes a Laser squad in place of Zod's pick on a fixed rhythm of its own built
-        /// units (the Electrobot is not counted): a robot factory its 2nd unit and then every <see cref="LASER_EVERY"/>-th; a fort the
-        /// first <see cref="LASER_RUN_FORT"/> of every <see cref="LASER_EVERY_FORT"/> units (it shares its time with the Electrobot and
-        /// most of the CPU's factories cannot make Lasers at all, so the fort carries more of the mix than a factory). Every other unit
-        /// stays Zod's pick; producers that cannot make Lasers are untouched. A fort claimed for the Electrobot (DV46) first finishes
-        /// the unit it is building (ZBot.Electrobot.cs), so a started Laser squad is never thrown away. Deterministic: the building's
-        /// count of built units, no random draw, the same STOP_BUILDING + START_BUILDING commands. Normal and Easy.
-        /// Switch: ZWorld.BotLaserDeviation.</summary>
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                                  
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                      
+                                                                                                                    
+                                                       
         public const int LASER_EVERY = 3, LASER_EVERY_FORT = 3, LASER_RUN_FORT = 2;
         /// <summary>DV71 statistics (checks): production changes to a Laser squad.</summary>
         public int LaserPicks { get; private set; }
 
-        /// <summary>DV71: Zod's pick of this producer, or the Laser when its rhythm says so (public for the checks).</summary>
+                                                                                                                               
         public string LaserPick(ZObject b, string zodPick)
         {
-            if (!ZWorld.BotLaserDeviation || zodPick == null || !ZBuildLists.InList(b.Type, b.BuildLevel, "laser")) return zodPick;
+            if (!ZWorld.BotLaserDeviation || zodPick == null || !ZBuildLists.InList(b, "laser")) return zodPick;
             if (b.IsFort) return b.BuiltCount % LASER_EVERY_FORT < LASER_RUN_FORT ? "laser" : zodPick;
             return b.BuiltCount % LASER_EVERY == 1 ? "laser" : zodPick;
         }
@@ -492,8 +521,8 @@ namespace OpenZ.Sim
             return best;
         }
 
-        /// <summary>About to be deleted this tick (the client already got DELETE/DESTROY_OBJECT): killed units, robots that
-        /// entered a vehicle or a repair station, picked-up grenade boxes.</summary>
+                                                                                                                            
+                                                                                     
         static bool Gone(ZObject o) => o.KillAt >= 0 || (o.Destroyed && o.CanBeDestroyed);
 
         /// <summary>zbot_events.cpp:96-118: of the map items the bot keeps only flags and grenade boxes.</summary>
@@ -508,7 +537,7 @@ namespace OpenZ.Sim
             return o;
         }
 
-        // ------------------------------------------------------------------ the bot client's map regions
+                                                                                                          
         int rw, rh; int[] robotRegion, vehicleRegion;
 
         /// <summary>zmap.cpp:2004-2034 tile passability (same class mapping as ZWorld.InitPathfinding: water = robots only,
@@ -521,6 +550,7 @@ namespace OpenZ.Sim
                 for (int y = 0; y < rh; y++)
                 {
                     var c = m.ClassAt(x, y);
+                    if (c == ZClass.Water || c == ZClass.DeepWater) mapHasWater = true;
                     bool r = c == ZClass.Ground || c == ZClass.Road || c == ZClass.Water;
                     bool v = c == ZClass.Ground || c == ZClass.Road;
                     robotRegion[y * rw + x] = r ? -1 : -2;
@@ -562,7 +592,7 @@ namespace OpenZ.Sim
             return reg[sy * rw + sx] == reg[ey * rw + ex];
         }
 
-        // ------------------------------------------------------------------ what the bot client knows about waypoints
+                                                                                                                       
         sealed class Known
         {
             public readonly List<ZWaypoint> list = new List<ZWaypoint>();   // last list relayed to our team
@@ -571,7 +601,7 @@ namespace OpenZ.Sim
         readonly Dictionary<int, Known> known = new Dictionary<int, Known>();
         static readonly List<ZWaypoint> none = new List<ZWaypoint>();
 
-        /// <summary>The unit's waypoint list as the bot client knows it (server list when ClientView is off).</summary>
+                                                                                                                        
         public IReadOnlyList<ZWaypoint> KnownWaypoints(ZObject o)
         {
             if (!ClientView) return o.Waypoints;
@@ -584,13 +614,13 @@ namespace OpenZ.Sim
             k.list.Clear(); k.list.AddRange(o.Waypoints); k.live = true;
         }
 
-        /// <summary>
-        /// Runs after every server tick and mirrors RelayObjectWayPoints: a unit created for our team arrives with its list
-        /// (factory exit, repair-station exit); KillWP relays the whole remaining list; a leader or vehicle whose player-given
-        /// waypoints changed got a SEND_WAYPOINTS from some client (relayed); a known first waypoint that vanished without
-        /// KillWP was cut by a snipe (relayed). Server-side insertions are not relayed. Units of other teams get no relays, so
-        /// a recaptured vehicle keeps the stale list the bot last saw until its next relay (Zod quirk, kept).
-        /// </summary>
+                     
+                                                                                                                            
+                                                                                                                               
+                                                                                                                           
+                                                                                                                               
+                                                                                                              
+                      
         void ObserveRelays()
         {
             foreach (var o in W.Objects)

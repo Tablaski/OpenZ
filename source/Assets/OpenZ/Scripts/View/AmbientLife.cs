@@ -9,26 +9,28 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Pure view-side decor: no Zod object, no sim change, units never target them.
-    ///   L02 desert: three eagles soar in slow thermal circles high over the cliffs and the open desert (glide, a few flaps now
-    ///   and then, bank into the turn, a bird-shaped soft shadow on the ground) and now and then swoop down over the sand
-    ///   (after a worm that is out, which dives in time); five sandworm holes on Z's streaked dune tiles / open sand: a rumble
-    ///   and dust trickle, the worm bursts out of a sand mound, sways, looks around (at nearby units too), dives back, again
-    ///   at random intervals; it never comes up next to a unit and dives when one gets close.
-    ///   L17 car park: five seagulls circle over the harbour and canal, land on the quay edges, look around, stretch, call,
-    ///   and fly off when a unit comes close, a shot passes or something explodes nearby.
-    /// Destructible: an explosion (FxManager.Exploded) or a shot (sim Hitscan segment) that reaches a critter kills it: the bird
-    /// tumbles down trailing feathers (thud and feathers on land, a splash on water), the worm bursts in goo, sand clods and
-    /// dust. It stays gone for minutes, then a new one comes (birds fly in from the map edge).
-    /// Zod parity for the behaviour (refs/zod_engine/src/abird.cpp, ahutanimal.cpp): birds wander in slow turns with height
-    /// changes and call every 15 + rand 5 s with a 1-in-3 chance; hut animals come out, walk / look and go home.
-    /// Deterministic: every critter has its own seeded System.Random, so the same map looks the same every run.
-    /// Perf: 13 critters max, one manual PlayableGraph each (evaluated only when on screen), no per-frame allocations.
-    /// Boots itself in every level scene (ZGame present), like FactoryViews.
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                
+                                                                                                                                
+                                                                                                                          
+                                                                                                                               
+                                                                                                                             
+                                                                                              
+                                                                                                                            
+                                                                                          
+                                                                                                                                 
+                                                                                                                             
+                                                                                               
+                                                                                                                            
+                                                                                                                 
+                                                                                                                                         
+                                                                                                                
+                                                                                                                       
+                                                                             
+                  
     [DefaultExecutionOrder(72)]
-    public class AmbientLife : MonoBehaviour
+    public partial class AmbientLife : MonoBehaviour                                         // DV152 level 7: + AmbientLife.Dragons.cs
     {
         public static AmbientLife I { get; private set; }
         /// <summary>Set false (e.g. in ZGame.Awake) to add AmbientLife by hand instead of the auto boot.</summary>
@@ -47,14 +49,14 @@ namespace OpenZ
         [Tooltip("seconds until a killed critter comes back (random in range)")]
         public Vector2 eagleRespawn = new Vector2(180f, 300f), wormRespawn = new Vector2(150f, 240f), gullRespawn = new Vector2(120f, 200f);
         [Tooltip("seconds between an eagle's swoops (random in range)")] public Vector2 swoopEvery = new Vector2(35f, 80f);
-        /// <summary>
-        /// per wormEvery s of play (game time, random in range), the first after wormFirst s; never while a fight (a blast within
-        /// wormFightR m of the hole or on screen in the last wormFightCalm s) is going on, except a rare wormFightChance roll.</summary>
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                                                         
         [Tooltip("seconds of play between two sandworm appearances map-wide (random in range) / until the first one")]
         public Vector2 wormEvery = new Vector2(480f, 600f), wormFirst = new Vector2(240f, 420f);
         public float wormFightR = 40f, wormFightCalm = 20f, wormFightChance = 0.1f;
         float nextWormAt = -1f, fightT = -99f; Vector3 fightPos; bool fightOnScreen;
-        /// <summary>Proof: worm appearances this session and the game time of the last one.</summary>
+                                                                                                      
         public static int WormAppearances, WormBursts; public static float LastWormAt = -1f, NextWormIn = -1f;
         public bool groundShadows = true, playSounds = true, verbose;
         [Tooltip("same behaviour every run")] public int seed = 1996;
@@ -76,6 +78,7 @@ namespace OpenZ
         static readonly string[] ClipEagle = { "critter_eagle_cry" }, ClipGull = { "critter_seagull" }, ClipRumble = { "critter_worm_rumble" },
             ClipWorm = { "critter_worm" }, ClipWormDive = { "critter_worm_dive" }, ClipSplat = { "critter_splat" };
 
+                                                                                                                              
         // OpenZ frame: tile (tx, ty) centre = (tx*2+1, -(ty*2+1)); y from ZGame.GroundY at run time.
         /// <summary>L02 worm holes: Z's streaked dune tiles (tileset 0-4, 20-24, 40-44) and open sand, >= 6 m from roads,
         /// water, cliffs and every Zod object, >= 6 m from the level dressing; W1 sits on the quiet east sand below the rock
@@ -92,18 +95,18 @@ namespace OpenZ
         /// <summary>L17 quay-edge perches: (x, z, facing x, facing z) facing the water; straight quay edges with open water
         /// in front (the 9 m landing approach point over water or flat quay, never over the south bluffs), >= 2 tiles from
         /// every Zod object, >= 1.6 m from the marina moorings.</summary>
-        static readonly Vector4[] L17Perches =
+        static Vector4[] L17Perches =   // 1.6 kit l10_u7u8: level 10's terns get their own (OzL10Life.TernPlaces)
         {
             new Vector4(11f, -161.55f, 0f, -1f), new Vector4(41f, -161.55f, 0f, -1f), new Vector4(143f, -161.55f, 0f, -1f), new Vector4(159f, -161.55f, 0f, -1f),
             new Vector4(57f, -172.45f, 0f, 1f), new Vector4(77f, -172.45f, 0f, 1f), new Vector4(49f, -170.45f, 0f, 1f), new Vector4(165f, -172.45f, 0f, 1f),
             new Vector4(42.45f, -187f, -1f, 0f), new Vector4(177.55f, -187f, 1f, 0f), new Vector4(57f, -239.55f, 0f, -1f), new Vector4(69.5f, -241.55f, 0f, -1f),
         };
         /// <summary>L17 gull flock circles (x, z, radius): west harbour, east harbour, the canal through the pier.</summary>
-        static readonly Vector3[] L17GullCircles = { new Vector3(25f, -200f, 13f), new Vector3(196f, -200f, 13f), new Vector3(110f, -214f, 9f) };
-        static readonly int[] L17GullHome = { 0, 0, 1, 1, 2 };
-        static readonly bool[] L17GullStartPerched = { true, false, true, false, false };
+        static Vector3[] L17GullCircles = { new Vector3(25f, -200f, 13f), new Vector3(196f, -200f, 13f), new Vector3(110f, -214f, 9f) };
+        static int[] L17GullHome = { 0, 0, 1, 1, 2 };
+        static bool[] L17GullStartPerched = { true, false, true, false, false };
 
-        // ------------------------------------------------------------------ clip layout (build_critters.py, 24 fps, frame 1 = 0 s)
+                                                                                                                                    
         const float Fps = 24f;
         const int FlapA = 1, FlapB = 15, TuckF = 2, LimpF = 6, StretchF = 1, GlideF = 18, PerchF = 20, BirdLast = 20;
         const int WRise = 4, WUp = 16, WIdleA = 18, WIdleB = 84, WDive = 86, WUnder = 96, WLast = 100;
@@ -160,7 +163,7 @@ namespace OpenZ
 
         class Bird
         {
-            public bool eagle; public int id, home; public Rig rig; public System.Random rng; public BS st; public float stT;
+            public bool eagle, dragon; public int id, home; public Rig rig; public System.Random rng; public BS st; public float stT;
             public Vector3 pos, vel; public float yaw, pitch, pitchExtra, roll, vy, speed, cruise, alt, clear, transitAlt;
             public Vector3[] route; public int wp; public Vector2 centre; public float radius, dir = 1f, hold;
             public float flapW, flapT, flapRate, burstT, burstLeft, w1, tuckW; public int pose0 = GlideF, hold1;
@@ -168,6 +171,7 @@ namespace OpenZ
             public int perch = -1; public float perchLeft, landT, swoopT, headYaw, headAim, headT, stretchT, stretchLeft, callT, turnYaw, takeYaw, checkT;
             public Quaternion rot = Quaternion.identity; public Vector3 spinAxis; public float spinRate, popScale = 1f, respawn, featherT;
             public float span, hitR, groundY, groundT, avoidT, avoidYaw; public Transform head, wingL, wingR; public Quaternion wingLRest, wingRRest;
+            public bool simPass, dgFlame; public int dgSerial; public float dgNod, dgLookT; public Transform dgSp2, dgSp3; public Vector3 dgMouthL; public Func<Vector3> dgMouthF;   // DV163: a dragon on a pass of the rules (AmbientLife.DragonAttack.cs)
             public bool Alive => st != BS.Fall && st != BS.Down && st != BS.Gone;
             public bool Perched => st == BS.Perch || st == BS.Land;
         }
@@ -237,11 +241,14 @@ namespace OpenZ
             FindWater();
             BuildObstacles();
             BuildShared();
-            if (level == "L02") { if (eagles) SpawnEagles(); if (worms) SpawnWorms(); }
-            else if (level == "L17") { if (gulls) SpawnGulls(); }
+            bool ternsHere = OzL10Life.TernPlaces(game, level, ref L17Perches, ref L17GullCircles, ref L17GullHome, ref L17GullStartPerched);   // 1.6 kit l10_u7u8: level 17's arrays back on every other level
+            if (OzDesert.Is(level)) { if (eagles) SpawnEagles(); if (worms) SpawnWorms(); }
+            else if (OzCity.Is(level)) { if (gulls) SpawnGulls(); }
+            else if (ternsHere) { if (gulls) SpawnGulls(); }   // 1.6 kit l10_u7u8: white terns over level 10's open water
+            else if (OzVolcanic.Is(level)) { if (dragons) SpawnDragons(); }                                       // level 7: lava dragons in the place of Z's volcanic pterodactyls (AmbientLife.Dragons.cs)
             FxManager.Exploded += OnExplosion; subscribed = true;
-            int e = 0, g = 0; foreach (var b in birds) if (b.eagle) e++; else g++;
-            Debug.Log($"[OpenZ] AmbientLife {level}: {e} eagles, {wormList.Count} sandworm holes, {g} seagulls (water y {waterY:F2}, walk mask {walkMask})");
+            int e = 0, g = 0, dr = 0; foreach (var b in birds) if(b.dragon) dr++; else if (b.eagle) e++; else g++;
+            Debug.Log($"[OpenZ] AmbientLife {level}: {e} eagles, {wormList.Count} sandworm holes, {g} seagulls, {dr} dragons (water y {waterY:F2}, walk mask {walkMask})");
         }
 
         void OnDestroy()
@@ -256,9 +263,10 @@ namespace OpenZ
         // ------------------------------------------------------------------ setup
         void FindWater()
         {
+            if(OzFrontier.SeaHere(level)){waterY=OzFrontier.Sea;return;}
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy) waterY = Mathf.Max(waterY, r.bounds.min.y + 0.02f);   // as ZoneMarkers
-            if (float.IsNegativeInfinity(waterY)) waterY = level == "L17" ? -0.8f : -0.35f;                                           // level_terrain_data.py
+            if (float.IsNegativeInfinity(waterY)) waterY = OzCity.Is(level) ? -0.8f : -0.35f;                                                                   
         }
 
         void BuildObstacles()
@@ -321,8 +329,9 @@ namespace OpenZ
         static void Style(Material m, bool flat)
         {
             F(m, "_TeamMode", 0f); F(m, "_Degreen", 0f); F(m, "_Stylize", 1f); F(m, "_Degrime", 0f); F(m, "_FlatShade", flat ? 1f : 0f);
-            // The critters used the unit-readability path (soft fill
-            // 0.75, ambient x1.35, auto night class = unit: night lift + rim) -> environment night class, no fill / ambient boost
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                  
             F(m, "_SoftFill", 0.2f); F(m, "_AmbientBoost", 1f); F(m, "_Smoothness", 0.18f); F(m, "_Metallic", 0f); F(m, "_RimPower", 3.4f);
             F(m, "_NightClass", 0f);
             C(m, "_KeyWarm", new Color(1.06f, 1f, 0.92f, 1f)); C(m, "_RimColor", new Color(0.5f, 0.46f, 0.38f, 1f));
@@ -363,6 +372,7 @@ namespace OpenZ
             var rig = new Rig { root = root, pivot = pivot, orient = orient, model = go.transform };
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);          // decor: nothing to click or hit
             rig.rends = go.GetComponentsInChildren<Renderer>(true);
+            OzGrd.KeepCpuCulling(rig.rends);                                                              // v1.3: Visible() reads isVisible: these stay with the engine's own culling (View/OzLiveSet.cs)
             foreach (var r in rig.rends)
             {
                 var n = Mathf.Max(1, r.sharedMaterials.Length); var arr = new Material[n];
@@ -479,13 +489,54 @@ namespace OpenZ
             return b;
         }
 
+        // Open sand on L01, outside the two shuttle clearances. Three thermal circuits
+        // stay inside the 128 x 172 m playfield and clear the measured cliff crests.
+        static readonly Vector3[][] L03EagleRoutes =
+        {
+            new[] { new Vector3(110f, -38f, 19f), new Vector3(74f, -27f, 21f), new Vector3(116f, -78f, 19f) },
+            new[] { new Vector3(30f, -74f, 17f), new Vector3(63f, -94f, 20f), new Vector3(25f, -129f, 16f) },
+            new[] { new Vector3(85f, -167f, 19f), new Vector3(97f, -127f, 18f), new Vector3(45f, -154f, 22f) },
+        };
+        static readonly Vector3[][] L04EagleRoutes =
+        {
+            new[] { new Vector3(124f, -39f, 19f), new Vector3(78f, -31f, 17f), new Vector3(145f, -77f, 15f) },
+            new[] { new Vector3(35f, -78f, 14f), new Vector3(72f, -108f, 20f), new Vector3(31f, -139f, 17f) },
+            new[] { new Vector3(102f, -184f, 18f), new Vector3(133f, -123f, 21f), new Vector3(56f, -166f, 17f) },
+        };
+        static readonly Vector2[] L03WormSpots = new[] { new Vector2(98.5f, -167.5f), new Vector2(63.5f, -144.5f), new Vector2(112.5f, -57.5f), new Vector2(25.5f, -91.5f), new Vector2(125.5f, -114.5f) };
+        static readonly Vector2[] L04WormSpots = new[] { new Vector2(68.5f, -201.5f), new Vector2(60.5f, -52.5f), new Vector2(147.5f, -33.5f), new Vector2(120.5f, -75.5f), new Vector2(21.5f, -139.5f) };
+        static readonly Vector2[] L01WormSpots = { new Vector2(86.5f, -59.5f), new Vector2(46.5f, -63.5f), new Vector2(46.5f, -116.5f), new Vector2(67.5f, -116.5f), new Vector2(27.5f, -146.5f) };
+        static readonly Vector3[][] L01EagleRoutes =
+        {
+            new[] { new Vector3(93f, -33f, 15f), new Vector3(78f, -23f, 14f), new Vector3(101f, -73f, 13f) },
+            new[] { new Vector3(30f, -76f, 14f), new Vector3(47f, -44f, 16f), new Vector3(32f, -113f, 16f) },
+            new[] { new Vector3(98f, -146f, 13f), new Vector3(88f, -111f, 17f), new Vector3(32f, -142f, 15f) },
+        };
+        // Quay-edge perches on Z. Keep these separate from the shared winter tern overrides.
+        static readonly Vector4[] L20Perches =
+        {
+            new Vector4(112.53f, -191f, 1f, 0f),
+            new Vector4(112.53f, -234f, 1f, 0f),
+            new Vector4(82f, -164.53f, 0f, -1f),
+            new Vector4(124f, -164.53f, 0f, -1f),
+            new Vector4(168.53f, -189f, 1f, 0f),
+            new Vector4(168.53f, -221f, 1f, 0f),
+            new Vector4(188f, -186.53f, 0f, -1f),
+            new Vector4(235f, -186.53f, 0f, -1f),
+            new Vector4(175.47f, -135f, -1f, 0f),
+            new Vector4(146f, -175.47f, 0f, 1f),
+        };
+        static readonly Vector3[] L20Circles = { new Vector3(116f, -201f, 11f), new Vector3(174f, -214f, 12f), new Vector3(192f, -181f, 14f) };
+        Vector3[] GullCircles => level == OzCity.Finale ? L20Circles : L17GullCircles;
+
         void SpawnEagles()
         {
-            for (int i = 0; i < L02EagleRoutes.Length; i++)
+            var routes = level == "L03" ? L03EagleRoutes : level == "L04" ? L04EagleRoutes : level == "L01" ? L01EagleRoutes : L02EagleRoutes;
+            for (int i = 0; i < routes.Length; i++)
             {
                 var b = NewBird(true, i, "OpenZ/Critters/Eagle", paletteMat, eagleScale);
                 if (b == null) return;
-                b.route = L02EagleRoutes[i]; b.alt = L02EagleAlt[i]; b.clear = 9f; b.transitAlt = b.alt;
+                b.route = routes[i]; b.alt = L02EagleAlt[i]; b.clear = 9f; b.transitAlt = b.alt;
                 b.span = 2.4f * eagleScale; b.hitR = 1.0f * eagleScale; b.flapRate = 1.3f;
                 b.cruise = 7.2f + R(b.rng, -0.6f, 0.6f); b.speed = b.cruise; b.dir = i % 2 == 0 ? 1f : -1f;
                 var w = b.route[0]; b.centre = new Vector2(w.x, w.y); b.radius = w.z; b.hold = R(b.rng, 25f, 60f);
@@ -501,9 +552,10 @@ namespace OpenZ
         void SpawnWorms()
         {
             var map = game.World.Map;
-            for (int i = 0; i < L02WormSpots.Length; i++)
+            var spots = level == "L03" ? L03WormSpots : level == "L04" ? L04WormSpots : level == "L01" ? L01WormSpots : L02WormSpots;
+            for (int i = 0; i < spots.Length; i++)
             {
-                var s = L02WormSpots[i];
+                var s = spots[i];
                 int tx = Mathf.FloorToInt(s.x / 2f), ty = Mathf.FloorToInt(-s.y / 2f);
                 if (map.ClassAt(tx, ty) != ZClass.Ground) { Debug.LogWarning($"[OpenZ] AmbientLife: worm hole {i} ({tx},{ty}) is not ground, skipped"); continue; }
                 var rig = MakeRig("OpenZ/Critters/Worm", wormMat, wormScale, false, WLast, "Sandworm" + i);
@@ -522,21 +574,23 @@ namespace OpenZ
 
         void SpawnGulls()
         {
-            int n = L17Perches.Length;
+            var perches = level == OzCity.Finale ? L20Perches : L17Perches;
+            float perchHeight = waterY + (OzFrontier.SeaHere(level) ? .126f : .25f);
+            int n = perches.Length;
             perchPos = new Vector3[n]; perchFace = new Vector3[n]; perchOk = new bool[n]; perchTaken = new int[n]; perchCool = new float[n];
             for (int i = 0; i < n; i++)
             {
-                var q = L17Perches[i]; var face = new Vector3(q.z, 0f, q.w); var pt = new Vector3(q.x, 0f, q.y);
+                var q = perches[i]; var face = new Vector3(q.z, 0f, q.w); var pt = new Vector3(q.x, 0f, q.y);
                 float y = game.GroundY(pt.x, pt.z);
-                for (int k = 0; k < 8 && y < waterY + 0.25f; k++) { pt -= face * 0.25f; y = game.GroundY(pt.x, pt.z); }   // step back onto the quay
-                perchPos[i] = new Vector3(pt.x, y, pt.z); perchFace[i] = face; perchOk[i] = y >= waterY + 0.25f; perchTaken[i] = -1;
+                for (int k = 0; k < 8 && y < perchHeight; k++) { pt -= face * 0.25f; y = game.GroundY(pt.x, pt.z); }   // step back onto the quay
+                perchPos[i] = new Vector3(pt.x, y, pt.z); perchFace[i] = face; perchOk[i] = y >= perchHeight; perchTaken[i] = -1;
                 if (!perchOk[i]) Debug.LogWarning($"[OpenZ] AmbientLife: perch {i} at ({q.x},{q.y}) has no quay under it, skipped");
             }
             for (int i = 0; i < L17GullHome.Length; i++)
             {
                 var b = NewBird(false, i, "OpenZ/Critters/Seagull", paletteMat, gullScale);
                 if (b == null) return;
-                b.home = L17GullHome[i]; var c = L17GullCircles[b.home];
+                b.home = L17GullHome[i]; var c = GullCircles[b.home];
                 b.route = new[] { c, new Vector3(c.x + R(b.rng, -7f, 7f), c.y + R(b.rng, -6f, 6f), c.z * 0.85f), new Vector3(c.x + R(b.rng, -7f, 7f), c.y + R(b.rng, -6f, 6f), c.z * 1.1f) };
                 b.alt = waterY + 10.5f + R(b.rng, -1.5f, 1.5f); b.clear = 6f; b.transitAlt = 15f;
                 b.span = 1.4f * gullScale; b.hitR = 0.6f * gullScale; b.flapRate = 2.1f;
@@ -564,6 +618,7 @@ namespace OpenZ
         void Update()
         {
             if (game == null || game.World == null || (birds.Count == 0 && wormList.Count == 0)) return;
+            using var groundRay = ZGame.GroundRayOnlyIf(anyDragon);                             // 1.4 perf_ground_grid: a dragon's pass is a rule input (DV163): the ray, as before
             float dt = game.paused ? 0f : Mathf.Min(Time.deltaTime, 0.05f) * Mathf.Clamp(game.gameSpeed, 0.25f, 2f);
             clock += dt;
             if (!cam) cam = Camera.main;
@@ -575,6 +630,7 @@ namespace OpenZ
             {
                 for (int i = 0; i < wormList.Count; i++) StepWorm(wormList[i], dt);
                 for (int i = 0; i < birds.Count; i++) StepBird(birds[i], dt);
+                DragonStep(dt);                                                                 // DV163: level 7 only, nothing else has a dragon (AmbientLife.DragonAttack.cs)
                 if (perchCool != null) for (int i = 0; i < perchCool.Length; i++) if (perchCool[i] > 0f) perchCool[i] -= dt;
                 StepBits(dt);
             }
@@ -587,7 +643,7 @@ namespace OpenZ
         void RefreshUnits()
         {
             unitCount = 0;
-            foreach (var v in game.Views.Values)
+            foreach (var v in game.LiveViewValues)
             {
                 if (!v || v.Dying || !v.gameObject.activeInHierarchy) continue;
                 if (unitCount == unitPos.Length) Array.Resize(ref unitPos, unitPos.Length * 2);
@@ -628,9 +684,10 @@ namespace OpenZ
 
         bool InMap(Vector3 p, float margin) => p.x > margin && p.x < mapW - margin && p.z < -margin && p.z > -mapH + margin;
 
-        /// <summary>Would a path point at p (height y) fly into a building, rock pillar or hut? (rects grown by `grow` m)</summary>
+                                                                                                                                    
         bool Blocked(Vector3 p, float grow)
         {
+            if (DragonShipBlocks(p, grow)) return true;                                               // DV163: a landed shuttle; the list is empty off level 7
             for (int i = 0; i < obstRect.Count; i++)
             {
                 var r = obstRect[i];
@@ -685,7 +742,7 @@ namespace OpenZ
                 if (b.callT <= 0f)
                 {
                     b.callT = 15f + R(b.rng, 0f, 5f);
-                    if (b.rng.Next(3) == 0 && !night) { Sound(b.eagle ? SndEagleCry : SndGullCall, b.pos, b.eagle ? 0.8f : 0.7f, 100 + b.id); if (b.st == BS.Perch) b.headAim = R(b.rng, -20f, 20f); }
+                    if (b.rng.Next(3) == 0 && !night) { Sound(b.dragon ? SndDragonCall : b.eagle ? SndEagleCry : SndGullCall, b.pos, b.eagle ? 0.8f : 0.7f, 100 + b.id); if (b.st == BS.Perch) b.headAim = R(b.rng, -20f, 20f); }
                 }
             }
         }
@@ -765,7 +822,9 @@ namespace OpenZ
                 b.groundY = Mathf.Max(Surface(b.pos.x, b.pos.z), Mathf.Max(Surface(a1.x, a1.z), Surface(a2.x, a2.z)));
             }
             float floor = b.groundY + b.clear;
+            if (b.dragon) floor = DragonFloor(floor, b.pos);                                         // DV163: over the hull of a flying shuttle
             float want = Mathf.Max(alt + 1.4f * Mathf.Sin(clock * 0.11f + b.id), floor);             // Zod: slow height changes
+            if (b.dragon) want = DragonCeiling(want, b.pos);                                         // DV163: nor up through the hull from under it
             float climbMax = b.pos.y < floor - 1f ? 4.5f : 2.2f;                                     // below the safe height: climb hard
             float vyWant = Mathf.Clamp((want - b.pos.y) * 0.45f, -1.3f, climbMax);
             b.vy = Mathf.MoveTowards(b.vy, vyWant, (climbMax > 3f ? 4f : 1.6f) * dt);
@@ -780,7 +839,7 @@ namespace OpenZ
         /// <summary>Follow the current Hermite piece; true while on the path. Sets velocity, yaw, bank and pitch from the path.</summary>
         bool FollowPath(Bird b, float dt, out float u, out int piece)
         {
-            b.pt += dt; Vector3 p;
+            b.pt = DragonClock(b, dt); Vector3 p;                                                  // DV163: frame time, a pass of the rules on the rules' clock
             if (b.pt < b.t1) { u = b.pt / b.t1; piece = 1; p = Hermite(b.h0, b.m0 * b.t1, b.h1, b.m1 * b.t1, u); }
             else if (b.pt < b.t1 + b.t2) { u = (b.pt - b.t1) / b.t2; piece = 2; p = Hermite(b.h1, b.m1 * b.t2, b.h2, b.m2 * b.t2, u); }
             else { u = 1f; piece = 3; return false; }
@@ -838,12 +897,14 @@ namespace OpenZ
                 }
             }
             if (!clear) { if (verbose) Debug.Log($"[OpenZ] AmbientLife: eagle {b.id} swoop blocked"); return; }
+            if (b.dragon && DragonShipOnPath(b)) return;                                             // DV163: no swoop whose path comes near a flying shuttle
             b.st = BS.Swoop; b.stT = 0f; b.tuckW = 0f; b.flapFromTuck = false;
             if (verbose) Debug.Log($"[OpenZ] AmbientLife: eagle {b.id} swoops at {(prey != null ? "worm " + prey.id : "the sand")} ({g.x:F0}, {g.z:F0})");
         }
 
         void Swoop(Bird b, float dt)
         {
+            if (b.dragon && DragonSwoopAway(b)) return;                                              // DV163: a plain swoop leaves its path near a flying shuttle (a pass of the rules breaks off by the rules)
             if (!FollowPath(b, dt, out float u, out int piece)) { EndPath(b); return; }
             bool flap = piece == 1 ? u > 0.8f : u < 0.75f;
             if (flap && !b.flapFromTuck) { b.flapFromTuck = true; b.flapT = (TuckF - FlapA) / Fps / Mathf.Max(0.01f, b.rig.loopLen); }   // flap on from the tucked pose
@@ -861,7 +922,7 @@ namespace OpenZ
 
         int PickPerch(Bird b, bool checkPath)
         {
-            int best = -1; float bestS = float.MaxValue; var home = L17GullCircles[b.home];
+            int best = -1; float bestS = float.MaxValue; var home = GullCircles[b.home];
             for (int i = 0; i < perchPos.Length; i++)
             {
                 if (!perchOk[i] || perchTaken[i] >= 0 || perchCool[i] > 0f) continue;
@@ -947,7 +1008,7 @@ namespace OpenZ
             {
                 b.checkT = 0.2f;
                 int u = NearestUnit(b.pos, 9f);
-                if (u >= 0) { StartTakeOff(b, unitPos[u], true); return; }
+                if (u >= 0) { StartTakeOff(b, unitPos[u], true); return; }                                                              
             }
             b.perchLeft -= dt;
             if (b.perchLeft <= 0f) StartTakeOff(b, b.pos - perchFace[b.perch], false);
@@ -993,7 +1054,7 @@ namespace OpenZ
             b.rot = b.rig.root.rotation; b.spinAxis = RandUnit(b.rng); b.spinRate = R(b.rng, 280f, 560f);
             b.st = BS.Fall; b.stT = 0f; b.pose0 = GlideF; b.hold1 = LimpF; b.w1 = 0.7f; b.featherT = 0f; b.headYaw = 0f;
             Feathers(b, b.pos, b.eagle ? 16 : 12, 2.2f);
-            Sound(SndBirdHit, b.pos, 0.9f, 300 + b.id);
+            Sound(b.dragon ? SndDragonHit : SndBirdHit, b.pos, 0.9f, 300 + b.id);
             if (!b.eagle) Sound(SndGullCall, b.pos, 0.8f, 100 + b.id);
             b.rig.Shadows(true);
             if (verbose) Debug.Log($"[OpenZ] AmbientLife: {(b.eagle ? "eagle" : "gull")} {b.id} hit at ({b.pos.x:F0}, {b.pos.y:F0}, {b.pos.z:F0})");
@@ -1003,11 +1064,13 @@ namespace OpenZ
         {
             b.vel += Vector3.down * 9.81f * dt; b.vel *= 1f - 0.4f * dt;
             b.pos += b.vel * dt;
+            if (b.dragon) DragonFallPush(b, dt);                                                     // DV163: a falling dragon slides off a flying hull
             b.rot = Quaternion.AngleAxis(b.spinRate * dt, b.spinAxis) * b.rot;
             b.featherT -= dt; if (b.featherT <= 0f) { b.featherT = 0.12f; Feathers(b, b.pos, 1, 0.4f); }
             float s = Surface(b.pos.x, b.pos.z, out bool water);
             if (b.pos.y > s + 0.25f) return;
             var at = new Vector3(b.pos.x, s, b.pos.z);
+            if (b.dragon && DragonIntoLava(b, at)) return;                                           // DV163: down on lava: gone in a splash of it
             if (water)
             {   // splash: light blue pop sparks + dust read as spray; the bird is gone
                 if (fx) fx.Pop(at + Vector3.up * 0.1f, 1f);
@@ -1047,7 +1110,7 @@ namespace OpenZ
                 }
                 p.y = b.alt + 4f;
             }
-            else { var c = L17GullCircles[b.home]; p = new Vector3(c.x + R(b.rng, -25f, 25f), b.transitAlt, -mapH - 20f); }
+            else { var c = GullCircles[b.home]; p = new Vector3(c.x + R(b.rng, -25f, 25f), b.transitAlt, -mapH - 20f); }
             b.wp = 0; var w = b.route[0]; b.centre = new Vector2(w.x, w.y); b.radius = w.z;
             b.pos = p; b.yaw = Mathf.Atan2(b.centre.x - p.x, b.centre.y - p.z) * Mathf.Rad2Deg;
             b.speed = b.cruise; b.vy = 0f; b.roll = b.pitch = b.pitchExtra = 0f; b.flapW = 1f; b.popScale = 1f; b.groundT = 0f;
@@ -1078,6 +1141,7 @@ namespace OpenZ
             float tb = b.hold1 > 0 ? rig.T(b.hold1) : rig.T(FlapA) + Mathf.Repeat(b.flapT, 1f) * rig.loopLen;
             rig.Pose(ta, tb, Mathf.Clamp01(b.w1));
             if (b.head && Mathf.Abs(b.headYaw) > 0.1f) b.head.rotation = Quaternion.AngleAxis(b.headYaw, rig.root.up) * b.head.rotation;
+            if (b.dragon) DragonNod(b, rig);                                                         // DV163: the neck bends down while the flame is on
         }
 
         /// <summary>No clip imported: flap the wing roots about the body axis (world-space deltas, independent of bone axes).</summary>
@@ -1101,7 +1165,7 @@ namespace OpenZ
                     w.timer -= dt;
                     if (w.timer > 0f) break;
                     if (nextWormAt < 0f) nextWormAt = clock + R(w.rng, wormFirst.x, wormFirst.y);
-                    if (clock < nextWormAt || AnyWormOut()) { w.timer = R(w.rng, 3f, 6f); break; }
+                    if (clock < nextWormAt || AnyWormOut()) { w.timer = R(w.rng, 3f, 6f); break; }        // task_critters_flee_sandworm: one per window
                     if (clock - fightT < wormFightCalm && (fightOnScreen || new Vector2(fightPos.x - w.pos.x, fightPos.z - w.pos.z).sqrMagnitude < wormFightR * wormFightR) && w.rng.NextDouble() > wormFightChance)
                     { w.timer = R(w.rng, 8f, 16f); break; }                                                     // not during a fight (rarely yes)
                     if (NearestUnitSq(w.pos) > 9f * 9f && !EagleNear(w.pos, 25f))
@@ -1150,16 +1214,16 @@ namespace OpenZ
         void Emerge(Worm w)
         {
             w.st = WS.Emerge; w.t = 0f; w.yawVel = 0f;
-            nextWormAt = clock + R(w.rng, wormEvery.x, wormEvery.y);
+            nextWormAt = clock + R(w.rng, wormEvery.x, wormEvery.y);                               // task_critters_flee_sandworm
             WormAppearances++; LastWormAt = clock; NextWormIn = nextWormAt - clock;
             Debug.Log($"[OpenZ] AmbientLife: sandworm {w.id} up at {clock:F0} s of play (appearance {WormAppearances}), next one not before {NextWormIn:F0} s");
             if (fx)
-            {
+            {   // The earlier project's worm: an explosive dust burst at the hole, sand clods thrown
                 fx.Dust(w.pos + Vector3.up * 0.2f, 1.1f);
                 fx.DemolitionDust(w.pos, 2.2f * wormScale, 2.2f * wormScale, 0.35f);
                 fx.Breakup(w.pos + Vector3.up * 0.3f, "stone", 1.2f * wormScale, 8, 0.45f);
             }
-            ScorchDecals.AddSand(w.pos, 1.5f * wormScale, 75f, 0.42f);
+            ScorchDecals.AddSand(w.pos, 1.5f * wormScale, 75f, 0.42f);                                   // bundle_bugs_visual (19): disturbed sand, fades
             WormBursts++;
             Sound(SndWormEmerge, w.pos, 0.8f, 500 + w.id);
         }
@@ -1170,7 +1234,7 @@ namespace OpenZ
             w.fromT = w.st == WS.Up ? w.rig.T(WIdleA) + w.idleT : w.rig.T(WRise) + w.t;              // crossfade from this pose
             w.st = WS.Dive; w.t = 0f;
             if (fx)
-            {
+            {   // bundle_bugs_visual (19): a real dust burst when it goes down too (a little smaller than the emerge)
                 fx.Dust(w.pos + Vector3.up * 0.15f, 0.9f);
                 fx.DemolitionDust(w.pos, 1.6f * wormScale, 1.6f * wormScale, 0.3f);
             }
@@ -1252,12 +1316,12 @@ namespace OpenZ
         void OnExplosion(Vector3 at, float strength)
         {
             if (!this || !enabled) return;
-            fightT = clock; fightPos = at;
+            fightT = clock; fightPos = at;                                                         // task_critters_flee_sandworm: no worm into a fight
             if (cam) { var vp = cam.WorldToViewportPoint(at); fightOnScreen = vp.z > 0f && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f; }
             float reach = 1.2f + 2.4f * strength;                                                  // PropBreakables reach
             for (int i = 0; i < birds.Count; i++)
             {
-                var b = birds[i]; if (!b.Alive) continue;
+                var b = birds[i]; if (!b.Alive || b.simPass) continue;                             // DV163: on a pass its life is the rules'
                 float r = reach + b.hitR, d2 = (b.pos - at).sqrMagnitude;
                 if (d2 < r * r) KillBird(b, at, true);
                 else if (!b.eagle && b.Perched && d2 < 28f * 28f) StartTakeOff(b, at, true);
@@ -1278,6 +1342,7 @@ namespace OpenZ
             for (int i = 0; i < ev.Count; i++)
             {
                 var e = ev[i];
+                if (e.type == ZEventType.DragonEvent) { DragonSeen(e); continue; }                 // DV163 (AmbientLife.DragonAttack.cs)
                 if (e.type != ZEventType.Hitscan) continue;
                 if (!ShotSegment(e, out var a, out var b)) continue;
                 OnShot(a, b);
@@ -1299,10 +1364,10 @@ namespace OpenZ
         {
             for (int i = 0; i < birds.Count; i++)
             {
-                var bd = birds[i]; if (!bd.Alive) continue;
+                var bd = birds[i]; if (!bd.Alive || bd.simPass) continue;                          // DV163: on a pass its life is the rules'
                 float d = DistPointSegment(bd.pos, a, b);
                 if (d < bd.hitR) KillBird(bd, a, false);
-                else if (!bd.eagle && bd.Perched && d < 9f) StartTakeOff(bd, a, true);
+                else if (!bd.eagle && bd.Perched && d < 9f) StartTakeOff(bd, a, true);   // task_critters_flee_sandworm: gunfire within 9 m (was 5)
             }
             for (int i = 0; i < wormList.Count; i++)
             {
@@ -1354,6 +1419,7 @@ namespace OpenZ
 
         void Feathers(Bird b, Vector3 at, int n, float burst)
         {
+            if (b.dragon) { DragonEmbers(at, n); return; }                                         // level 7: a lava dragon sheds embers (AmbientLife.Dragons.cs)
             for (int i = 0; i < n; i++)
             {
                 byte m = b.eagle ? (b.rng.Next(3) == 0 ? MFeatherWhite : MFeatherBrown) : (b.rng.Next(3) == 0 ? MFeatherGrey : MFeatherWhite);
@@ -1422,7 +1488,7 @@ namespace OpenZ
                 bitBatch[x.mat][bitN[x.mat]++] = Matrix4x4.TRS(x.p, x.r, s);
             }
             for (int m = 0; m < MatCount; m++)
-                if (bitN[m] > 0 && bitMats[m]) Graphics.DrawMeshInstanced(bitMesh, 0, bitMats[m], bitBatch[m], bitN[m], null, ShadowCastingMode.Off, true);
+                if (bitN[m] > 0 && bitMats[m] && SystemInfo.supportsInstancing) Graphics.DrawMeshInstanced(bitMesh, 0, bitMats[m], bitBatch[m], bitN[m], null, ShadowCastingMode.Off, true);
         }
 
         /// <summary>Unit octahedron stretched along Z: a feather (flat) or a goo drop (round) depending on the scale.</summary>
@@ -1492,6 +1558,7 @@ namespace OpenZ
         void Sound(string id, Vector3 p, float vol, int emitter)
         {
             if (!playSounds) return;
+            if (id == SndGullCall && OzWinter.Wildlife(level)) id = OzL10Life.TernCall;   // 1.6 kit l10_u7u8: the tern's cry
             if (AudioEvent != null) { AudioEvent(id, p, vol); return; }
             var au = CombatAudio.I; if (!au) return;
             string[] names;
@@ -1509,7 +1576,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ tests / debug (README_IMPORT.md)
-        /// <summary>One line per critter: kind, state, position. For the README test steps and editor-script checks.</summary>
+        //                                                                                                                
         public string DebugState()
         {
             var sb = new System.Text.StringBuilder();

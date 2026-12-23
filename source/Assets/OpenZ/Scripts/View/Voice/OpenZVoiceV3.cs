@@ -1,27 +1,30 @@
-// OpenZ (GPL-3.0)
-//  1. NUKE, explained, so it is clear why and how it happens. When the ENEMY fort falls, the bomber now waits (hidden, silent) while
-//       b) Commander Zod opens a transmission (ZodBriefing.PlayNuke, group "nuke", 3 lines) and slams a big red button on the
-//          last word ("Sector clear! Launching the NUKE!"): the slam launches the strike (OpenZNukeStrike.LaunchNow),
-//       c) a robot jokes as the bomb drops (vo_nuke_delivery: "Here comes the delivery!", "Special delivery for blue!" ...).
-//     Our own fort falling keeps the old lines ("Warning! Nuke incoming!" + "Our fort has fallen"). Watchdog: the strike
-//     launches by itself after the planned hold (PlanNuke) whatever happens to the voices. NukeMode: Full / RachelOnly /
-//     ZodOnly / Off (Off = the old "Nuke launched." with no wait).
-//  2. VEHICLE CAPTURED, varied. AudioDirector.OnEntered
-//     asks CaptureLine(): with CaptureQuipChance the capturing robot quips (vo_vehicle_captured: "Got us a ride!", "Keys were
-//     still in it!" ...; the event's shuffle bag never repeats a clip twice in a row) and Rachel adds "Vehicle captured." only
-//     sometimes (CaptureRachelAlso); otherwise Rachel's line as before.
-//  3. FIRE OUT. FireOut() plays vo_fire_out ("Fire extinguished!",
-//     "Fire's out!", "Phew! Flames are out!", "All cool now, boss!") when a fire that was burning goes out because of a repair.
-//     AudioDirector.OnRevived calls it for a building that is rebuilt while its ruin still burns; the damage-fire view of ZF7
-//     (battered hulls, fires on damaged units, not built yet) calls SetBurning(id, true / false) and the line comes when a
-//     burning unit is repaired (RepairOut) or its fire is put out by a repair (SetBurning false with repaired = true).
-//  4. L17 TIPS. Rachel gives up to 6 one-off tips on L17
-//     (ann_l17_tip, played with an exact line filter), each only while it is still true: the car park down south full of empty
-//     vehicles (9 s after the level is handed over), any robot can drive one (35 s, none captured yet), hurry (65 s, fewer
-//     than 3 captured), snipers empty drivers (100 s, the player has snipers and the enemy a vehicle), cranes rebuild the
-//     bridges (the player owns a crane and a bridge is down), and a warning the first time the CPU steals a car-park vehicle.
-//     Never over another voice or Commander Zod, >= TipGap s apart, never in bot matches, test mode or automated checks.
-// Plain view code: reads the sim, never writes it (the sim stays deterministic; the strike hold is view-only, like the strike).
+                                                                                                     
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                              
+                                                                                                                                                                                        
+                                                                                                                              
+                                                                                                                      
+                                                                                                                             
+                                                                                                                         
+                                                                                                                         
+                                                                   
+                                                                                                                                     
+                                                                                                                              
+                                                                                                                               
+                                                                        
+                                                                                                                                   
+                                                                                                                                
+                                                                                                                              
+                                                                                                                           
+                                                                                                                       
+                                                                                                                               
+                                                                                                                               
+                                                                                                                           
+                                                                                                                          
+                                                                                                                              
+                                                                                                                         
+                                                                                                                                
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -40,18 +43,18 @@ namespace OpenZ
         // ---------------------------------------------------------------------------------------------------------- nuke
         public enum NukeMode { Full, RachelOnly, ZodOnly, Off }
         /// <summary>Full = Rachel explains, then Zod's transmission + red button; the bomber launches on the slam.</summary>
-        public static NukeMode Nuke = NukeMode.ZodOnly;
+        public static NukeMode Nuke = NukeMode.ZodOnly;                                                                                                                                        
         /// <summary>Pause after Rachel's line before Zod's window opens; longest waits for Rachel / for Zod's slam.</summary>
         public static float NukeGap = 0.2f, NukeWaitRachel = 6f, NukeZodMax = 6.5f;
-        /// <summary>REVIEW: the watchdog's slack over the planned intro (was 0.8 s). Rachel can start up to ~2 s late (she waits for
-        /// Alan 0.6 s, a playing rank 1-2 line is never cut); with 0.8 s the watchdog could launch the bomber before Zod's slam
-        /// (effect before cause). Only a timeout: LaunchNow() ends the hold first in the normal case, so it costs no time.</summary>
+                                                                                                                                     
+                                                                                                                                
+                                                                                                                                     
         public static float NukeWatchdogSlack = 2f;
         /// <summary>Chance that a robot jokes when the bomb drops (it happens once per game).</summary>
         public static float NukeJokeChance = 1f;
 
-        // ---------------------------------------------------------------------------------------------------------- capture
-        /// <summary>Chance that the capturing robot quips (else Rachel's "Vehicle captured."), and that Rachel still confirms after a quip.</summary>
+                                                                                                                             
+                                                                                                                                                      
         public static float CaptureQuipChance = 0.65f, CaptureRachelAlso = 0.3f;
         /// <summary>Seconds after the capture: the robot's quip (after the capture sound), Rachel's line (as before: 0.8 s), Rachel after a quip.</summary>
         public static float CaptureQuipDelay = 0.35f, CaptureRachelDelay = 0.8f, CaptureRachelAfterQuip = 2.1f;
@@ -65,16 +68,22 @@ namespace OpenZ
         public static bool L17Tips = true;
         /// <summary>Game seconds after the hand-over for the first tip, between two tips, and the window after which no timed tip starts.</summary>
         public static float TipFirst = 9f, TipGap = 22f, TipStealGap = 10f, TipWindow = 360f;
-        /// <summary>
-        /// The first tip waits TipFirstSlow s after the hand-over, every later tip (the steal warning too)
-        /// at least TipGapSlow s after the previous one, and each only after TipQuiet s with no other voice (Rachel, Zod, robots).</summary>
+                                                                                                                                            
+                                                                                                                                        
+                                                                                                                                             
         public static float TipFirstSlow = 18f, TipGapSlow = 45f, TipQuiet = 4f;
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                           
+                                                                                                                                            
+        public static bool StealLotOnly = true;
         float voiceBusyAt = -100f;
 
         ZGame game; bool tipsOn, tipsReady; float handAt = -1f, lastTip = -100f;
         readonly HashSet<string> tipsDone = new HashSet<string>();
         readonly HashSet<int> carPark = new HashSet<int>();
-        int playerTook; bool enemyStole; float enemyStoleAt = -1f;
+        readonly HashSet<int> carParkLot = new HashSet<int>();                                      // 1.3 item 20: the car park itself (StealLotOnly)
+        int playerTook; bool enemyStole; float enemyStoleAt = -1f, enemyLotAt = -1f;
         readonly List<string> log = new List<string>();
 
         // ================================================================================================ boot
@@ -85,8 +94,8 @@ namespace OpenZ
             planAt = -100f; launched = true; burningUnits.Clear(); impactActions.Clear(); crowdAvoid.Clear();
         }
 
-        /// <summary>
-        /// OpenZVoiceV3: the bomber flew at once, no Rachel / Zod). The first scene also installs here (the guard stops doubles).</summary>
+                                                                                                                              
+                                                                                                                                            
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void BootFirstScene() => OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
 
@@ -132,11 +141,12 @@ namespace OpenZ
             if (ours || !Enabled || Nuke == NukeMode.Off || !I || !OpenZNukeStrike.Enabled) return 0f;
             if (GateBattery.Running) return 0f;                                                    // the gate's fort_falls stage times the strike (8 s)
             planRachel = Nuke != NukeMode.ZodOnly && AudioDirector.Has("ann_nuke_explain");
-            planZod = Nuke != NukeMode.RachelOnly && ZodBriefing.CanPlayNuke;
+            planZod = Nuke != NukeMode.RachelOnly && (ZodBriefing.CanPlayNuke || OzBlueCameo.CanPlayNuke);   // version 1.2: the blue side's nuke scene takes his slot (View/Blue/OzBlueCameo.Nuke.cs)
             if (!planRachel && !planZod) return 0f;
             float r = planRachel ? MaxClip("ann_nuke_explain") + 0.45f + NukeGap : 0f;           // the queue starts her next frame
-            float z = planZod ? ZodBriefing.NukeLeadSeconds + 0.3f : 0f;                          // window preroll + line up to the slam
+            float z = planZod ? (OzBlueCameo.CanPlayNuke ? OzBlueCameo.NukeLeadSeconds : ZodBriefing.NukeLeadSeconds) + 0.3f : 0f;   // window preroll + line up to the slam (blue: up to the press)
             planHold = r + z + NukeWatchdogSlack;                                                 // watchdog margin: LaunchNow comes first
+            planHold += FortGunView.OutroPlanSeconds(planRachel);                                  // 1.5 outro_megacannon_blast: + the blast's beat before the scene
             launched = false;
             I.StartCoroutine(I.NukeIntro(planRachel, planZod));
             Debug.Log($"[VoiceV3] enemy fort fell: nuke intro (Rachel {planRachel}, Zod {planZod}), bomber held up to {planHold:F1} s");
@@ -152,7 +162,7 @@ namespace OpenZ
             string said = null;
             if (rachel)
             {
-                said = PickExplain();                                                              // REVIEW: chosen here, so Zod never repeats her words
+                said = PickExplain();                                                                                                                    
                 AudioDirector.Announce("ann_nuke_explain", said != null ? "=" + said : null);
                 float s = Time.time;
                 while (!AudioDirector.VoiceBusy && Time.time - s < 0.8f) yield return null;         // queued -> playing
@@ -160,20 +170,22 @@ namespace OpenZ
                 while (AudioDirector.VoiceBusy && Time.time - s < NukeWaitRachel) yield return null;
                 yield return new WaitForSeconds(NukeGap);
             }
-            if (zod && !launched && planHold - (Time.time - planAt) < ZodBriefing.NukeLeadSeconds + 0.2f)
-            {   // REVIEW: Rachel ran late: his slam could no longer come before the watchdog launch (bomber first, button after)
+            if (!launched) yield return FortGunView.OutroBlastBeat(rachel);                                                                                                                                                                                           
+            if (zod && !launched && planHold - (Time.time - planAt) < (OzBlueCameo.CanPlayNuke ? OzBlueCameo.NukeLeadSeconds : ZodBriefing.NukeLeadSeconds) + 0.2f)
+            {                                                                                                                    
                 zod = false;
                 Debug.Log("[VoiceV3] no time left for Zod's slam before the watchdog: launching after Rachel");
             }
             if (zod && !launched)
             {
                 bool slammed = false;
-                // REVIEW: Rachel "... Launching the nuke ..." + Zod "Sector clear! Launching the nuke!" = the same words twice in a row
+                                                                                                                                        
                 string avoid = said != null && said.IndexOf("launching", StringComparison.OrdinalIgnoreCase) >= 0 ? "launching" : null;
-                if (ZodBriefing.PlayNuke(() => slammed = true, avoid))
+                if (OzBlueCameo.PlayNuke(() => slammed = true) || ZodBriefing.PlayNuke(() => slammed = true, avoid))   // version 1.2: blue first (it answers false on the red side)
                 {
+                    OpenZNukeStrike.MarkLaunchTransmission();
                     float s = Time.time;
-                    while (!slammed && Time.time - s < NukeZodMax && (Time.time - s < 0.8f || ZodBriefing.Speaking)) yield return null;
+                    while (!slammed && Time.time - s < (OzBlueCameo.NukeShowing ? OzBlueCameo.NukeMaxSeconds : NukeZodMax) && (Time.time - s < 0.8f || ZodBriefing.Speaking || OzBlueCameo.Speaking)) yield return null;
                     if (!slammed) Debug.Log("[VoiceV3] Zod's nuke line ended without a slam beat: launching");
                 }
                 else Debug.Log("[VoiceV3] Zod busy / unavailable: launching after Rachel");
@@ -212,7 +224,7 @@ namespace OpenZ
 
         const string ExplainPref = "oz_v3_nuke_explain_last";
 
-        /// <summary>REVIEW: Rachel's explanation, random, never the one of the previous nuke (PlayerPrefs); null = let the event pick.</summary>
+                                                                                                                                                 
         static string PickExplain()
         {
             var d = AudioDirector.I ? AudioDirector.I.Def("ann_nuke_explain") : null;
@@ -236,20 +248,20 @@ namespace OpenZ
             return m > 0f ? m : 3.5f;
         }
 
-        // ================================================================================================ victory
-        /// <summary>Whoops that open the victory lines (the remade joyful "Yeah!" / "Yeee-haa!" and "Woo-hoo! We won!").</summary>
+                                                                                                                   
+                                                                                                                                   
         public static readonly string[] VictoryWhoops = { "Yeah!", "Yeee-haa!", "Woo-hoo! We won!" };
         const string VictoryPref = "oz_v3_victory_last";
 
-        /// <summary>OpenZVictory (won branch): n different lines of vo_victory_cheer for the sequence, a whoop first, random, never a
-        /// line of the previous victory (PlayerPrefs, so across matches too); "GG, blue!" only when blue lost. Empty = not imported.</summary>
+                                                                                                                                      
+                                                                                                                                               
         public static List<string> VictoryPicks(int n, bool blueLost)
         {
             var res = new List<string>();
             var d = AudioDirector.I ? AudioDirector.I.Def("vo_victory_cheer") : null;
             if (d?.lines == null || d.loaded == null || d.loaded.Count == 0) return res;
             var all = new List<string>();
-            foreach (var l in d.lines) if (!string.IsNullOrEmpty(l) && !all.Contains(l) && (blueLost && !TeamColors.Swap || l.IndexOf("blue", StringComparison.OrdinalIgnoreCase) < 0 && !(TeamColors.Swap && TeamColors.NamesColour(l)))) all.Add(l);
+            foreach (var l in d.lines) if (!string.IsNullOrEmpty(l) && !all.Contains(l) && (blueLost && !TeamColors.WordsFlip || l.IndexOf("blue", StringComparison.OrdinalIgnoreCase) < 0 && !(TeamColors.WordsFlip && TeamColors.NamesColour(l)))) all.Add(l);   // 1.2 item 11: no colour takes while the human is blue
             var last = new HashSet<string>(PlayerPrefs.GetString(VictoryPref, "").Split('|'));
             var whoops = all.FindAll(l => Array.IndexOf(VictoryWhoops, l) >= 0);
             var rest = all.FindAll(l => Array.IndexOf(VictoryWhoops, l) < 0);
@@ -263,14 +275,14 @@ namespace OpenZ
             }
             if (res.Count < n) return new List<string>();
             PlayerPrefs.SetString(VictoryPref, string.Join("|", res));
-            crowdAvoid.Clear();                                                                    // REVIEW: the crowd never echoes the lead's lines
+            crowdAvoid.Clear();                                                                                                                      
             for (int i = 0; i < d.lines.Count && i < d.loaded.Count; i++)
                 if (d.loaded[i] && res.Contains(d.lines[i])) crowdAvoid.Add(ClipKey(d.loaded[i].name));
             return res;
         }
 
-        /// <summary>REVIEW: clip keys (alan_easy_gg for alan_easy_gg_1 / _2) of the three lines the victory sequence speaks. OpenZCelebrate
-        /// skips them, so a crowd robot never repeats "Time for rocket fuel!" two seconds after the lead said it.</summary>
+                                                                                                                                            
+                                                                                                                            
         static readonly HashSet<string> crowdAvoid = new HashSet<string>();
         public static bool CrowdAvoids(string key) => key != null && crowdAvoid.Contains(key);
         static string ClipKey(string clip)
@@ -299,8 +311,8 @@ namespace OpenZ
             I.OnEnteredTip(r, v, before);
         }
 
-        // ================================================================================================ 3. fire out
-        /// <summary>A fire that was burning went out because of a repair (player's or on screen): a robot says so.</summary>
+                                                                                                                       
+                                                                                                                             
         public static void FireOut(Vector3 at, bool playerSide)
         {
             if (!Enabled || !playerSide || !AudioDirector.Has("vo_fire_out")) return;
@@ -333,6 +345,7 @@ namespace OpenZ
             if (!tipsReady)
             {   // the car park = every vehicle that is empty (neutral) when the level starts (L17: the 20 in the bottom rows)
                 foreach (var o in W.Objects) if (o.Kind == ZKind.Vehicle && o.Owner == Team.Neutral && !o.Destroyed) carPark.Add(o.Id);
+                foreach (var id in carPark) if (InCarParkLot(W.Get(id))) carParkLot.Add(id);              // 1.3 item 20: the car park itself
                 tipsReady = true;
                 if (carPark.Count < 3) { tipsOn = false; return; }
             }
@@ -348,7 +361,7 @@ namespace OpenZ
             float gap = Mathf.Max(TipGap, TipGapSlow), first = Mathf.Max(TipFirst, TipFirstSlow);
             if (enemyStole && !tipsDone.Contains("steal") && tipsDone.Contains("car_park") && Time.time - enemyStoleAt > 1.5f && Time.time - lastTip > Mathf.Max(TipStealGap, gap) && t > first + 4f)
             {
-                if (NeutralLeft(W) >= 2) Tip("steal", "Warning! The enemy is stealing vehicles from the car park!");
+                if ((StealLotOnly ? LotLeft(W) : NeutralLeft(W)) >= 2) Tip("steal", "Warning! The enemy is stealing vehicles from the car park!");
                 else tipsDone.Add("steal");
                 return;
             }
@@ -374,13 +387,35 @@ namespace OpenZ
         {
             if (!tipsOn || !carPark.Contains(v.Id)) return;
             if (r.Owner == game.player) { if (before != game.player) playerTook++; }
-            else if (r.Owner != Team.Neutral && before == Team.Neutral && !enemyStole) { enemyStole = true; enemyStoleAt = Time.time; }
+            else if (r.Owner != Team.Neutral && before == Team.Neutral && !enemyStole && (!StealLotOnly || carParkLot.Contains(v.Id)))
+            {   // 1.3 item 20: only an enemy robot that really climbs into a car-park vehicle (the sim's Entered = it reached it)
+                enemyStole = true; enemyStoleAt = Time.time;
+                if (enemyLotAt < 0f) enemyLotAt = Time.time - handAt;
+                Debug.Log($"[VoiceV3] L17 enemy took car-park vehicle {v.Id} ({v.Type}) at {Time.time - handAt:F0} s");
+            }
+        }
+
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                    
+        public static bool InCarParkLot(ZObject o)
+        {
+            if (o == null || o.Kind != ZKind.Vehicle || o.IsShuttle || o.Source == null) return false;
+            var mapOwner = o.Source.owner;
+            return mapOwner != "red" && mapOwner != "blue";
         }
 
         int NeutralLeft(ZWorld W)
         {
             int n = 0;
             foreach (var id in carPark) { var o = W.Get(id); if (o != null && !o.Destroyed && o.Owner == Team.Neutral) n++; }
+            return n;
+        }
+
+        int LotLeft(ZWorld W)
+        {
+            int n = 0;
+            foreach (var id in carParkLot) { var o = W.Get(id); if (o != null && !o.Destroyed && o.Owner == Team.Neutral) n++; }
             return n;
         }
 
@@ -403,13 +438,14 @@ namespace OpenZ
         }
 
         // ================================================================================================ checks
-        /// <summary>Play-mode check (an editor script): <c>return OpenZ.OpenZVoiceV3.Status();</c></summary>
+        //                                                                                                        
         public static string Status()
         {
             if (!I) return "OpenZVoiceV3: none in this scene";
             var W = I.game ? I.game.World : null;
             return $"OpenZVoiceV3: nuke {Nuke} (planned {(Time.time - planAt < 60f ? $"{Time.time - planAt:F0} s ago, hold {planHold:F1} s, Rachel {planRachel}, Zod {planZod}, launched {launched}" : "no")}), "
                  + $"tips {(I.tipsOn ? "on" : "off")} car park {I.carPark.Count} (neutral left {(W != null ? I.NeutralLeft(W) : 0)}, player took {I.playerTook}, enemy stole {I.enemyStole}), "
+                 + $"car-park lot {I.carParkLot.Count} (empty left {(W != null ? I.LotLeft(W) : 0)}, lot only {StealLotOnly}, first enemy lot entry {(I.enemyLotAt >= 0f ? I.enemyLotAt.ToString("F0") + " s" : "none")}), "
                  + $"done [{string.Join(", ", I.log)}], burning units {burningUnits.Count}";
         }
 

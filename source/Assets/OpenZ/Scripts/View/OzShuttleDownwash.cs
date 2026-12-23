@@ -3,34 +3,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Since the ground-matched dust (OzShuttleDownwash.Ground.cs: the look, the shader and why) the numbers below are its own; the
-    /// round-3 text that follows keeps the rules (rings, burst, haze, deck, water, lifetimes).
-    /// The playable shuttle's downwash on the ground (rule DV118, view only), driven by OzPlayableShuttle every frame: ONE soft rolling
-    /// ring of dust that pours OUTWARD all round each of the two jets, in the ground's own colour, strong near the ground and gone by
-    /// 11 m; a double ring of dust at the lift-off and at the touchdown with a faint low haze under it; a faint pressed patch left on the
-    /// grass where it sat (never on a station deck); over water no dust but swells, spray and white mist. Drawn by its OWN particle
-    /// system on a copy of the fort blast's soft fog material (OzBlastFog: the game's smoke flipbook, soft against the ground and the
-    /// hull), so a fort blast never loses its fog to the shuttle and the other way round; the fort's own numbers are never changed.
-    /// Round 3 (the second round's dust read as separate round tan discs with rims, "o2" again): many small, thin, spinning puffs that
-    /// overlap into one cloud: born 1.4-2.6 m wide (spreading quickly at first), growing to 2.5 x as they thin, 0.28-0.38 at their peak, in over 0.15 s and out over
-    /// the second half of their life, a softer radial edge and more billow erosion on this copy of the material. Every puff lives 2.4 s
-    /// at most, so nothing is left lying on the ground: 2.5 s after the jets stop, the dust is gone.
-    /// Strength k = 1 - smoothstep(3, 11, the ship's height) x the throttle's share: 220 x k puffs a second (x the graphics preset's
-    /// share: HIGH 1, MEDIUM 0.75, LOW 0.5; the pool 520 x the share), each jet its own even ring 0.8-3.0 m round its ground point
-    /// (all 360 degrees), thrown out at 6-9 m/s with 30 % of the ship's speed and 30 % of the wind, slowed by drag 2.5, rising 0.4-1.0
-    /// m/s, spinning 20-40 degrees a second. The ring at the take-off / touchdown: 48 x the share puffs on two rings (1.5 m, 3.0 m) out at
-    /// 6-9 m/s with its gust sound (shuttle_downwash_gust), and 6 x the share wide faint haze puffs (a 9 m cloud at 0.12): the crash
-    /// landing (strength 2.2) throws the same puffs wider and faster. On a repair station's deck (the ship's base well over the ground)
-    /// the dust comes off the deck plate itself, a third as much and shorter.
-    /// The light (OzShuttleDownwash.Light.cs): the fog shader is lit by the sun and the sky only; this copy's light is raised so the dust
-    /// is lit at least like the ground under it and never under a night floor (0.28 x NightK over its own light), and each puff takes the
-    /// two thruster lights and the jets' warm ground pool at its place, so the dust at night reads light tan-grey in the jets' glow, never a
-    /// black smoke ball on an orange ground. Round 2's tan discs were the 8 demolition-dust balls (the m12_dust channel, tan, opacity 0.6,
-    /// 2.5 m round the middle, the north ones behind the hull: only the south arc showed) and its grey-green see-through disc the fog puffs
-    /// tinted by the green grass: both are gone (the haze is these soft puffs; a planted ground gives the soil's tan).
-    /// Nothing is emitted off screen or while paused.
-    /// </summary>
+                 
+                                                                                                                                    
+                                                                                               
+                                                                                                                                        
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                                                                     
+                                                                                                                                        
+                                                                                                     
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                       
+                                                                                                                                           
+                                                                                                                                     
+                                                                                                                                        
+                                                                              
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                             
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                       
+                                                      
+                  
     public sealed partial class OzShuttleDownwash
     {
         // ---- the rolling ring under the two jets
@@ -62,8 +62,8 @@ namespace OpenZ
         public const int PoolMax = 520;
         /// <summary>No puff outlives this (s): its alpha is 0 at the end of a life of at most GoneBySec - 0.1.</summary>
         public const float GoneBySec = 2.5f;
-        /// <summary>Proof: puffs emitted, the most alive at once, burst rings, fallback (m12_dust) puffs, water frames, pressed patches,
-        /// haze puffs, frames over a station deck, pressed patches left out on a deck.</summary>
+                                                                                                                                         
+                                                                                                 
         public static int Puffs, PeakAlive, Bursts, FallbackPuffs, WaterFrames, Patches, HazeEmitted, DeckFrames, PatchesSkipped;
 
         static readonly List<OzShuttleDownwash> live = new List<OzShuttleDownwash>();
@@ -96,7 +96,7 @@ namespace OpenZ
 
         public void Dispose() { live.Remove(this); if (ps) Object.Destroy(ps.gameObject); if (mat) Object.Destroy(mat); }
 
-        /// <summary>The downwash of the ship whose root this is (the crash touchdown and the proofs throw their dust through it), or null.</summary>
+                                                                                                                                                     
         public static OzShuttleDownwash Of(Transform shipRoot)
         {
             for (int i = live.Count - 1; i >= 0; i--) if (live[i].root == shipRoot) return live[i];
@@ -124,7 +124,7 @@ namespace OpenZ
         /// <summary>The birth height over the ground for a puff of this width (m).</summary>
         static float Lift(float size) => BornLiftK * size + Random.Range(0f, BornLiftJitter);
 
-        /// <summary>The graphics preset's particle share (HIGH 1, MEDIUM 0.75, LOW 0.5); ShareOverride >= 0 replaces it (the proof's LOW take-off).</summary>
+                                                                                                                                                              
         public static float ShareOverride = -1f;
         static float Share => ShareOverride >= 0f ? ShareOverride : OzQuality.Level == 0 ? 1f : OzQuality.Level == 1 ? 0.75f : 0.5f;
         public static float K(float feetM) => 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FullBelowM, NoneAboveM, feetM));
@@ -199,7 +199,7 @@ namespace OpenZ
             return DustOf(c);
         }
 
-        /// <summary>The dust a ground of colour c (sRGB) raises (pure numbers: the proof and the off-engine twin use the same rule).</summary>
+                                                                                                                                               
         public static Color DustOf(Color c)
         {
             Color.RGBToHSV(c, out float h, out float s, out float v);
@@ -336,7 +336,7 @@ namespace OpenZ
             if (ScorchDecals.AddSand(c, 3.6f, 45f, 0.22f)) Patches++;
         }
 
-        /// <summary>Proof: every puff alive now (its place, its size now, its opacity now, its whole life); returns how many.</summary>
+                                                                                                                                        
         public int Snapshot(List<Vector3> pos, List<float> size, List<float> alpha, List<float> life)
         {
             pos?.Clear(); size?.Clear(); alpha?.Clear(); life?.Clear();

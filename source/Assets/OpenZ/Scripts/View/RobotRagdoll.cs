@@ -3,12 +3,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// colliders on 11 main bones, character joints with human-ish limits, Animator off, and an impulse from the killing
-    /// shot or blast (up and away, tumbling). Cheap: at most MaxActive simulating at once (others play the death clip),
-    /// bodies freeze (kinematic) once settled or after MaxSimSeconds, and the corpse stays like Z's dead robot sprite
-    /// until UnitView sinks it. Parts sit on the debris layer, which ignores itself and collides with the ground and decks.
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                         
+                                                                                                                        
+                                                                                                                      
+                                                                                                                            
+                  
     public class RobotRagdoll : MonoBehaviour
     {
         public const int MaxActive = 14;
@@ -65,11 +66,35 @@ namespace OpenZ
             return bones;
         }
 
-        public static bool CanStart() { active.RemoveAll(r => !r || r.Frozen); return active.Count < MaxActive; }
+        /// <summary>1.5 kit robot_pieces_ground_r11 (A35), Play checks only (OzRobotPiecesCheckR11): every ragdoll taken, as MaxActive falling bodies in a battle,
+        /// so the next death plays its clip. Never set by the game.</summary>
+        public static bool CheckFull;
+        internal void OrbitTurn(Vector3 forward, Vector3 right, bool airborne)
+        {
+            // Give the arms separate follow-through instead of translating a rigid pose.
+            Vector3 spin = right * (airborne ? -1.32f : -2.13f) + Vector3.up * .94f;
+            Vector3 pivot = transform.position;
+            foreach (var b in bodies)
+                if (b && b.name.IndexOf("hip", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    pivot=b.worldCenterOfMass;
+            foreach (var b in bodies)
+            {
+                if (!b || b.isKinematic) continue;
+                Vector3 lever = Vector3.ClampMagnitude(b.worldCenterOfMass-pivot,1.28f);
+                b.linearVelocity += Vector3.Cross(spin,lever);
+                b.angularVelocity += spin;
+                if (b.name.IndexOf("arm",System.StringComparison.OrdinalIgnoreCase)<0) continue;
+                float sign = Vector3.Dot(lever,right)<0f ? -1f : 1f;
+                b.linearVelocity += right*sign*1.53f - Vector3.up*2.15f;
+                b.angularVelocity += right*3.3f + forward*sign*1.75f;
+            }
+        }
 
-        /// <summary>Turn this robot into a ragdoll and throw it. push = horizontal direction away from the killer,
-        /// strength 1 = rifle hit, ~2.5 = missile / explosion.</summary>
-        /// <summary></summary>
+        public static bool CanStart() { if (CheckFull) return false; active.RemoveAll(r => !r || r.Frozen); return active.Count < MaxActive; }                                                                                               
+
+                                                                                                                   
+                                                                         
+                                                                                                                 
         public static float LastStrength, LastLift, LastAt, LastSpeed; public static int Launched; public static Vector3 LastPos;
         public static RobotRagdoll Launch(GameObject robot, Vector3 push, float strength) => Launch(robot, push, strength, 1f, 0u);
         /// <summary>lift = share of the upward throw (blast power at the robot); seed = per robot and blast (0 = Random).</summary>
@@ -95,7 +120,7 @@ namespace OpenZ
                 rb.maxDepenetrationVelocity = MaxPushOut; rb.solverIterations = 12; rb.solverVelocityIterations = 4;   // eased out of the ground, joints held together
                 b.gameObject.layer = layer;
                 var cap = b.gameObject.AddComponent<CapsuleCollider>();
-                float r = RobotV3.RagdollRadius(robot, d.name, d.radius) * scale;                              // robot_models_v2 review: v3 body sizes
+                float r = RobotV3.RagdollRadius(robot, d.name, d.radius) * scale;                                                                      
                 if (d.child != null && bones.TryGetValue(d.child, out var c))
                 {   // capsule along the bone, in the bone's local space
                     var local = b.InverseTransformPoint(c.position);
@@ -115,10 +140,11 @@ namespace OpenZ
                     j.swing1Limit = new SoftJointLimit { limit = d.lo.y }; j.swing2Limit = new SoftJointLimit { limit = d.lo.z };
                 }
             }
-            RobotV3.AddPads(robot, bones, rbOf, scale);                                                 // robot_models_v2 review: v3 shoulder pads never sink into the ground
+            RobotV3.AddPads(robot, bones, rbOf, scale);                                                                                                                       
             AddEnds(robot, bones, rbOf, scale, layer);                                                  // hands, feet and the held weapon rest on the ground too
             // throw: up and away from the killer, with tumble (Z: blasted robots fly; shot robots fall back)
             push.y = 0; if (push.sqrMagnitude < 1e-4f) push = Random.insideUnitSphere; push.y = 0; push.Normalize();
+            // bundle_exe2_fx (16): its own throw: lift follows the blast power at this robot (near = up and away hard, edge = a stumble
             // with little lift), +-12 deg of seeded scatter on the direction and +-15 % on the speed (never the same arc twice)
             float u0 = (seed & 1023u) / 1023f, u1 = ((seed >> 10) & 1023u) / 1023f, u2 = ((seed >> 20) & 1023u) / 1023f;
             if (seed != 0u) push = Quaternion.Euler(0f, (u0 - 0.5f) * 24f, 0f) * push;
@@ -129,6 +155,7 @@ namespace OpenZ
             if (rbOf.TryGetValue("Spine1", out var chest)) chest.AddForce(push * 55f * strength, ForceMode.Impulse);   // the chest takes the hit first
             if (rbOf.TryGetValue("Hips", out var hips)) hips.angularVelocity = Vector3.Cross(Vector3.up, push) * Random.Range(2f, 4.5f) * Mathf.Min(strength, 2f);
             active.Add(rd);
+            foreach (var rb in rd.bodies) OzDebrisBodies.Add(rb);                                       // v1.3: DebrisAudit's settle guard reads the registry (View/OzLiveSet.cs)
             OzRockBody.Ragdoll(robot, rd);                                                              // items 331 + 332: the body meets the rocks (when one is near)
             OzBodySounds.Launched(rd, v);                                                               // J15: a soft whoosh when thrown hard, a metal thud when it lands
             return rd;
@@ -210,5 +237,7 @@ namespace OpenZ
 
         /// <summary>Lowest point of the body (for the sink-away).</summary>
         public void OnDisable() { active.Remove(this); }
+        void Awake() { OzLiveSet<RobotRagdoll>.Add(this); }                                            // v1.3: AudioDirector.ScanPhysics reads the registry (View/OzLiveSet.cs)
+        void OnDestroy() { OzLiveSet<RobotRagdoll>.Remove(this); }
     }
 }

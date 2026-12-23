@@ -6,20 +6,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// view View/BoardingView.ShuttleQuick.cs + View/OzShuttleRampSound.cs). Level 16 in Play (EASY, the SHUTTLE box ON; menu OpenZ/V1.1/Shuttle:
-    /// K422 Faster Boarding Proof (Level 16, Play), Editor/OzShuttleQuickBoardMenu.cs). The computer player's orders removed, the other teams
-    /// hold their fire, the day clock held at morning, 60 fps, the normal RTS camera at 70 m on the ship. A fresh ship (the testing panel's
-    /// drop) east of the robot factory and a red grunt squad of 4 behind it:
-    ///  Q1 boarding (ENTER): the ramp's swings, the file, the ramp starting up behind the last one, the shut; every figure on its bench at the
-    ///     shut and none still walking; the paces drawn (walking clip on the ramp and in the aisle, never the run); the door sounds on the
-    ///     quicker ramp (the opening's clunk on the landing, the hydraulic fading as the ramp stops, the close's clunk on the shut, the latch),
-    ///     a ramp-foot step per figure, "All aboard!"; boarding to latch against run 28.
-    ///  Q2 unloading (EXIT): seated while the ramp starts down, getting up while it comes down (the first at the doorway as it lands), down the
-    ///     ramp in a line, the ramp starting up behind the last one, the shut; the robots drawn on their places; the sounds; EXIT to latch
-    ///     against run 28.
-    /// Pictures (folder <see cref="Folder"/>): q1a .. q1d, q2a .. q2e. Test only.
-    /// </summary>
+                 
+                                                                                                                                                
+                                                                                                                                                  
+                                                                                                                                              
+                                                                                                                                            
+                                                                             
+                                                                                                                                               
+                                                                                                                                           
+                                                                                                                                                
+                                                                                         
+                                                                                                                                                
+                                                                                                                                           
+                           
+                                                                                  
+                  
     [DefaultExecutionOrder(210)]                                                                         // after ShuttleRearDoor (205): its shut counters of this frame are in
     public sealed class OzShuttleQuickBoardProof : MonoBehaviour
     {
@@ -41,8 +42,8 @@ namespace OpenZ
             new GameObject("OzShuttleQuickBoardProof").AddComponent<OzShuttleQuickBoardProof>();
         }
 
-        /// <summary>Run 28's rules (the exe the owner played): boarding of 4 = the leader's step to the foot at 3.2 m/s + 3 x 0.55 + 3.2 + 1.5 s
-        /// (6.66 s headless), unloading of 4 = 1.5 + 3 x 0.55 + 3.2 + 1.5 s (7.85 s; 7.87 headless).</summary>
+                                                                                                                                                 
+                                                                                                               
         public const float OldBoard4Rest = 6.35f, OldUnload4 = 7.85f;
         float OldBoard4;
         static readonly Vector2 Focus = new Vector2(150, -92);

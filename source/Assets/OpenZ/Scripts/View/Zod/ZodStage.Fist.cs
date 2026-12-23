@@ -1,11 +1,11 @@
-// OpenZ (GPL-3.0)
-// The red-button insert uses a SEPARATE bronze hand-and-forearm prop, not his
-// rigged / retargeted arm. A properly closed armoured fist modelled in the hammer-fist pose (rounded bevelled plates: four knuckle
-// caps, curled finger plates, the thumb wrapped over the index and middle finger, a dorsal plate, a wrist cuff, a vambrace with a
-// ridge and rivets), wrist bent toward the pinky so the forearm rises steeply (about 50 deg) behind it. In the insert it swings
-// down into frame from above around its elbow, the pinky side (the bottom of the fist) lands flat on the cap at SlamHit, bounces a
-// little, rests on the pressed cap, then lifts and leaves the frame up and back before the cut to the wide shot. His own right arm
-// stays in its animation pose (lowered, out of the insert) while the prop is on. PropFist = false restores the IK arm press.
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                             
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,7 +13,7 @@ namespace OpenZ
 {
     public sealed partial class ZodStage
     {
-        /// <summary></summary>
+        /// <summary>bundle_ending_bugs (14d): the insert uses the separate hammer-fist prop (true) or his IK arm (false).</summary>
         public static bool PropFist = true;
         /// <summary>Prop pose knobs: wrist bend toward the pinky, fist tilt, forearm length to the swing pivot (m), raise angles (deg).</summary>
         public static float FistUlnar = 35f, FistTilt = -15f, FistElbow = 0.40f, FistEnter = 80f, FistWind = 62f, FistLeave = 72f, FistBounce = 4.5f;
@@ -32,11 +32,13 @@ namespace OpenZ
         void EnsureFist()
         {
             if (fistRoot) return;
+            // task_zod_fist_insert_fix: Zod's own armour bronze (Zod_Body: metallic 0.3, smoothness 0.45; base map sampled under his
             // right forearm / hand vertices: plates ~113-121, mid 87,72,57, grooves 55,46,37), no longer a shiny orange-red metal tube
             var bronze = BronzeLit(new Color32(114, 89, 64, 255), 0.45f, 0.3f);
             var bronzeHi = BronzeLit(new Color32(134, 108, 80, 255), 0.5f, 0.32f);
             var bronzeDk = BronzeLit(new Color32(70, 57, 45, 255), 0.4f, 0.28f);
             var glove = BronzeLit(new Color32(56, 47, 38, 255), 0.36f, 0.25f);                // the dark joints / grooves between his plates
+            // task_zod_v2_import: v2 (olive IP-safe design) = dark gunmetal hand plates (his fingers), olive cuff and forearm plates with
             // pale olive lips / rivets, dark joint sleeve, grey elbow ring (Zod2_Body_BaseColor clusters: olive 101,99,67, pale 139,129,93, joints 37,30,25)
             Material hand = bronze, handHi = bronzeHi, handDk = bronzeDk, cuff = bronzeDk, plate = bronze, plateHi = bronzeHi, ring = bronzeDk;
             if (ModelV2)
@@ -70,6 +72,7 @@ namespace OpenZ
             FistPart("CuffBand", fistArm, new Vector3(-0.022f, 0f, 0f), new Vector3(0.016f, 0.140f, 0.120f), 0.006f, plateHi);
             var fore = new GameObject("Forearm") { layer = Layer }; fore.transform.SetParent(fistArm, false);
             fore.transform.localPosition = new Vector3(-0.030f, 0f, 0f); fore.transform.localRotation = Quaternion.Euler(0f, 0f, -FistUlnar);
+            // task_zod_fist_insert_fix: a segmented armour forearm like his arm: a dark under-sleeve, three overlapping bronze plates
             // (each with a raised lip toward the wrist, a centre ridge and two rivets on the camera side), the elbow ring
             FistPart("Sleeve", fore.transform, new Vector3(-0.190f, 0f, 0f), new Vector3(0.330f, 0.090f, 0.080f), 0.026f, glove);
             for (int p = 0; p < 3; p++)
@@ -175,6 +178,7 @@ namespace OpenZ
             fistRoot.position = buttonTop + up * (CapTop - CapTravel * Mathf.Max(0f, press));
             fistRoot.rotation = Quaternion.LookRotation(slamFwd, up);
             float a, lift = 0f;
+            // task_endings_fix_v2 (1): the strike = 0.19 s with an ease-in (was 0.24 s), the lift-off = 0.13 s (8 frames, was 0.32 s)
             if (u < FistStrikeFrom) a = Mathf.Lerp(FistEnter, FistWind, Mathf.SmoothStep(0f, 1f, u / FistStrikeFrom));
             else if (u < SlamHit) { float k = (u - FistStrikeFrom) / (SlamHit - FistStrikeFrom); a = FistWind * (1f - k * k); }
             else if (u < SlamHit + 0.16f) a = FistBounce * Mathf.Sin(Mathf.PI * (u - SlamHit) / 0.16f);
@@ -212,8 +216,8 @@ namespace OpenZ
 
         void HideFist() { if (fistRoot) fistRoot.gameObject.SetActive(false); fistWhoosh = false; }
 
-        /// <summary>
-        /// in the insert (shadows only, so the console keeps his shade), so the prop arm never reads as a third arm.</summary>
+                                                                                                                                       
+                                                                                                                               
         public static bool HideBodyInInsert = true;
         Renderer[] bodyRs; UnityEngine.Rendering.ShadowCastingMode[] bodyModes; bool bodyHidden;
 
@@ -239,7 +243,7 @@ namespace OpenZ
         public static Vector3 PropInsert = new Vector3(0.50f, 0.27f, 0.07f);
         public static float PropInsertAim = 0.10f, PropInsertFov = 40f;
 
-        /// <summary>Proof: the prop state (swing angle, gap over the cap top in mm, active).</summary>
+                                                                                                       
         public string FistStatus() => "fist prop " + (PropFist ? "ON" : "off") + (fistRoot && fistRoot.gameObject.activeSelf ? " shown" : " hidden") +
                                        ", swing " + FistAngle.ToString("F1") + " deg, gap over cap " + (FistGap * 1000f).ToString("F0") + " mm, body " + (bodyHidden ? "hidden (shadows only)" : "drawn");
     }

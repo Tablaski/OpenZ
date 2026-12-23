@@ -6,7 +6,7 @@ namespace OpenZ.Sim
     /// <summary>DV118: where the playable shuttle's rear ramp is in its swing (a rule state: the take-off waits for it).</summary>
     public enum ZShuttleRamp { Shut = 0, Opening = 1, Open = 2, Closing = 3 }
 
-    /// <summary>DV118: why the ramp was last down (the view says "All aboard!" at the close after a boarding).</summary>
+                                                                                                                         
     public enum ZShuttleRampUse { None = 0, Boarded = 1, Unloaded = 2 }
 
     /// <summary>
@@ -22,9 +22,9 @@ namespace OpenZ.Sim
         public int shipId;
         /// <summary>The squad's team.</summary>
         public Team team;
-        /// <summary>The robot type ("grunt", "tough" ...; a hero member: its squad's base type).</summary>
+                                                                                                           
         public string type;
-        /// <summary>The hero squad's id ("" = a normal robot) and the member's name ("brad", "alan"; "" = a normal robot).</summary>
+                                                                                                                                     
         public string hero, member;
         /// <summary>Its place in the squad (0 = the leader, then the minions in order) and how many were aboard.</summary>
         public int index, count;
@@ -58,8 +58,8 @@ namespace OpenZ.Sim
         public float ShuttleTurnRateDeg { get; internal set; }
         /// <summary>The flight speed along the heading (px/s, 0 .. RealMoveSpeed; the slow settle onto the goal included).</summary>
         public double ShuttleSpeedPx { get; internal set; }
-        /// <summary>The speed change of the last step / dt (px/s^2; + faster, - braking). Eased: it builds up and fades out smoothly
-        /// (never a step), so the view can pitch the nose by it: at most vmax / ZWorld.ShuttleAccelSec either way.</summary>
+                                                                                                                                     
+                                                                                                                             
         public double ShuttleAccelPx { get; internal set; }
         /// <summary>The planned stop onto the goal is on (the landing point or the hover spot): speed and acceleration both reach 0 on it.</summary>
         public bool ShuttleBraking { get; internal set; }
@@ -112,8 +112,8 @@ namespace OpenZ.Sim
         /// <summary>Hovering in place over its repair station (state Cruise, speed 0, at cruise height), turning onto
         /// ZWorld.ShuttleDeckHeadingDeg and waiting for the crane; then it comes down onto the deck.</summary>
         public bool ShuttleDeckTurning { get; internal set; }
-        /// <summary>The station whose crane it wants out of the way (its id; -1 = none): from the hover over the station until it is back
-        /// at cruise height off that deck.</summary>
+                                                                                                                                          
+                                                     
         public int ShuttleCraneStation { get; internal set; } = -1;
         /// <summary>World.Time it called that crane away (-1 = no call); the descent begins no earlier than this + ZWorld.ShuttleCraneMoveSec.</summary>
         public double ShuttleCraneCallAt { get; internal set; } = -1.0;
@@ -166,10 +166,10 @@ namespace OpenZ.Sim
         /// that do not count; fallback = the plain spot was taken.</summary>
         internal (int x, int y) ShuttleBackSpot(int slot, bool withRobots, ICollection<ZObject> skip, out bool fallback) => ShuttleAxisSpot(slot, withRobots, skip, out fallback);   // K256e: on the back axis (Sim/ZWorld.ShuttleGround.cs)
 
-        static readonly int[] ShuttleSlotTurns = { 0, 25, -25 };                                                  // K256e: 25 degrees to a side at most (review M6b)
+        static readonly int[] ShuttleSlotTurns = { 0, 25, -25 };                                                                                                     
 
-        /// <summary>A robot can stand with its middle at (x, y): every tile under its body is on the map, open for robots and not deep
-        /// water; no parked vehicle or gun on the ground is within the spacing; withRobots: no other standing robot either.</summary>
+                                                                                                                                       
+                                                                                                                                      
         bool ShuttleSpotFree(int x, int y, bool withRobots, ICollection<ZObject> skip)
         {
             var w = World; var m = w.Map; int rr = ZPathing.RobotRadius;
@@ -269,7 +269,7 @@ namespace OpenZ.Sim
         /// <summary>The ramp foot behind the middle (m), the file step of the slots behind it (m), the distance from the foot at which an
         /// own robot ordered in calls the ramp down (m).</summary>
         public const double ShuttleBackM = 4.6, ShuttleFileM = 1.75, ShuttleRampCallM = 7.0;
-        /// <summary></summary>
+                                                                                                                                                
         public const double ShuttleRampOpenSec = 1.1, ShuttleRampCloseSec = 1.1;
         /// <summary>The figures' walk (m/s), the longest walk counted (m), the gap between two figures on the ramp (s). K422: 3.2 -> 3.5 m/s
         /// (the view's figures run to the foot at this pace), 0.55 -> 0.5 s (1.17 m apart on the ramp at its 2.35 m/s walk).</summary>
@@ -308,13 +308,13 @@ namespace OpenZ.Sim
         public static double ShuttleRoughCrashSec => ShuttleExitSoonerOn ? ShuttleSoonerCrashSec : ShuttleOldCrashSec; public static double ShuttleRoughRestSec => ShuttleExitSoonerOn ? ShuttleSoonerRestSec : ShuttleOldRestSec; public static double ShuttleRoughLevelSec => ShuttleExitSoonerOn ? ShuttleSoonerLevelSec : ShuttleOldLevelSec;   // K426: 0.8 + 0.2 + 0.7 s (was 1.4 + 1.0 + 1.2; Sim/ZWorld.ShuttleExitSooner.cs)
         /// <summary>A rough landing's whole time from the touchdown until it stands level (s).</summary>
         public static double ShuttleRoughSettleSec => ShuttleRoughCrashSec + ShuttleRoughRestSec + ShuttleRoughLevelSec;   // K426: 1.7 s (was 3.6)
-        /// <summary>Proof only: the next landing (not on a repair station) is rough; cleared when it is used.</summary>
+                                                                                                                        
         public static bool ShuttleRoughProofNext;
-        /// <summary>The same switch as ShuttleRoughProofNext.</summary>
+                                                                        
         public static bool ShuttleProofRoughNext { get => ShuttleRoughProofNext; set => ShuttleRoughProofNext = value; }
 
-        /// <summary>A shuttle wants the crane of this repair station out of the way now (the station's view moves it away, in
-        /// ShuttleCraneMoveSec, and back when this turns false).</summary>
+                                                                                                                              
+                                                                           
         public bool ShuttleCraneAway(int stationId)
         {
             if (shuttlesMade == 0 || stationId < 0) return false;

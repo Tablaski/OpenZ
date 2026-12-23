@@ -8,28 +8,28 @@ namespace OpenZ
         bool S(double x, double y, double z, out double sx, out double sy);
     }
 
-    /// <summary>
-    /// K423, the kickflip keeps travelling forward on screen through the whole roll (an easter egg, view only; the flip: View/OzShuttleKickflip.Core.cs).
-    /// The plain part, shared by the game (View/OzPlayableShuttle.KickForward.cs), the counted check (Editor/OzShuttleKickflipCount.K423.cs) and the
-    /// kit's twins. No engine type, no random draw, no clock of its own, nothing allocated per frame. The rules never know about it.
-    /// <list type="bullet">
-    /// <item>WHY IT READ AS "IN PLACE": the rules fly the ship on at its cruise speed through the flip (13.1 m in 2.5 s), but the drawn hull rises
-    /// (the hop 0.8 m + the barrel roll's arc 4.8 m), comes down again and swings 3.2 m out to each side. From the game's slanted camera a rise
-    /// moves the hull up the screen, which is the same on-screen move as a step AWAY from the camera; on a diagonal flight the swing to the side
-    /// also moves it partly along its screen line. Flying toward or away from the camera the hull stalls and even runs BACKWARDS on screen for
-    /// about half a second (the counted twin: down to -96 % of its cruise pace at the 70 m camera, -210 % at 35 m), so the ship seems to hang in
-    /// place while it rolls.</item>
-    /// <item>THE LEAD (<see cref="LeadSolve"/>): each drawn frame the hull is shifted along the flight's own direction just so far that its
-    /// picture stays level with the level ship's picture along the flight's screen line: the rise and the swing move it only ACROSS that line
-    /// (the spiral: out, over and across round its way), never back along it. So on screen the hull goes forward exactly at its cruise pace
-    /// through the whole roll, from any camera height and heading (across the screen the lead is about 0 and the arc shows as before). It is
-    /// solved from the camera's own picture (a few Newton steps), 0 when the hull is on its level pose (both ends of the flip, every way out's
-    /// end), smooth as the hop, the arc and the camera are, and at most <see cref="LeadMaxM"/> m.</item>
-    /// <item>THE WAY LEFT (<see cref="WayLeftM"/>): with a route (a Shift queue the ship flies through, DV125) the ship slows before each middle
-    /// point and turns there; the flip's start test now measures the way left to the NEXT point of the route, not to its end, so a flip never
-    /// runs into that slow-down and turn (the counted twin: down to 54 % of the top speed under the flip before).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                                          
+                                                                                                                                                     
+                                                                                                                                     
+                            
+                                                                                                                                                   
+                                                                                                                                                
+                                                                                                                                                 
+                                                                                                                                               
+                                                                                                                                                 
+                                    
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                         
+                                                                                                                                                 
+                                                                                                                                              
+                                                                                                                         
+               
+                  
     public static class OzKickflipForward
     {
         /// <summary>The switch (tests): false = no lead (the round-2 pose exactly).</summary>

@@ -8,38 +8,38 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Counted check and owner pictures of the water landing rule (OzWaterLanding). Play only, session only: nothing is saved,
-    /// the computer players are paused while it runs and put back, the camera too.
-    /// <para><b>Count</b> (<c>OzWaterLandingProof.Run(false)</c>, menu OpenZ/V1.1/Count Pieces Falling Into Water): first it
-    /// reads the level's water meshes once more, on its own, and walks the level metre by metre: wherever the drawn water lies
-    /// clearly over the walk surface the rule must call it open water, at the height it is drawn (the ravine streams of the
-    /// Jungle, the widened river of the Desert). Then it looks for a place with open water on a water tile (at least 2 m of
-    /// water all round, 0.3 m deep; one 0.65 m deep or more when the level has it), free land beside it, a dry place 12 m from any water and, when the level has one, a
-    /// shallow place (0.12 to 0.45 m deep; drawn water over a LAND tile is taken first, and of that a place with no entry in
-    /// the level's water table). It throws one of every piece kind into the water and the same piece onto the dry place, one
-    /// at a time with the camera on the place, and reads the rule's own record (OzWaterLanding.Entries), the sound log and
-    /// the piece itself: one landing per piece, droplets, rings, the splash sound played, exactly one splash sound in the
-    /// sound log, the rest height against the surface (under it by the rule's share or on the bed, never on top, never under
-    /// the bed, its top still showing, never a piece that lies flatter than the rule's thin limit) or, for a small or a thin
-    /// piece, gone under in the rule's time; the tilt; burning pieces: fire out and the hiss; on dry ground: no landing, not
-    /// held. Into the shallow place go a building part, a rock chunk, rubble chips, a detail part, a wheel (one splash, not
-    /// sunk, on the bed) and a second tank's turret.
-    /// Real paths: a tank is killed and its turret's landing point (the game's own debris point) is moved onto the water, a torn
-    /// jeep part (WreckPieces.Single), a thrown wheel (RollingWheel.Throw), a detail part (the detail hub's chunks), rubble chips
-    /// (FxManager.Breakup), robot chips (RobotPopDeath.Chips), a crater clod (CraterField), a body with a collision relay, and at
-    /// the end the standing bridge nearest to the place, with a jeep put on it, is destroyed (the game rebuilds its bridges by its
-    /// own rule): the jeep's wreck falls in, the bridge's own chunks come down, and the spacing and the cap of the splash sounds
-    /// are checked on that shower. Bodies built here carry the game's own components (RockChunkLife, BuildingBreaker.Piece /
-    /// BigPart) so they reach the rule the way the game's pieces do. A full run is <see cref="FullCount"/> lines; a part that
-    /// cannot run on a level (no shallow place, no bridge, no chip in the water) is named with its lines and left out of n. The
-    /// last line: "PASS n/n" or "FAIL x of n".</para>
-    /// <para><b>Pictures</b> (<c>Run(true)</c>, menu OpenZ/V1.1/Pictures Turret And Wreck Piece In Water): full screen, the
-    /// normal game camera at its normal height, no crop: a killed tank's burnt turret and a torn wreck piece in the water of
-    /// this level, each one second after it lands and at rest; and for the one who checks, each at rest once more from the
-    /// camera's lowest height.</para>
-    /// <see cref="Root"/>
-    /// </summary>
+                 
+                                                                                                                               
+                                                                                   
+                                                                                                                             
+                                                                                                                               
+                                                                                                                            
+                                                                                                                            
+                                                                                                                                                                        
+                                                                                                                             
+                                                                                                                             
+                                                                                                                           
+                                                                                                                          
+                                                                                                                             
+                                                                                                                             
+                                                                                                                             
+                                                                                                                            
+                                                     
+                                                                                                                                 
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                                 
+                                                                                                                             
+                                                                                                                              
+                                                                                                                                
+                                                      
+                                                                                                                            
+                                                                                                                             
+                                                                                                                           
+                                      
+                                                                                                                       
+                  
     public sealed class OzWaterLandingProof : MonoBehaviour
     {
         public static string Root = OzRelease.Milestones("b27_debris_water");
@@ -148,9 +148,9 @@ namespace OpenZ
             return null;
         }
 
-        // ================================================================================================ the drawn water, read once more
-        /// <summary>Every triangle of the level's WAT_ meshes, read here on its own (not through the rule's grid) and sorted into
-        /// 4 m squares, so the scan can ask "is water drawn over this point, and how high" without the rule.</summary>
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                                       
         sealed class WaterRead
         {
             const float B = 4f;
@@ -454,7 +454,7 @@ namespace OpenZ
         GameObject BuildingPart(Vector3 at, float size) { var go = Body("OZ_TestBuildingPart", at, size, 600f * Mathf.Pow(size / 2.1f, 3f)); var p = go.AddComponent<BuildingBreaker.BigPart>(); p.rb = go.GetComponent<Rigidbody>(); p.Arm(18f, false); return go; }
         GameObject WatchedBody(Vector3 at) { var go = Body("OZ_TestWatchedBody", at, 1.1f, 70f); OzWaterLanding.Watch(go.transform, "watched body", go.GetComponent<Rigidbody>()); return go; }
 
-        /// <summary>A flat slab 1.0 x 0.7 x 0.13 m (the size of the bridges' deck slab) with a building piece's own component: the thin case.</summary>
+                                                                                                                                                        
         GameObject Slab(Vector3 at)
         {
             var go = Body("OZ_TestSlab", at, 1f, 60f);
@@ -466,7 +466,7 @@ namespace OpenZ
 
         GameObject BridgeChunk(Vector3 at)
         {
-            var set = g.Prefab($"Z_bridge_{(g.level == "L17" ? "city" : g.level == "L16" ? "jungle" : "desert")}_chunks");
+            var set = OzBridgeKit.Chunks(g);
             if (!set || set.transform.childCount == 0) return null;
             var go = Instantiate(set.transform.GetChild(0).gameObject, at, Random.rotation);
             go.layer = BuildingBreaker.DebrisLayer;
@@ -474,7 +474,7 @@ namespace OpenZ
             if (mf && mf.sharedMesh) { var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; mc.convex = true; }
             var rb = go.AddComponent<Rigidbody>(); rb.mass = 60f; rb.linearDamping = 0.28f; rb.angularDamping = 0.95f;
             rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            if (g.level == "L17") AudioDirector.AttachImpacts(go, "dst_debris_metal", "dst_debris_splash");      // as RulesView.BridgeChunks: the relay must stay silent for a piece the rule holds
+            if (OzCity.Is(g.level)) AudioDirector.AttachImpacts(go, "dst_debris_metal", "dst_debris_splash");      // as RulesView.BridgeChunks: the relay must stay silent for a piece the rule holds
             go.AddComponent<RockChunkLife>().lifeMin = 16f;
             mine.Add(go);
             return go;
@@ -485,8 +485,8 @@ namespace OpenZ
 
         GameObject TornPart(Vector3 at) => TornPart(at, false);
 
-        /// <summary>A real part torn off the test jeep (WreckPieces.Single): the piece object. thick = only a part that will rest on
-        /// the water (not a thin one, not a small one: for the "at rest" picture).</summary>
+                                                                                                                                     
+                                                                                             
         GameObject TornPart(Vector3 at, bool thick)
         {
             if (!jeep) return null;
@@ -703,8 +703,8 @@ namespace OpenZ
             bool sank = !rw && RollingWheel.Sinks > sinks0;
             if (sank && OzWaterLanding.OpenWaterAt(lastP, out float wy2) && wy2 - g.GroundY(lastP.x, lastP.z) >= OzWaterLanding.SinkDepth - 0.05f)
             { Skip($"{label}: it rolled on into water {wy2 - g.GroundY(lastP.x, lastP.z):F2} m deep at {lastP.x:F1}, {lastP.z:F1} and sank there, as the rule says for deep water (run the check again)", 1); yield break; }
-            // its lowest point against the bed UNDER THAT POINT (the wheel's own rim points; the box's lowest corner against the bed under
-            // the box's middle reads a slope as "in the bed"), the old figure beside it
+                                                                                                                                           
+                                                                                        
             float gap = 0f, boxGap = 0f; bool onBed = false;
             if (rw) { gap = -rw.InGround(); onBed = gap >= -0.03f; if (WB(rw.transform, out var b)) boxGap = b.min.y - g.GroundY(b.center.x, b.center.z); }
             Line(n == 1 && !sank && onBed, $"{label} ({depth:F2} m deep, it sinks only from {OzWaterLanding.SinkDepth:F1} m): {n} splash (must be 1), sunk: {sank} (must be False), it lies ON the bed: its lowest rim point is {(-gap):F2} m in the bed under that point (at most 0.03): {onBed}; the box's lowest point against the bed under the box's middle {boxGap:F2} m; wheels lifted onto the ground at rest in this session {RollingWheel.Seated} (most {RollingWheel.SeatedMost:F2} m)");
@@ -867,7 +867,7 @@ namespace OpenZ
             Line(alive && b.max.y > e.waterY + 0.1f && b.min.y >= e.bedY - OzWaterLanding.MudSink - 0.05f, $"{label}: its top {(alive ? b.max.y - e.waterY : 0f):F2} m over the surface, not through the bed");
         }
 
-        /// <summary>The real thing: a bridge with a jeep on it is destroyed (the game rebuilds its bridges by its own rule).</summary>
+                                                                                                                                       
         IEnumerator BridgeShower()
         {
             const string label = "bridge shower";
@@ -884,11 +884,11 @@ namespace OpenZ
             if (j != null) g.SpawnUnitView(j);
             yield return new WaitForSeconds(1.2f);
             UnitView jv = null; if (j != null) g.Views.TryGetValue(j.Id, out jv);
-            int jid = jv ? jv.transform.GetInstanceID() : 0;                                            // the rule records a wreck hull under its view's transform
-            // the two counts of splash sounds below span the same frames, both by time: from the frame of the kill on. (Before, the
-            // sound log was counted by time and the rule by number: a landing made earlier in the very frame the count began, by a
-            // body's contact or a thrown chip, had that frame's time but an older number, which gave "one more in the log than by
-            // the rule" on a long frame.)
+            int jid = jv ? jv.transform.GetInstanceID() : 0;                                                                                                       
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                  
+                                          
             int s0 = OzWaterLanding.LastSerial;
             yield return null;
             float u0 = Time.unscaledTime;
@@ -909,7 +909,7 @@ namespace OpenZ
                 Line(hull == 1, $"{label}: the jeep's wreck fell into the water once ({hull})");
                 Line(hull >= 1 && he.under >= 0.05f && he.fx, $"{label}: the wreck: droplets drawn, {he.rings} rings, sound {he.sound}, it settles {he.under:F2} m under the surface ({he.height:F2} m high, water {he.waterY - he.bedY:F2} m deep)");
             }
-            if (!g.Prefab($"Z_bridge_{(g.level == "L17" ? "city" : g.level == "L16" ? "jungle" : "desert")}_chunks"))
+            if (!OzBridgeKit.Chunks(g))
                 Skip(label + ": this level's bridge has no chunk set among the game's prefabs (it throws no chunks): the two chunk lines", 2);
             else
             {
@@ -932,7 +932,7 @@ namespace OpenZ
             if (g.level == "L16") Line(wood >= 1, $"{label}: the jungle bridge is planks: {wood} of its {chunks} chunks on the water are held as wood and rest {OzWaterLanding.ShareFloats:0.00} of their height under (at least 1; a small chip still goes under)");
         }
 
-        // ================================================================================================ the owner's pictures
+                                                                                                                                
         IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
@@ -942,7 +942,7 @@ namespace OpenZ
             log.AppendLine("picture " + Path.Combine(dir, name + ".png").Replace('\\', '/'));
         }
 
-        /// <summary>The checker's second look: the same place from the camera's lowest height (not a picture for the owner).</summary>
+                                                                                                                                       
         IEnumerator LowLook(string name)
         {
             if (!rts) yield break;
@@ -962,7 +962,7 @@ namespace OpenZ
             yield return new WaitForSeconds(1f);
             yield return Shot(lv + "_0_water_before");
             // ---- the burnt turret of a killed tank
-            force0 = WreckFx.Force; WreckFx.Force = 2;                                                   // a plain wreck: it does not break or cook off, so its turret is not pulled under before the "at rest" picture (End puts it back)
+            force0 = WreckFx.Force; WreckFx.Force = 2;                                                                                                                                                                                     
             var o = W.CreateObject("vehicle", "light", banks[0].x * 16, banks[0].y * 16, Team.Neutral);
             if (o != null)
             {

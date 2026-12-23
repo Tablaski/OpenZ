@@ -4,27 +4,28 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Which model the grenade is drawn with.
-    /// One switch for every grenade GrenadeFx draws: held in the hand through the wind-up, thrown, and the ones a destroyed crate throws.
-    ///   0 = the old grenade (grenade.glb baked into vertex colours, kept unchanged for safety)
-    ///   1 = the pineapple grenade (segmented olive body, grey cap, ring and lever), Resources/OpenZ/FX/grenade_v1_pineapple
-    ///   2 = the round grenade with the yellow-orange band (olive ball, grey cap, ring and lever), Resources/OpenZ/FX/grenade_v2_round_band
-    /// View only: the throw, the release frame, the flight arc, the random start turn and the spin (rot.x 7, rot.z 3 rad/s), the timing, the
-    /// trail, the fuse light and every sound stay exactly as they are. The new models are as big on screen as the old one while they tumble
-    /// (the same mean silhouette: the old fat tube is 0.45 x 0.50 x 0.49 m, the slimmer pineapple 0.38 x 0.71 x 0.53 m, the round one
-    /// 0.46 x 0.64 x 0.53 m), centred on their bounds like the old one, fuse head up (+Y), lever and spoon on +Z where the old lever was,
-    /// the ring on +X; the fuse spark sits 0.02 m over the new fuse head as it did over the old one.
-    /// Drawn with the old grenade's own material (OpenZ/TeamLit, no team colour, stylized, the same smoothness and metal), its colour from
-    /// the model's texture instead of vertex colours, smooth shaded (<see cref="Smooth"/>; false = flat facets like the old one).
-    /// Editor menu: OpenZ/V1.1/Grenade look (works in Play: the next frame draws the chosen look).
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                
+                                                                                                                             
+                                                                                                                                            
+                                                                                                                                             
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                     
+                                                                                                                                           
+                                                                                                                                  
+                                                                                                   
+                  
     public static class OzGrenadeLook
     {
         public const int Old = 0, Pineapple = 1, RoundBand = 2;
-        /// <summary>The look the game draws: 0 the old grenade (default until the owner picks), 1 pineapple, 2 round band.</summary>
+                                                                                                                                     
         public static int Variant = Old;
-        /// <summary>Smooth shading on the new models (the owner's picture is a smooth cartoon). False = one normal per face, like the old one.</summary>
+                                                                                                                                                         
         public static bool Smooth = true;
         public static readonly string[] Names = { "old grenade", "pineapple", "round band" };
         public static readonly string[] Models = { null, "OpenZ/FX/grenade_v1_pineapple", "OpenZ/FX/grenade_v2_round_band" };
@@ -35,7 +36,7 @@ namespace OpenZ
         public static int Drawn { get; internal set; } = -1;
         /// <summary>One line about the drawn look: its mesh, triangles, drawn size, the fuse spark's place; or why a new look fell back.</summary>
         public static string Report { get; internal set; } = "";
-        /// <summary>How many times the drawn look changed (the menu's proof count).</summary>
+                                                                                              
         public static int Switches { get; internal set; }
     }
 
@@ -47,7 +48,7 @@ namespace OpenZ
         readonly Mesh[] lookMesh = new Mesh[3]; readonly Material[] lookMat = new Material[3]; readonly float[] lookTips = { 0.54f, 0.54f, 0.54f };
         readonly bool[] lookTried = new bool[3]; readonly string[] lookWhy = new string[3];
 
-        /// <summary>LateUpdate, before the grenades are drawn: puts the chosen look's mesh and material in place when the choice changed.</summary>
+                                                                                                                                                    
         void LookTick()
         {
             if (!bodyMat) return;

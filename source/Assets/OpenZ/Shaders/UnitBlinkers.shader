@@ -1,20 +1,20 @@
-// OpenZ/UnitBlinkers (lights_roads_v1): the small blinking lights of every vehicle, cannon and building (beacons, status LEDs,
-// antenna tips, neon strips, window glows) in ONE additive draw per mount node, URP 17, one pass. Same scheme as
-// OpenZ/VehicleGlow (vehicle_lights package): each element is a quad whose 4 vertices carry the element centre and are
-// expanded in the vertex shader, so a type's mesh is built once and shared by every unit of that type.
-//   POSITION  element centre (object space)          NORMAL   facing (surface normal of an LED / panel), 0 = omni
-//   TANGENT   xyz = panel long axis (object space), w = panel half length (object units)
-//   TEXCOORD0 xy corner (-1..1), z radius / panel half height (object units), w mode
-//   TEXCOORD1 rgb colour (linear, HDR), w = channel + 10 x tint (tint 0 = the rgb, 1 = x _Team, 2 = x _Status)
-//   mode 0 = soft halo billboard (depth-faded, pulled towards the camera: never cuts into the hull)
-//        1 = LED lens disc lying on its surface (dark from behind)
-//        2 = hot core billboard (the LED / beacon bulb)
-//        4 = panel lying on its surface (neon strip, lit window): soft-edged rectangle, facing its normal
-//        5 = panel glow: a larger soft rectangle around a panel (depth-faded, pulled a little towards the camera)
-// Per renderer (MaterialPropertyBlock, UnitBlinkers.cs): _ChA = (beacon A, beacon B, tip, status LED), _ChB = (data LED,
-// neon, window, power LED) = the channel intensities of this unit this frame (night level, blink, owner, damage, production),
-// _Team (owner glow colour, linear) and _Status (status LED colour, linear). All HDR: blooms at night (NightGrade lowers the
-// bloom threshold), stays a small soft accent by day. A zero channel collapses its quads (no fill for lights that are off).
+                                                                                                                               
+                                                                                                                 
+                                                                                                                       
+                                                                                                       
+                                                                                                                  
+                                                                                         
+                                                                                     
+                                                                                                               
+                                                                                                    
+                                                                   
+                                                        
+                                                                                                          
+                                                                                                                  
+                                                                                                                         
+                                                                                                                              
+                                                                                                                             
+                                                                                                                            
 Shader "OpenZ/UnitBlinkers"
 {
     Properties

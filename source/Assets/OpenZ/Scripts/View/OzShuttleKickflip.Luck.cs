@@ -2,28 +2,28 @@ using System;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K411, the kickflip by itself (an easter egg, view only): the plain part, shared by the game (View/OzPlayableShuttle.KickLuck.cs), the
-    /// counted check (Editor/OzShuttleKickflipCount.K411.cs) and the kit's headless runner. Players who never try the double right-click
-    /// would never see the kickflip, so a normal move order (a single right-click, or a Shift queue once it is sent) whose flight is far
-    /// enough by the double click's own rule (<see cref="OzKickflipState.FarM"/>) has a small chance (<see cref="Chance"/>, 5 %) to arm
-    /// exactly the same flip. From there everything is the double click's flip: it starts only in the steady cruise at 80 % of the top
-    /// speed or more, with the room read and the whole arc on screen, the same curve, trails and sounds.
-    /// <list type="bullet">
-    /// <item>ONE DRAW PER ORDER, decided when the order is taken (never per frame): a new order = a goal more than
-    /// <see cref="OzKickflipGesture.DoubleM"/> m from the last one this ship was given (the second click of a double click, a third click,
-    /// the same destination clicked again are the same order: no second draw).</item>
-    /// <item>DETERMINISTIC: the draw is a hash of the ship's id and its order count (<see cref="Draw"/>), no random generator, no clock: the
-    /// same orders give the same flips on every run.</item>
-    /// <item>NEVER TWICE IN A ROW: an order right after a far order whose flip was flown (armed by luck or by the double click, and started)
-    /// never draws; a lucky flip that never got to start (the ship off screen all the way, a new order first) does not count. So of all far
-    /// orders about Chance / (1 + Chance) flip by luck (4.8 % at 5 %).</item>
-    /// <item>NEVER while the ship is crashing or breaking up, within <see cref="HitCalmSec"/> s of a hit, or while it is coming down to land
-    /// (the view tells: busy); an armed lucky flip also waits (does not start) while that is so.</item>
-    /// <item>OFF: <see cref="On"/> = false (tests), or <see cref="Chance"/> = 0.</item>
-    /// </list>
-    /// No engine type, nothing allocated per frame. The rules never know about it.
-    /// </summary>
+                 
+                                                                                                                                             
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                         
+                            
+                                                                                                                   
+                                                                                                                                           
+                                                                                      
+                                                                                                                                             
+                                                            
+                                                                                                                                             
+                                                                                                                                            
+                                                                              
+                                                                                                                                             
+                                                                                                        
+                                                                                        
+               
+                                                                                   
+                  
     public static class OzKickflipLuck
     {
         /// <summary>The chance (0..1) that a far normal order arms the flip by itself.</summary>
@@ -71,7 +71,7 @@ namespace OpenZ
             Pending = true; X = px; Y = py; LastX = px; LastY = py; GoalBeforeX = gx; GoalBeforeY = gy; At = now;
         }
 
-        /// <summary>As <see cref="Resolve(int, int, int, int, int, int, double)"/> with the first point only.</summary>
+                                                                                                                        
         public bool Resolve(int gx, int gy, int cx, int cy, double now) => Resolve(gx, gy, cx, cy, cx, cy, now);
 
         /// <summary>Each frame: true once, on the frame the rules' goal (gx, gy) turned away from the goal at the click to (near) the queue's

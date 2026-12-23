@@ -8,6 +8,7 @@ using UnityEngine.SceneManagement;
 namespace OpenZ
 {
     // ------------------------------------------------------------------------------------------------ data (JSON)
+                                                                                                                             
     // real meshes of the Z_* vehicle prefabs (prefab root frame: +y up, front = -z).
 
     /// <summary>One lamp socket: pos / nrm in the mount node's local frame (root / rootNrm = the prefab root frame, the
@@ -19,6 +20,7 @@ namespace OpenZ
         public float[] pos, nrm, root, rootNrm, rgb;
         public float nodeScale = 1f, size, halo;
         public bool directional;
+        public float[] lensNormal; // optional recessed glass, independent of the beam axis
     }
 
     [Serializable] public class VLPool { public float z, width, length, height; }
@@ -41,31 +43,33 @@ namespace OpenZ
 
     [Serializable] public class VLFile { public int version; public string note; public VLVehicle[] vehicles; }
 
-    /// <summary>
-    /// View side only, the Sim is never touched. Auto-boots in every level scene (ZGame), next to NightLights.
-    /// <list type="bullet">
-    /// <item><b>Every vehicle</b> (light / medium mech / heavy / MLRS / Atom jeep / APC / crane, sockets measured on the meshes):
-    /// headlight lenses + hot cores + halos, soft haze cones (NightBeam) and a projected light pool on the ground ahead
-    /// (NightPool impostor); red tail lights, brighter while braking (a stop keeps them lit ~1 s); team LED beacons blinking
-    /// on turrets / antennas / cab roofs; engine / exhaust glow pulsing with the throttle; the mech's cyan eyes, team chest
-    /// beacons and back heat vents; the crane's amber rotating work beacon and red boom-tip light. All of it is ONE additive
-    /// draw per mount node (OpenZ/VehicleGlow) whose channels this script drives every frame; lamps that are off cost no fill.</item>
-    /// <item><b>Real headlights</b>: a spot light (no shadows) only for the few crewed vehicles nearest the camera focus
-    /// (maxRealLights, 8), offered to the night package's NightLightBudget through NightBudgetShare, so they share its
-    /// light cap, heat levels (74 / 77 C), frame-time and combat-FX scaling; the pool impostor fades out where the real
-    /// light fades in. ground_lights_fix: the heat level only trims the shared budget (and drops the haze cones at level 2);
-    /// it never switches the real headlights or their pools off any more.</item>
-    /// <item><b>Emissive details</b>: the models' own glow parts (Tank / MLRS headlamps, owner lenses, the mech's beacons and
-    /// rocket-pod glows) get their TeamLit _EmissionColor per renderer (the same per-material MaterialPropertyBlock TeamPaint
-    /// uses; TeamPaint keeps the value): HDR, scaled up at night by DayNight (NightGrade.NightK), team coloured (a blue tank's
-    /// owner lens glowed red before), dark when the vehicle is empty (neutral).</item>
-    /// <item><b>State</b>: lights need a crew (neutral = empty vehicle = dark); boarding / capture = an engine-start flicker; a
-    /// sniped driver = lights die; destroyed = a spark and out; badly damaged = one lamp dead or flickering (HeadlightFaults). Headlights switch on at
-    /// dusk (t 0.34 + a per-vehicle delay) and off at dawn (0.895), like the street lamps.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                             
+                                                                                                               
+                            
+                                                                                                                                  
+                                                                                                                        
+                                                                                                                             
+                                                                                                                            
+                                                                                                                             
+                                                                                                                                      
+                                                                                                                         
+                                                                                                                       
+                                                                                                                        
+                                                                                                                             
+                                                                                 
+                                                                                                                              
+                                                                                                                              
+                                                                                                                               
+                                                                                       
+                                                                                                                                
+                                                                                                                                                       
+                                                                                                  
+               
+                                                                                                                                                                  
+                  
     [DefaultExecutionOrder(80)]   // Update before NightLights (90) ticks the budget; LateUpdate after UnitView (60) placed the vehicles
-    public class VehicleLights : MonoBehaviour
+    public partial class VehicleLights : MonoBehaviour                                                                                                                                            
     {
         public static VehicleLights I { get; private set; }
         /// <summary>Set false (e.g. in ZGame.Awake) to add VehicleLights by hand.</summary>
@@ -75,7 +79,7 @@ namespace OpenZ
         [Tooltip("Real spot lights offered to the night budget: the crewed vehicles nearest the camera focus")]
         [Range(0, 8)] public int maxRealLights = 8;                        // ground_lights_fix: was 4 (the shared budget is 16-40)
         [Range(10f, 150f)] public float realLightRadius = 60f;
-        [Range(0f, 3f)] public float lightGain = 1.0f;
+        [Range(0f, 3f)] public float lightGain = 1.0f;                                                                                       
         [Range(0f, 8f)] public float priority = 3f;
         // ground_lights_fix: the lens-mounted spot (0.8-2.0 m up, pitched 12 deg, 26) grazed the ground: URP falls off as 1/d^2 x N.L,
         // so it made a small hot spot 1-3 m ahead (0.8 m lenses) or almost nothing (jeep 2.0 m: 2.4x the moonlit sand at best, mech
@@ -126,9 +130,8 @@ namespace OpenZ
         readonly HashSet<string> unknownTypes = new HashSet<string>();
         readonly NightLightBudget fallback = new NightLightBudget();
         readonly List<Rig> pick = new List<Rig>(64);
-        // an IComparer instance (List.Sort(Comparison) allocates a comparer wrapper on every call under Mono, like NightLightBudget)
-        sealed class DistAsc : IComparer<Rig> { public int Compare(Rig a, Rig b) => a.Dist2.CompareTo(b.Dist2); }
-        static readonly DistAsc ByDist = new DistAsc();
+        // Reuse the comparison delegate for every vehicle light sort.
+        static readonly System.Comparison<Rig> ByDist = (a,b) => a.Dist2.CompareTo(b.Dist2);
         Material glowMat, beamMat, poolMat; Mesh poolMesh; MaterialPropertyBlock mpb;
         float nextScan, nextPick; bool warnedHook;
 
@@ -166,6 +169,7 @@ namespace OpenZ
             if (file?.vehicles != null)
             {
                 foreach (var v in file.vehicles) if (v != null && !string.IsNullOrEmpty(v.type)) specs[v.type] = v;
+                foreach (var v in specs.Values) OzBigTanksFx.LampSpec(v);                    // 1.5 big_tanks_lamp_size: the big tanks' small twin head lamps (View/OzBigTanksFx.HeadLamps.cs)
             }
             else Debug.LogWarning("[OpenZ] VehicleLights: Resources/OpenZ/VehicleLights/vehicle_lights.json missing (README_IMPORT.md step 2)");
             glowMat = VehicleLightMeshes.GlowMaterial("VehicleGlow (vehicles)");
@@ -186,12 +190,12 @@ namespace OpenZ
         {
             foreach (var r in rigs) if (r.Fix != null) NightBudgetShare.Fixtures.Remove(r.Fix);
             if (I == this) I = null;
-            if (glowMat) Destroy(glowMat);
+            if (glowMat) Destroy(glowMat);                                                              // task_optimization_soak_round: the DontSave glow material (+2 a soak cycle)
         }
 
         // ------------------------------------------------------------------ rigs
         sealed class Emis { public Renderer R; public int Index; public string Role; public Color Base; public float Shown = -1f;
-                            public bool FaultSide; }                                                 // lights_tail_v1 review fix 3: the headlamp glass of the lamp that can fail
+                            public bool FaultSide; }                                                                                                                             
 
         sealed class Rig
         {
@@ -216,9 +220,9 @@ namespace OpenZ
             public Vector4 FaultShownA = new Vector4(-1, 0, 0, 0), FaultShownB;
             // lights_tail_v1: the per-vehicle look (HeadlightVariety) and the fault extras (flicker burst sound, the ground light follows)
             public HeadlightVariety.Look Var = HeadlightVariety.Plain; public int LastBurst = int.MinValue, Bursts, FlickSounds; public bool FaultSplit;
-            public bool FaultEye;                                                                    // review fix: the fault lamp is a mech eye (it glows by day too: dayEye)
+            public bool FaultEye;                                                                                                                                             
             public Vector3 SpotBase, SpotShift, PoolShift;
-            public float FaultGlass, KeepGlass; public int FaultGlassN;                                // review fix 3: the model's headlamp glass (key) on the fault / the other side
+            public float FaultGlass, KeepGlass; public int FaultGlassN;                                                                                                               
             public Vector3 HeadWorld => HeadNode ? HeadNode.TransformPoint(HeadLocal) : Root ? Root.position + Vector3.up : Vector3.zero;
         }
 
@@ -235,7 +239,10 @@ namespace OpenZ
             {
                 var v = kv.Value;
                 if (!v || v.Obj == null || v.Obj.Kind != ZKind.Vehicle || rigOf.ContainsKey(v)) continue;
-                if (!specs.TryGetValue(v.Obj.Type, out var spec))
+                VLVehicle spec;
+                if (v.Obj.IsGeneralBike && v.TryGetComponent<OzGeneralBikeView>(out var bike)) spec = bike.LightSpec();
+                else if (v.Obj.IsHovercraft && v.TryGetComponent<OzHovercraftView>(out var hover)) spec = hover.LightSpec();
+                else if (!specs.TryGetValue(OzV2Units.LightsKey(v, specs.ContainsKey), out spec))                                                              
                 {
                     if (unknownTypes.Add(v.Obj.Type)) Debug.LogWarning($"[OpenZ] VehicleLights: no sockets for vehicle type '{v.Obj.Type}' (vehicle_lights.json)");
                     rigOf[v] = null; continue;
@@ -261,10 +268,10 @@ namespace OpenZ
             var groups = new Dictionary<Transform, List<VehicleLightMeshes.Elem>>();
             var headPts = new List<Vector3>(); var headNrm = Vector3.zero;
             var keepPts = new List<Vector3>(); var faultPts = new List<Vector3>(); List<VehicleLightMeshes.Elem> faultElems = null;   // vehicles_nb_v1 NB10
-            r.Fault = HeadlightFaults.Enabled ? HeadlightFaults.For(view.Obj.Id) : default;
+            r.Fault = !view.Obj.IsGeneralBike && HeadlightFaults.Enabled ? HeadlightFaults.For(view.Obj.Id) : default;
             r.Var = HeadlightVariety.For(view.Obj.Id);                                             // lights_tail_v1: subtle per-vehicle look
             var headMounts = new HashSet<Transform>();                                             // lights_tail_v1: mounts whose glow mesh carries the look
-            string faultSurface = null;                                                            // review fix 3: the renderer the fault lamp's socket sits on (its glass)
+            string faultSurface = null;                                                                                                                                     
             if (spec.sockets != null)
                 foreach (var s in spec.sockets)
                 {
@@ -282,14 +289,14 @@ namespace OpenZ
                     bool faultLamp = r.Fault.mode != HeadlightFaults.Mode.None && (s.kind == "head" || s.kind == "eye") && Mathf.Sign(V3(s.root, Vector3.zero).x) == r.Fault.side;   // vehicles_nb_v1 NB10
                     var sv = HeadlightVariety.Enabled && (s.kind == "head" || s.kind == "eye") ? Varied(s, r.Var) : s;   // lights_tail_v1: glow size / colour temperature
                     if (sv != s && !faultLamp) headMounts.Add(m);
-                    if (faultLamp && s.kind == "eye") r.FaultEye = true;                                   // review fix: a mech eye glows by day (dayEye), so its fault sounds by day
-                    if (faultLamp && !string.IsNullOrEmpty(s.surface)) faultSurface = s.surface;           // review fix 3: e.g. head_L on Tank_headlamp (vl_sockets 'lamp' probe)
+                    if (faultLamp && s.kind == "eye") r.FaultEye = true;                                                                                                              
+                    if (faultLamp && !string.IsNullOrEmpty(s.surface)) faultSurface = s.surface;                                                                                  
                     if (faultLamp) { r.FaultMount = m; r.FaultLocal = pos; faultElems ??= new List<VehicleLightMeshes.Elem>(); VehicleLightMeshes.AddSocket(faultElems, sv, pos, nrm, unit); }
                     else VehicleLightMeshes.AddSocket(list, sv, pos, nrm, unit);
                     if (s.kind == "head" || s.kind == "eye")
                     {
                         if (!r.HeadNode) r.HeadNode = m;
-                        if (m == r.HeadNode) { headPts.Add(pos); headNrm += nrm; if (faultLamp) faultPts.Add(pos); else keepPts.Add(pos); }   // vehicles_nb_v1 NB10
+                        if (m == r.HeadNode && OzBigTanksFx.BeamLamp(spec, s)) { headPts.Add(pos); headNrm += nrm; if (faultLamp) faultPts.Add(pos); else keepPts.Add(pos); }   // vehicles_nb_v1 NB10
                     }
                     if (s.kind == "work") { r.WorkNode = m; r.WorkLocal = pos; r.HasWork = true; }
                 }
@@ -372,7 +379,7 @@ namespace OpenZ
                 {
                     if (e == null || !nodes.TryGetValue(e.renderer, out var t) || !t.TryGetComponent<Renderer>(out var rr)) continue;
                     var mats = rr.sharedMaterials;
-                    // lights_tail_v1 review fix 3: the glass on the fault lamp's side = the renderer its socket sits on (s.surface), else by side
+                                                                                                                                                  
                     bool fside = e.role == "head" && faultElems != null;
                     if (fside && faultSurface != null) fside = e.renderer == faultSurface;
                     else if (fside) { float gx = root.InverseTransformPoint(rr.bounds.center).x; fside = Mathf.Abs(gx) > 0.05f && Mathf.Sign(gx) == r.Fault.side; }
@@ -398,6 +405,12 @@ namespace OpenZ
         public static Color TeamGlow(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? new Color(1f, 0.2f, 0.11f) : t == Team.Blue ? new Color(0.26f, 0.48f, 1f) : new Color(0.55f, 0.53f, 0.5f);
 
         // ------------------------------------------------------------------ frame
+        internal bool BikeLamp(UnitView v, bool spot)
+        {
+            if (!v || !rigOf.TryGetValue(v, out var r) || r == null || !r.Crewed) return false;
+            return spot ? r.Spot && r.Spot.enabled && r.Spot.intensity > 0f : r.HeadNorm > .05f;
+        }
+
         int HeatLevel => NightLights.I && NightLights.I.isActiveAndEnabled ? NightLights.I.Budget.HeatLevel : fallback.HeatLevel;
 
         void Update()
@@ -412,11 +425,12 @@ namespace OpenZ
             {
                 var r = rigs[i]; if (r.Fix == null) continue;
                 r.Fix.Priority = priority;
+                                                                                                                                    
                 // the nearest-N set lost its real light in one frame while the pool came back over 0.35 s: a pop on every re-rank)
                 r.Offer = Mathf.MoveTowards(r.Offer, r.Candidate ? 1f : 0f, dt / 0.35f);
                 r.Fix.LightOut = r.HeadNorm * r.Offer;
             }
-            if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys();
+            if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys();   // prebuilt_release_exe_kit: no debug hotkeys in the release exe
         }
 
         void Step(Rig r, float t, float night, float now, float dt)
@@ -425,6 +439,7 @@ namespace OpenZ
             bool alive = r.View && r.View.isActiveAndEnabled && o != null && !o.Destroyed && !r.View.Dying;
             var shownOwner = CaptureHold.Shown(o);                                                     // boarding_nb_v1 NB17: dark until the robot sits inside
             bool crewed = alive && shownOwner != Team.Neutral;
+            if (crewed && (o.IsGeneralBike || o.IsHovercraft) && (OzFogOfWar.Covers(o) || ZodBriefing.EndingHides(r.View))) crewed = false;
             if (!alive && !r.Dead)
             {
                 r.Dead = true;
@@ -433,23 +448,23 @@ namespace OpenZ
             }
             if (alive) r.Dead = false;
             if (crewed && (!r.WasCrewed || shownOwner != r.Owner)) r.StartAt = now;                    // boarding / capture: engine start
-            if (o != null) r.Owner = shownOwner;
+            if (o != null && OzVehicleColourFill.LampTeamNow(crewed, r.Power)) r.Owner = shownOwner;   // 1.5 vehicle_colour_fill: a lamp fading out keeps its team colour (before: grey in the first frame)
             r.WasCrewed = crewed; r.Crewed = crewed;
             float target = crewed ? 1f : 0f;
             r.Power = Mathf.MoveTowards(r.Power, target, dt / (target > r.Power ? 0.2f : 0.4f));
             float p = r.Power;
             if (now - r.StartAt < 0.8f) p *= Mathf.PerlinNoise(r.Seed * 13f, now * 24f) > 0.42f ? 1f : 0.12f;
-            // lights_tail_v1 review fix: the old whole-vehicle flicker below 40 % hp is retired (ShowDamaged: both lamps, tails and beacons
-            // dipped together, silent, and it blurred the one-flickering-light look): HeadlightFaults gives every vehicle below ~40 %
-            // ONE dead or flickering lamp, each burst with its ngt_lamp_flicker crackle. Was: ShowDamaged && Perlin(7, 3 t) > 0.78: p x 0.1 / 1
+                                                                                                                                            
+                                                                                                                                           
+                                                                                                                                                
             r.P = p; r.Night = night;
             if (r.FaultMesh || r.FaultBeam)
             {   // vehicles_nb_v1 NB10: the faulty lamp (health below its threshold): dead (a spark as it goes) or a loose contact
                 float hp = alive && o.MaxHealth > 0 ? (float)o.Health / o.MaxHealth : 1f;
                 bool dead = alive && HeadlightFaults.IsDead(r.Fault, hp);
-                // lights_tail_v1 review fix: the sound follows the lamp's glow. A head lamp glows only with the headlights on (r.Head); a
-                // mech eye glows by day too (ChB.z = eye x p x Lerp(dayEye 0.3, 1, night), no r.Head gate), so its flicker bursts and its
-                // death are visible by day and sound by day as well
+                                                                                                                                          
+                                                                                                                                          
+                                                                    
                 bool lampLit = r.P > 0.3f && (r.Head > 0.5f || r.FaultEye);
                 if (dead && !r.FaultDead && lampLit) FaultPop(r);
                 r.FaultDead = dead;
@@ -495,6 +510,7 @@ namespace OpenZ
 
         void PickRealLights()
         {
+                                                                                                                                    
             // real headlights off. In the editor HeatLevel follows GpuGuard's nvidia-smi reading (NightLightsMenu), a full-look Play
             // run sits at 77-89 C (heat level 2) and the level only drops back below 70 C, so max was 0 for whole runs: no real
             // light, no pool (Apply), no cone, only the lens glow. NightLightBudget already trims the shared total by heat and frame
@@ -552,9 +568,14 @@ namespace OpenZ
         {
             if (!r.View) return;
             if (ZodBriefing.EndingHides(r.View)) { if (r.Spot && r.Spot.enabled) r.Spot.enabled = false; return; }   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs): glows, beams, pools, the real light
+            if (OzFogOfWar.LosHides(r.Obj) || (r.Obj != null && (r.Obj.IsGeneralBike || r.Obj.IsHovercraft) && OzFogOfWar.Covers(r.Obj))) { r.GlowOn = false; r.BeamOn = false; r.PoolOn = false; if (r.Spot && r.Spot.enabled) r.Spot.enabled = false; return; }   // final pass 14h (1.5 los_fog): a vehicle the line-of-sight fog hides shows no lamp glow, cone, pool or light (drawn with Graphics.DrawMesh: nothing HideCovered could hold off)
+            if (OzFpsFeel.EyeHides(r.View)) { r.GlowOn = false; r.BeamOn = false; r.PoolOn = false; if (r.Spot && r.Spot.enabled) r.Spot.enabled = false; return; }   // 1.5 close_hide_all_parts_r6: nor one the first-person view's eye has faded half away (or more): its glows, cones and pool float where it was otherwise; back as it fades in
             // crane work beacon: a rotating reflector flashes when it points at the camera
+            // Only suppress visual submissions beyond the expanded shadow / headlight bounds.
+            // Keep the spotlight budget, timing, lamp failures and gameplay state live.
+            bool draw = !OzFarUnits.Unseen(r.View);
             var chB = r.ChB;
-            if (r.HasWork && chB.w > 0f && r.WorkNode)
+            if (draw && r.HasWork && chB.w > 0f && r.WorkNode)
             {
                 var wp = r.WorkNode.TransformPoint(r.WorkLocal);
                 var toCam = camPos - wp; toCam.y = 0f;
@@ -565,29 +586,32 @@ namespace OpenZ
             var team = TeamGlow(r.Owner);
             bool any = Mathf.Max(Mathf.Max(r.ChA.x, r.ChA.y), Mathf.Max(r.ChA.z, r.ChA.w)) > 0.002f ||
                        Mathf.Max(Mathf.Max(chB.x, chB.y), Mathf.Max(chB.z, chB.w)) > 0.002f;
-            r.GlowOn = any;
-            if (any)
+            float lens = OzFpsFeel.LampShareOf(r.View);
+            Vector4 lampA=r.ChA*lens;
+            chB*=lens;
+            r.GlowOn = draw && any;
+            if (r.GlowOn && !OzFpsView.Holds(r.View))                                                           // fps_view_sky (2b): not the viewed unit's own glows (the eye sits in their halos)
             {
-                if (Changed(r.ChA, r.ShownA) || Changed(chB, r.ShownB) || team != r.ShownTeam)
+                if (Changed(lampA, r.ShownA) || Changed(chB, r.ShownB) || team != r.ShownTeam)
                 {
-                    r.ShownA = r.ChA; r.ShownB = chB; r.ShownTeam = team;
-                    r.GlowBlock.SetVector(ChAId, r.ChA); r.GlowBlock.SetVector(ChBId, chB); r.GlowBlock.SetColor(TeamId, team);
+                    r.ShownA = lampA; r.ShownB = chB; r.ShownTeam = team;
+                    r.GlowBlock.SetVector(ChAId, lampA); r.GlowBlock.SetVector(ChBId, chB); r.GlowBlock.SetColor(TeamId, team);
                 }
                 for (int i = 0; i < r.GlowMounts.Count; i++)
-                    if (r.GlowMounts[i]) Draw(r.GlowMeshes[i], r.GlowMounts[i].localToWorldMatrix, glowMat, r.GlowBlock);
+                    if (r.GlowMounts[i]) { var gm = FpsGlowMesh(r, r.GlowMeshes[i], r.GlowMounts[i]); if (gm) Draw(gm, r.GlowMounts[i].localToWorldMatrix, glowMat, r.GlowBlock); }   // fps_glow: in the view at most 1.5 % of the screen a billboard (else its cores, else not drawn); outside the view the mesh as it is
                 if (r.FaultMesh && r.FaultMount) DrawFault(r, chB, team);                                // vehicles_nb_v1 NB10
             }
 
             // haze cones and ground pool (the maxEffectVehicles lit vehicles nearest the camera focus)
             float dusk = Mathf.Lerp(0.25f, 1f, r.Night);
             r.BeamOn = false; r.PoolOn = false;
-            if (r.BeamMesh && r.HeadNode)
+            if (draw && r.BeamMesh && r.HeadNode && !OzFpsView.Holds(r.View) && !FpsHoldBeam(r))                    // fps_view_sky (2b): nor its haze cones (they start at the eye); fps_glow: nor another's cone the eye stands in or by
             {
-                float bk = beams && heat < 2 ? beamGain * r.EffK * r.HeadNorm * Mathf.Pow(r.Night, 0.8f) * r.Var.power : 0f;   // ground_lights_fix: was heat < 1; lights_tail_v1: cone x power
+                float bk = beams && heat < 2 ? lens * beamGain * r.EffK * r.HeadNorm * Mathf.Pow(r.Night, 0.8f) * r.Var.power : 0f;   // ground_lights_fix: was heat < 1; lights_tail_v1: cone x power
                 if (SetColor(r.BeamBlock, r.HeadLin * bk, ref r.BeamShown)) { r.BeamOn = true; Draw(r.BeamMesh, r.HeadNode.localToWorldMatrix, beamMat, r.BeamBlock); }
                 if (r.FaultBeam && SetColor(r.FaultBeamBlock, r.HeadLin * (bk * r.FaultK), ref r.FaultBeamShown)) Draw(r.FaultBeam, r.HeadNode.localToWorldMatrix, beamMat, r.FaultBeamBlock);   // vehicles_nb_v1 NB10
             }
-            if (r.HasPool)
+            if (draw && r.HasPool)
             {
                 float realK = r.Fix != null ? r.Fix.RealK * r.Offer : 0f;              // the real light's share: the pool cross-fades with it
                 float pk = pools ? poolGain * r.EffK * r.HeadNorm * dusk * (1f - realK) * LampShare(r) * r.Var.power : 0f;   // vehicles_nb_v1 NB10: x lamps lit;   // ground_lights_fix: no heat gate (was heat < 2)
@@ -598,7 +622,11 @@ namespace OpenZ
                 float k = r.Fix != null ? r.Fix.LightOut * r.Fix.RealK : 0f;
                 bool on = k > 0.002f && r.Spot.gameObject.activeInHierarchy;
                 if (r.Spot.enabled != on) r.Spot.enabled = on;
-                if (on) r.Spot.intensity = r.Fix.Intensity * k * lightGain * LampShare(r);                // vehicles_nb_v1 NB10: one lamp out = half the light
+                if (on)
+                {
+                    float intensity = r.Fix.Intensity * k * lightGain * LampShare(r);
+                    if (r.Spot.intensity != intensity) r.Spot.intensity = intensity;
+                }                // vehicles_nb_v1 NB10: one lamp out = half the light
                 if (r.FaultSplit)
                 {   // lights_tail_v1: the light comes from the lamp that still burns (the spot slides towards it as the other one dies / flickers)
                     var lp = r.SpotBase + r.SpotShift * (1f - LampLevel(r));
@@ -618,18 +646,18 @@ namespace OpenZ
             var a = new Vector4(r.ChA.x * r.FaultK, 0f, 0f, 0f); var b = new Vector4(0f, 0f, chB.z * r.FaultK, 0f);
             if (a.x + b.z <= 0.002f) return;
             if (Changed(a, r.FaultShownA) || Changed(b, r.FaultShownB)) { r.FaultShownA = a; r.FaultShownB = b; r.FaultBlock.SetVector(ChAId, a); r.FaultBlock.SetVector(ChBId, b); r.FaultBlock.SetColor(TeamId, team); }
-            Draw(r.FaultMesh, r.FaultMount.localToWorldMatrix, glowMat, r.FaultBlock);
+            var fm = FpsGlowMesh(r, r.FaultMesh, r.FaultMount); if (fm) Draw(fm, r.FaultMount.localToWorldMatrix, glowMat, r.FaultBlock);   // fps_glow: the failing lamp's glow sized the same way in the view
         }
 
-        // ------------------------------------------------------------------ lights_tail_v1: the per-vehicle look + faults that read
-        /// <summary>lights_tail_v1: a head / eye socket with this vehicle's look (glow size, colour temperature); a copy, the JSON spec stays.</summary>
+                                                                                                                                     
+                                                                                                                                                         
         static VLSocket Varied(VLSocket s, HeadlightVariety.Look v)
         {
             var rgb = s.rgb != null && s.rgb.Length >= 3 ? new[] { s.rgb[0] * v.tr, s.rgb[1] * v.tg, s.rgb[2] * v.tb } : new[] { v.tr, v.tg, v.tb };
             return new VLSocket
             {
                 id = s.id, kind = s.kind, node = s.node, colour = s.colour, surface = s.surface, pos = s.pos, nrm = s.nrm, root = s.root, rootNrm = s.rootNrm,
-                rgb = rgb, nodeScale = s.nodeScale, size = s.size * v.size, halo = s.halo * v.size, directional = s.directional,
+                rgb = rgb, nodeScale = s.nodeScale, size = s.lensNormal == null ? s.size * v.size : s.size, halo = s.halo * v.size, directional = s.directional, lensNormal = s.lensNormal,
             };
         }
 
@@ -648,9 +676,9 @@ namespace OpenZ
 
         const float FlickerSoundRadius = 45f;
         float nextFlickSound;
-        /// <summary>lights_tail_v1: a flicker burst of a lit lamp near the camera focus crackles (ngt_lamp_flicker; one emitter slot per
-        /// burst so the event's 6 s cooldown never mutes the next burst of the same lamp; at most one crackle per 0.35 s overall). Each
-        /// crackle logs "VL ngt_lamp_flicker BURST #id n" right before its AD line (the street / fort lamps use the same key).</summary>
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                         
         void FlickerSound(Rig r, int burst)
         {
             if (!r.FaultMount || r.Obj == null) return;
@@ -663,7 +691,7 @@ namespace OpenZ
             nextFlickSound = now + 0.35f;
             bool has = AudioDirector.Has("ngt_lamp_flicker");
             if (has || AudioDirector.Has("ngt_light_fizzle"))
-            {   // review fix: this lamp's own line; the Fire's AD PLAY / DROP line follows it directly (LightsTailProof pairs the two)
+            {                                                                                                                          
                 r.FlickSounds++;
                 OzSoundLog.Add("VL", "ngt_lamp_flicker", null, $"BURST #{r.Obj.Id} {burst}", 0f, p);
                 if (has) AudioDirector.Fire("ngt_lamp_flicker", p, r.Obj.Id * 8 + (burst & 7), 0.5f);
@@ -672,12 +700,12 @@ namespace OpenZ
             else OzSoundLog.Add("VL", "ngt_lamp_flicker", null, "DROP no AudioDirector event (sound table not imported?)", 0f, p);
         }
 
-        /// <summary>lights_tail_v1: one vehicle's lamp state (LightsTailProof, Status).</summary>
+                                                                                                  
         public struct LampProbe
         {
             public bool Ok, Split, Dead, Crewed; public float FaultK, Share, SpotIntensity, SpotRange, HeadNorm, PoolShiftM, SpotShiftM;   // shifts in world metres
-            public float Power;                                                                        // review fix: the whole vehicle's lamp power (r.P)
-            public float FaultGlass, KeepGlass; public int FaultGlassN;                                // review fix 3: headlamp glass emission key, fault side / other side (+ fault-side glass count)
+            public float Power;                                                                                                                           
+            public float FaultGlass, KeepGlass; public int FaultGlassN;                                                                                                                                
             public int Bursts, FlickSounds; public HeadlightFaults.Plan Plan; public HeadlightVariety.Look Look; public string Type;
         }
 
@@ -755,8 +783,8 @@ namespace OpenZ
                 switch (e.Role)
                 {
                     case "head":   // the model's headlamp glass: a warm glass glow by day (was team red on the MLRS), warm white HDR when the headlights burn
-                    {   // lights_tail_v1 review fix 3: the night glass follows the fault (dead = dark, loose contact = flickers, x the weaker lamp) and
-                        // the per-vehicle power look; the day glass (HeadNorm 0) is unchanged
+                    {                                                                                                                                   
+                                                                                              
                         float lk = r.Var.power * (e.FaultSide ? r.FaultK : 1f);
                         c = Color.Lerp(r.HeadLin * (Mathf.Max(0.35f, e.Base.maxColorComponent) * Mathf.Lerp(0.15f, 1f, p)), r.HeadLin * (headlampNight * lk), r.HeadNorm);
                         float gk = c.r + c.g * 1.7f + c.b * 0.6f;
@@ -770,7 +798,7 @@ namespace OpenZ
                         c = team * (p * blink * Mathf.Lerp(ownerDay, ownerNight * 1.3f, night));
                         break;
                     }
-                    default:       // owner lens / glow strip: team colour, brighter at night, dark when empty
+                    default:                                                                                  
                         c = teamTintOwnerGlow ? team * (Mathf.Lerp(ownerDay, ownerNight, night) * Mathf.Lerp(0.04f, 1f, p))
                                               : e.Base * (Mathf.Lerp(1f, ownerNight / Mathf.Max(0.1f, ownerDay), night) * Mathf.Lerp(0.04f, 1f, p));
                         break;

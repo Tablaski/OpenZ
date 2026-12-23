@@ -1,10 +1,12 @@
-// Plain C# (no UnityEngine), so the same rules run in the editor check and in the offline harness:
-//   * limiter: after an alert / cry for help the radio stays shut for a random GapMin..GapMax s (30-60); never more than PerMinute
-//     (2) radio lines in any 60 s; >= MinSpacing (8 s) between any two; chatter (an off-screen "Ow!") only after a whole minute
-//     of radio silence (ChatterQuiet) and it never shuts the radio for the cries.
-//   * line bags: per event a shuffle bag over the distinct LINES (not the clips / takes): no line repeats until every line was
-//     used, and the line just played never opens the next round. "I said ..." lines are follow-ups: they wait in the bag for the
-//     second call of an episode.
+                                                                                                                                  
+                                                                                                                                  
+                                                                                                   
+                                                                                                                                   
+                                                                                                                                
+                                                                                  
+                                                                                                                               
+                                                                                                                                 
+                                 
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,7 +34,7 @@ namespace OpenZ
 
         void Sync(float now)
         {
-            if (now + 1f < last) { calls.Clear(); shutUntil = last = float.NegativeInfinity; }   // the clock went back (new Play session)
+            if (now + 1f < last) { calls.Clear(); shutUntil = last = float.NegativeInfinity; }                                            
             calls.RemoveAll(t => now - t >= 60f);
         }
 
@@ -61,7 +63,7 @@ namespace OpenZ
         readonly Dictionary<string, Bag> bags = new Dictionary<string, Bag>();
         static readonly StringComparer Cmp = StringComparer.OrdinalIgnoreCase;
 
-        /// <summary>"I said we're under attack!" only makes sense as the second call of an episode.</summary>
+                                                                                                              
         public static bool FollowUpOnly(string line) => line != null && line.StartsWith("I said", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The next line of this event's bag (not removed until Played). lines = the event's clip lines (takes repeat a

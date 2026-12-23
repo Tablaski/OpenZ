@@ -6,21 +6,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// What the build menu's unit card says about each thing a fort or a factory can build (OzUnitPopup shows it).
-    /// The three lines of words per unit live in the table below and nowhere else: what it is, one strength, one weakness.
-    /// They hold no numbers on purpose. Every number on the card is read from the rule tables when the card is first asked
-    /// for (ZSettings, the same ZUnitSettings objects the Sim builds its units from), so the card can never drift from the rules:
-    ///   HP      = ZUnitSettings.MaxHealth, the health one unit starts with (one robot of a squad).
-    ///   DAMAGE  = ZUnitSettings.Damage, the health ONE hit removes (for a shell, rocket or missile: at the centre of its blast),
-    ///             followed by "every N s" = the weapon's cycle (attack_speed; the Electrobot's own bolt-to-bolt cycle).
-    ///             The Heavy Tank's two shells of one cycle count as its one hit (they always add up to Damage).
-    ///             A unit with no weapon shows "none"; the APC shows "as its crew" (it fires the weapon of the robots aboard).
-    ///   RANGE   = attack_radius in metres of the game world (ZConst.PX_TO_M: 8 rule pixels = 1 m, one map tile = 2 m).
-    /// Bars compare the unit with every unit of the three build lists: HP and RANGE as a plain share of the highest value, DAMAGE
-    /// as the square root of the share of the highest damage per second (Damage / cycle), so a rifle stays visible next to a
-    /// missile battery. A longer bar always means more.
-    /// </summary>
+                 
+                                                                                                                   
+                                                                                                                           
+                                                                                                                           
+                                                                                                                                  
+                                                                                                    
+                                                                                                                                  
+                                                                                                                         
+                                                                                                                 
+                                                                                                                               
+                                                                                                                        
+                                                                                                                                  
+                                                                                                                             
+                                                        
+                  
     public static class OzUnitFacts
     {
         public sealed class Words
@@ -29,7 +29,7 @@ namespace OpenZ
             public Words(string role, string plus, string minus) { this.role = role; this.plus = plus; this.minus = minus; }
         }
 
-        // @facts begin   unit type, what it is, strength, weakness (plain words, no numbers)
+                                                                                             
         static readonly Dictionary<string, Words> words = new Dictionary<string, Words>
         {
             { "grunt", new Words("Rifle squad. The basic robot.", "Quickest unit to build", "Lowest health, weakest weapon") },
@@ -41,7 +41,10 @@ namespace OpenZ
             { "electrobot", new Words("Lone robot with a lightning gun.", "Never misses. Stuns robots and vehicles", "Slow to recharge between shots") },
             { "jeep", new Words("Fast scout car with a machine gun.", "Fastest unit in the game", "The driver can be shot out of it") },
             { "light", new Words("Light tank with a cannon.", "Fastest tank, quick to reload", "Weakest armour of the tanks") },
-            { "medium", new Words("Armoured mech with a cannon.", "Much tougher than the Light Tank", "Slower than the Light Tank") },
+            { "medium", new Words("Mech with rockets and a machine gun.", "Much tougher than the Light Tank", "Slower than the Light Tank") },
+            { ZMTank.Type, new Words("Medium tank with a cannon.", "Tougher than the Mech, good all around", "Slower than the Mech") },   // DV145
+            { OzBigTanks.Mammoth, new Words("Huge tank with two cannons.", "Toughest hull, two shells a shot, reaches far", "Slow, long reload") },   // 1.5 DV180 / DV181
+            { OzBigTanks.Bizon, new Words("Huge tractor tank with a cannon.", "Thickest armour. The only vehicle that crosses water", "Short range, very slow. Lava slowly burns it") },                                                   
             { "heavy", new Words("Heavy tank with twin cannons.", "Best armour and range of the tanks", "Slowest tank, slow to reload") },
             { "apc", new Words("Armoured carrier for one robot squad.", "The squad rides and fires from inside", "Fires only the weapons of its crew") },
             { "missile_launcher", new Words("Mobile missile launcher.", "Biggest blast of any unit", "Slowest vehicle, longest to build") },
@@ -49,12 +52,13 @@ namespace OpenZ
             { "gatling", new Words("Fixed machine-gun post.", "Rapid fire, quickest fixed gun to build", "Its crew can be shot out") },
             { "gun", new Words("Fixed cannon.", "Explosive shells with splash damage", "Its crew can be shot out") },
             { "howitzer", new Words("Fixed long-range artillery.", "Longest range of any unit", "Slowest reload of any unit") },
+            { ZEvilZod.Type, new Words("Hero with a huge shotgun. One of a kind.", "One close shot ends any robot. Dashes in on his target", "Slow walk, and the dash needs time to come back") },
             { "missile_cannon", new Words("Fixed missile battery.", "Huge damage with a quick reload", "Slowest fixed gun to build") },
         };
-        // @facts end
+                     
 
-        /// <summary>One unit's finished card: the strings as shown and the numbers behind them (the proof compares these with the
-        /// rule tables through its own arithmetic).</summary>
+                                                                                                                                  
+                                                              
         public sealed class Card
         {
             public string type, title, basis, role, plus, minus, hp, damage, range;
@@ -73,7 +77,7 @@ namespace OpenZ
         static int maxHp, maxRange; static double maxDps;
         static string[] types;
 
-        /// <summary>Every unit of the three build lists (the rule tables' own name lists: robots, vehicles, fixed guns).</summary>
+                                                                                                                                   
         public static string[] Types
         {
             get
@@ -89,7 +93,7 @@ namespace OpenZ
 
         /// <summary>Seconds from one hit to the next: attack_speed; the Electrobot fires on its own tick cycle (ZElectro).</summary>
         public static double Cycle(ZUnitSettings u, string type) =>
-            u == null ? 0 : type == ZElectro.Type ? ZElectro.Seconds(ZElectro.CycleTicks) : u.attack_speed;
+            u == null ? 0 : type == ZElectro.Type ? ZElectro.Seconds(ZElectro.CycleTicks) : ZWorld.ReloadOf(type, u);   // 1.2: a sniper's balanced reload in a game
 
         /// <summary>Damage per second of fire, for the damage bar only.</summary>
         public static double PerSecond(ZUnitSettings u, string type)

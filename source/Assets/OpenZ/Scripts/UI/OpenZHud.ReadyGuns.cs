@@ -20,7 +20,7 @@ namespace OpenZ
         /// <summary>The HUD has slid out at the end of the match.</summary>
         internal bool HasExited => exited;
 
-        /// <summary>IsOverUi without the blockers under `mine` (a tile is hidden where any other HUD panel, or an open build menu, is).</summary>
+                                                                                                                                                  
         internal bool OverOtherUi(Vector2 screen, Transform mine)
         {
             if (Modal) return true;

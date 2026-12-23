@@ -4,31 +4,31 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K342b: the repair station's crane split without open faces. When a shuttle calls the crane away, <see cref="Split"/> no longer
-    /// sorts the body mesh's triangles by their middles (which tore the west tower's cream top off with the beam and left a jagged
-    /// hole in the deck where the east post stood, plus a piece of the post's front panel floating in the air): the body is cut by
-    /// View/OzCraneCut.cs along the model's own joints, the gantry is exactly the part holding the beam, and both sides get closed caps
-    /// in the station's own paint (the tower keeps its whole cream top; the deck is closed in its own colour where the post stood; the
-    /// strut keeps its stub in its collar), and the thin strips of the gantry's walls the station keeps under a cut are drawn in their
-    /// cap's paint (no red, white or dark outline around the seat and the socket). The cut is worked out once per body mesh (at the level's first frame, when the rams are
-    /// built: no hitch when a shuttle calls) and its two meshes are made from it at every split. If the cut does not fit the model
-    /// (another model, a cap that does not close), the old split is used and the log says why.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                   
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                                                                                           
+                                                                                                                                   
+                                                                                               
+                  
     public static partial class OzStationCrane
     {
-        /// <summary>Proof: clean splits made, splits that fell back to the old cut, the last cut's report, its cap triangles, the
-        /// model's own open edges and the open edges after the cut (equal = the cut left nothing open), the cut's time (ms).</summary>
+                                                                                                                                  
+                                                                                                                                       
         public static int CleanSplits, CleanFallbacks, CleanCapTris, CleanOpenBefore = -1, CleanOpenAfter = -1;
         public static float CleanCutMs;
         public static string CleanLog = "-";
 
-        /// <summary>The deck's own paint for the socket where the east post stood: a point of a station face whose texel has the deck's
-        /// colour around the post and stays even over the blurred mips TeamLit reads (the kit's tools/deck_texel.py), and that texel's
-        /// UV (the fallback, Unity's v). The game reads the UV off the body mesh at that point (within 3 cm of a face).</summary>
+                                                                                                                                        
+                                                                                                                                       
+                                                                                                                                  
         static readonly Vector3 DeckPaintAt = new Vector3(-3.0496f, 0.8330f, 3.8562f);
         static readonly Vector2 DeckPaintUv = new Vector2(0.48218f, 0.68530f);
-        /// <summary>Proof: the deck's texel was read off the body's own face (else the kit's fallback).</summary>
+                                                                                                                  
         public static bool CleanDeckFound;
 
         static Vector2 DeckUv(Vector3[] F, List<int>[] tris, Vector2[] uv)

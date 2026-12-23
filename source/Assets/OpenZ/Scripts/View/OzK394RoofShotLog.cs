@@ -18,7 +18,7 @@ namespace OpenZ
     /// his line). Pictures: the first three rounds at
     /// 70 m camera height, rounds 11-13 close (25 m). Test only: the ship and the fort's alarm are staged, nothing is saved.
     /// </summary>
-    public partial class OzK394RoofShotLog : MonoBehaviour                                                    // K419b: + View/OzK394RoofShotLog.K419.cs (the staging)
+    public partial class OzK394RoofShotLog : MonoBehaviour                                                                                                            
     {
         public static string Report = "idle";
         public const int Want = 20;
@@ -138,7 +138,7 @@ namespace OpenZ
         public void Round(Vector3 from, Vector3 to, bool bent, Vector3 w)
         {
             bool onDeck = OzK394RoofShots.RoofFort(from, out var fv, out var lm);
-            UnitView shooter = null; float sd = onDeck ? 2.5f : 0.5f;
+            UnitView shooter = null; float sd = onDeck ? 2.5f : 0.5f;                                                                                                                        
             foreach (var kv in g.Views)
             {
                 var v = kv.Value; if (!v || !v.IsFortDefender || v.Obj == null) continue;

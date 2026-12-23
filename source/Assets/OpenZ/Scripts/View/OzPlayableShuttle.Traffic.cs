@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The playable shuttle's look with other ships in the air (rule DV118 + the rules' traffic, Sim/ZWorld.ShuttleTraffic.cs; view only):
-    /// <list type="bullet">
-    /// <item>NOT IN STEP: level 16's own ship (else the first one drawn: the rules' PlayableShuttle) keeps the look as it was; every other
-    /// ship cruises a little higher or lower (<see cref="CruiseVarMinM"/> .. <see cref="CruiseVarMaxM"/> m, up or down by its id: ships
-    /// dropped one after another alternate), and its hover bob runs at its own pace (the waves up to <see cref="BobRateVar"/> faster or
-    /// slower) and from its own moment (the phase from its id), so no two ships rise and sink together.</item>
-    /// <item>GIVING WAY IN HEIGHT: when two ships are up within <see cref="PassNearM"/> of each other and their hulls would overlap in the
-    /// picture (the camera's own view of both hulls: their silhouettes, the ship's plan outline from its pads' height to its pods' top and
-    /// the cabin's roof above, as the camera sees them), the one drawn higher on the screen rises and the other dips, sharing what clears
-    /// them by how far each is up (a ship climbing out or coming down gives little, the other the rest), at most <see cref="PassMaxM"/>
-    /// each, starting up to <see cref="PassLeadSec"/> before they would overlap (the rules' flights and climbs, looked at now, at a third, two thirds and
-    /// then), eased (<see cref="PassEaseSec"/>, at most <see cref="PassMaxMps"/>); with no camera the higher one rises and the lower one dips. The
-    /// rules' separation keeps them apart on the ground plan; this keeps their hulls apart in the picture.</item>
-    /// <item>THE LEAN: into the rules' avoid offset as into the strafe (its sideways speed and acceleration, the same lean rule).</item>
-    /// </list>
-    /// The height add rides on the cruise height (x the eased lift), so it is gone at the touchdown; the landing mark (OzShuttleShadow) and
-    /// the night lights (OzShuttleNightLights) are each ship's own and follow it.
-    /// </summary>
+                 
+                                                                                                                                           
+                            
+                                                                                                                                           
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                               
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                                          
+                                                                                                                                                   
+                                                                                                                  
+                                                                                                                                         
+               
+                                                                                                                                            
+                                                                                  
+                  
     public sealed partial class OzPlayableShuttle
     {
         /// <summary>The traffic look on (the height and bob variance, the giving way in height). Off: every ship drawn as level 16's own.</summary>
@@ -37,19 +37,19 @@ namespace OpenZ
         /// <summary>The hull's silhouette for the picture test (root space, m): the plan outline (ZObject.ShuttlePlan: hull, pods and legs seen
         /// from above) from SilY0 to SilY1 (the pods' top), and the cabin's roof (half width SilRoofW, from SilRoofZ0 to SilRoofZ1) at SilRoofY.</summary>
         public static float SilY0 = 1.0f, SilY1 = 4.5f, SilRoofY = 5.1f, SilRoofW = 1.2f, SilRoofZ0 = -2.4f, SilRoofZ1 = 2.0f;
-        /// <summary>Proof: two hulls whose drawn heights differ less than this (m: the silhouette from its pads to the cabin roof + 1 m) are at
-        /// the same layer (an overlap in the picture there looks like one going into the other); a larger gap = one flies over the other.</summary>
+                                                                                                                                                
+                                                                                                                                                    
         public static float SameLayerM => SilRoofY - SilY0 + 1.0f;
-        /// <summary>Proof: frames in which some ship gave way in height, and the most it gave (m).</summary>
+                                                                                                             
         public static int PassFrames;
         public static float PassPeakM;
 
-        /// <summary>This ship's own cruise height step (m; 0 for the reference ship) and its giving way in height now (m).</summary>
+                                                                                                                                     
         public float CruiseAddM { get; private set; }
         public float PassAddM { get; private set; }
-        /// <summary>The ship whose look is the reference (level 16's own, else the first one drawn): no variance.</summary>
+                                                                                                                            
         public bool TrafficReference { get; private set; }
-        /// <summary>The bob's paces and phase this ship runs with (proof).</summary>
+                                                                                     
         public float BobPhaseSec { get; private set; }
         float passVel, passApplied, trafficLift, trafficLiftRate, trafficLastLift = -1f; bool trafficVaried;
 
@@ -71,7 +71,7 @@ namespace OpenZ
             return CruiseAddM + PassAddM;
         }
 
-        /// <summary>Once: this ship's own cruise step and bob from its id (the reference ship keeps the look as it was).</summary>
+                                                                                                                                   
         void TrafficVary()
         {
             trafficVaried = true;
@@ -220,7 +220,7 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>Proof: the two ships' silhouettes overlap in the camera's picture as they are drawn now.</summary>
+                                                                                                                       
         public static bool HullsOverlap(Camera cam, OzPlayableShuttle a, OzPlayableShuttle b)
         {
             if (!cam || !a || !b) return false;
@@ -228,8 +228,8 @@ namespace OpenZ
             return pa != null && pb != null && Overlap(pa, pb, 0f);
         }
 
-        /// <summary>Proof: how deep the two ships' silhouettes overlap in the picture as drawn now (pixels of the screen: the least shift on
-        /// any axis that parts them; 0 when apart).</summary>
+                                                                                                                                             
+                                                              
         public static float OverlapDepthPx(Camera cam, OzPlayableShuttle a, OzPlayableShuttle b)
         {
             if (!cam || !a || !b) return 0f;

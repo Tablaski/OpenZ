@@ -10,21 +10,21 @@ namespace OpenZ
     /// the commander at HQ (ZodComms, layout ZodLayout.InGame: it shows while he speaks during play, on a canvas of its own).</summary>
     public enum OzPanel { Status, Minimap, Unit, Command, Messages, Cannons, Menu, Comms }
 
-    /// <summary>
-    /// Where the player put each HUD group. One number pair per group, saved in PlayerPrefs "oz_hud_pos_&lt;Group&gt;" as "x;y":
-    /// the FRACTION OF THE GROUP'S FREE TRAVEL on the canvas, 0 .. 1 on both axes (0;0 = flush in the top-left corner, 1;1 = flush
-    /// in the bottom-right corner). The free travel is the canvas size minus the group's own size, so a saved place is inside the
-    /// screen by construction at every resolution, aspect and UI scale, and a group dropped against an edge stays against that edge.
-    /// A group that was never moved has no entry: every layout number then comes straight from OzLayout, exactly as before.
-    ///
-    /// The HUD and everything that reads a panel's place (the production window's placement, the F1 help panel, the camera's lower
-    /// limit) ask At(group, the OzLayout rectangle): it returns that rectangle moved by the group's offset from its default place on
-    /// the canvas of this moment, in the same OzRect convention (same anchor), so Place / XOn / "RefH - y" keep working unchanged.
-    /// The transmission window is the one group that is not on the HUD canvas: its own canvas is always RefH units tall, whatever
-    /// the UI scale, so on the HUD canvas its frame is the window's size divided by the UI scale (Box), and ZodLayout.InGame takes
-    /// the window's place from CommsPlace: the SAME saved fraction, applied to the window's free travel on its own canvas.
-    /// View and input side only: the sim never reads it.
-    /// </summary>
+                 
+                                                                                                                                 
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                            
+       
+                                                                                                                                   
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                                           
+                                                         
+                  
     public static class OzHudLayout
     {
         public const int Count = 8;
@@ -33,8 +33,8 @@ namespace OpenZ
         public const string Label = "ARRANGE INTERFACE";
         public const string Tip = "ARRANGE INTERFACE|Move the panels of the in-game interface: drag each one to where you want it. A panel always stays inside the screen and its place is remembered. RESET LAYOUT puts every panel back.|";
         public static readonly string[] Names = { "STATUS", "MINIMAP", "UNIT · COMMS", "COMMAND BAR", "MESSAGES", "CANNON READY", "MENU", "HQ TRANSMISSION" };
-        /// <summary>Room above the unit panel for its tabs: EXIT CREW stands 38 u above the panel's top edge (OpenZHud.BuildUnitPanel),
-        /// the under-attack tab 26 u (OzLayout.AlertTab).</summary>
+                                                                                                                                        
+                                                                    
         public const float UnitTabs = 38f;
         /// <summary>A message slides in from 12 u above its place (OpenZHud.RefreshToasts).</summary>
         public const float ToastRise = 12f;
@@ -79,6 +79,61 @@ namespace OpenZ
             cw = Screen.height > 0 ? Screen.width * ch / Screen.height : OzLayout.RefW;
         }
 
+        // A 160% HUD on a 16:10 monitor is only 1080 x 675 design units.
+        // Use the same physical footprints for widgets, edge scroll, dragging and hit tests.
+        internal static OzRect CompactMenu(float cw)
+        {
+            var m = OzLayout.MenuButton; var t = OzLayout.TopStrip;
+            return m.XOn(cw) < t.XOn(cw) + t.w + 12f ? m.Move(0, t.y + t.h + 8f - m.y) : m;
+        }
+
+        // Keep ordinary layouts unchanged. Where the force strip reaches into the left rail,
+        // fit the plate beside it, down to its original physical size at 100% UI. On narrower
+        // screens reserve the gap between HQ and the command bar, clear of the alert stack.
+        static OzRect CompactCannon(float cw, float ch, out float step)
+        {
+            var c = OzLayout.StoredCannon;
+            float k = Mathf.Min(1f, (OzLayout.TopStrip.XOn(cw) - 12f - c.x) / c.w);
+            float natural = Mathf.Min(1f, ch / OzLayout.RefH);
+            if (k >= natural)
+            {
+                step = OzLayout.StoredCannonStep * k;
+                return c.Resize(c.w * k, c.h * k);
+            }
+            var z = ZodLayout.InGameDefault();
+            float y = (z.y + z.H * z.scale) * ch / OzLayout.RefH + 6f;
+            float room = TopLeft(CompactBar(cw), cw, ch).y - 6f - y;
+            k = Mathf.Min(natural, room / (OzLayout.StoredCannonMax * (c.h + 3f)));
+            step = Mathf.Min(OzLayout.StoredCannonStep * k, (room - c.h * k) / (OzLayout.StoredCannonMax - 1f));
+            return c.Move(0f, y - c.y).Resize(c.w * k, c.h * k);
+        }
+
+        internal static OzRect CannonRow(int row)
+        {
+            CanvasSize(out float cw, out float ch);
+            var c = CompactCannon(cw, ch, out float step);
+            var d = Delta(OzPanel.Cannons);
+            return c.Move(d.x, d.y + step * row);
+        }
+
+        internal static OzRect CompactBar(float cw)
+        {
+            var b = OzLayout.CommandBar;
+            float k = Mathf.Clamp((OzLayout.Minimap.XOn(cw) - 12f - b.x) / b.w, 0.5f, 1f);
+            return b.Move(0, b.h * (1f - k)).Resize(b.w * k, b.h * k);
+        }
+
+        internal static OzRect CompactUnit(float cw, float ch)
+        {
+            var u = OzLayout.UnitPanelFor(cw);
+            if (cw >= OzLayout.RaisedCanvas) return u;
+            var m = CompactMenu(cw); var t = OzLayout.TerrTab;
+            float clearTop = Mathf.Max(t.y + t.h, m.y + m.h) + 12f;
+            float bottom = ch - (OzLayout.RefH - u.y - u.h);
+            float k = Mathf.Clamp((bottom - clearTop) / (u.h + UnitTabs), 0.65f, 1f);
+            return u.Move(u.w * (1f - k), u.h * (1f - k)).Resize(u.w * k, u.h * k);
+        }
+
         /// <summary>The rectangle a group keeps inside the screen, at its DEFAULT place (OzRect convention; cw picks the unit
         /// panel's default place: wide, raised or above the minimap; uiScale sizes the transmission window's frame: the live UI
         /// scale when it is not given).</summary>
@@ -94,16 +149,27 @@ namespace OpenZ
                 }
                 case OzPanel.Status: { var a = OzLayout.TopStrip; var b = OzLayout.TerrTab; return new OzRect(a.a, a.x, a.y, a.w, b.y + b.h - a.y); }
                 case OzPanel.Minimap: return OzLayout.Minimap;
-                case OzPanel.Unit: { var u = OzLayout.UnitPanelFor(cw); return new OzRect(u.a, u.x, u.y - UnitTabs, u.w, u.h + UnitTabs); }
-                case OzPanel.Command: return OzLayout.CommandBar;
+                case OzPanel.Unit:
+                {
+                    float scale = uiScale > 0f ? uiScale : Mathf.Clamp(OzText.UiScale, OzText.ScaleMin, OzText.ScaleMax);
+                    var u = CompactUnit(cw, OzLayout.RefH / scale);
+                    float tabs = UnitTabs * u.w / OzLayout.UnitPanel.w;
+                    return new OzRect(u.a, u.x, u.y - tabs, u.w, u.h + tabs);
+                }
+                case OzPanel.Command: return CompactBar(cw);
                 case OzPanel.Messages:
                 {   // the fort alarm, then up to ToastMax messages under it (OpenZHud.RefreshToasts), plus the slide-in rise
                     var f = OzLayout.FortAlert;
                     float h = f.h + 8f + OzLayout.ToastStep * (OzLayout.ToastMax - 1f) + OzLayout.Toast.h;
                     return new OzRect(f.a, f.x, f.y - ToastRise, f.w, h + ToastRise);
                 }
-                case OzPanel.Cannons: { var c = OzLayout.StoredCannon; return new OzRect(c.a, c.x, c.y, c.w, c.h + OzLayout.StoredCannonStep * (OzLayout.StoredCannonMax - 1f)); }
-                default: return OzLayout.MenuButton;
+                case OzPanel.Cannons:
+                {
+                    float scale = uiScale > 0f ? uiScale : Mathf.Clamp(OzText.UiScale, OzText.ScaleMin, OzText.ScaleMax);
+                    var c = CompactCannon(cw, OzLayout.RefH / scale, out float step);
+                    return c.Resize(c.w, c.h + step * (OzLayout.StoredCannonMax - 1f));
+                }
+                default: return CompactMenu(cw);
             }
         }
 
@@ -149,6 +215,12 @@ namespace OpenZ
         public static OzRect At(OzPanel p, OzRect def)
         {
             Load();
+            if (p == OzPanel.Cannons) return CannonRow(0);
+            if (p == OzPanel.Unit || p == OzPanel.Command || p == OzPanel.Menu)
+            {
+                CanvasSize(out float cw, out float ch);
+                def = p == OzPanel.Unit ? CompactUnit(cw, ch) : p == OzPanel.Command ? CompactBar(cw) : CompactMenu(cw);
+            }
             if (!has[(int)p]) return def;
             var d = Delta(p);
             return def.Move(d.x, d.y);
@@ -206,7 +278,7 @@ namespace OpenZ
             Version++;
         }
 
-        /// <summary>One line for the logs: "Minimap 0.000;1.000, Command 0.500;0.000 (2 moved)".</summary>
+                                                                                                           
         public static string Describe()
         {
             Load();

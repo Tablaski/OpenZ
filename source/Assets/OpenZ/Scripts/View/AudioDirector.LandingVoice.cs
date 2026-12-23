@@ -34,6 +34,7 @@ namespace OpenZ
             if (ExternalVoiceBusy != null && ExternalVoiceBusy()) return false;
             bool robotLine = d.channel == "alan_main" || d.channel == "alan_alert";
             if (robotLine && !RobotChatter.Allows(id)) return false;
+            if (robotLine && RobotLineWouldDrop(id, d)) return false;                                                                                                                                                                                                                                                                                                        
             float cooldown = robotLine ? RobotChatter.Cooldown(id, d.cooldown) : d.cooldown;
             return !(cooldown > 0 && lastLine.TryGetValue(id, out var lt) && Time.unscaledTime - lt < cooldown);
         }

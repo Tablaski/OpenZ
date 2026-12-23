@@ -5,33 +5,33 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The unit card of the build menu: rest the mouse on a portrait of the production window and a small plate says what the
-    /// unit is, one strength, one weakness, and its HP, damage and range with a bar each (words and numbers: OzUnitFacts).
-    /// It takes the place of the plain tooltip on those portraits (OpenZHud.RefreshTooltip asks Owns); every other button keeps
-    /// its tooltip.
-    ///
-    /// Look: the kit's medium plate with the olive header band, the amber tab and the hard shadow, Inter Tight, the HUD's
-    /// colours and bars. Drawn at the build menu's own scale (1.1, less when the menu itself had to shrink), so the card and the
-    /// menu always read as one piece.
-    ///
-    /// Place (the method Place below):
-    ///   1 right of the build menu, 2 else left of it: top edge in line with the portrait's, slid up or down clear of every
-    ///     other HUD panel that is on screen, never off the screen. A panel that is switched off does not count: not active,
-    ///     faded out, or its own canvas off (the lower panels and the minimap while the build menu is open, OpenZHud.LowerPanels);
-    ///   3 only when neither side has room: over the menu itself, above or below the whole portrait grid (the nearer first),
-    ///     so no portrait is ever covered; above a row the card also stays above the row's class word (ROBOTS / VEHICLES /
-    ///     CANNONS), below a row it covers the next class word whole: its edge never runs through a word;
-    ///   4 above or below the hovered portrait's own rows; then the same again one and two size steps smaller.
-    ///     LastResortCount counts the frames nothing fitted (the proof wants 0).
-    ///   The in-game Zod transmission window is drawn over the HUD and the menu: while it is up the card keeps clear of all of it
-    ///   (only when no place at all is left that way does the card give that up, before it would ever touch a HUD panel).
-    /// Behaviour: appears after the mouse has rested Rest seconds on a portrait, changes at once on the next portrait, stays
-    /// Linger seconds when the mouse crosses the gap between two portraits (no flicker), then fades; gone at once when the menu
-    /// closes, the HUD hides, the pause menu or the end screen opens. It is no button and no blocker and none of its graphics
-    /// is a raycast target: it never takes a click. Nothing is allocated per frame (cards are built once per unit).
-    /// One soft "ui_hover" tick when a card comes up or changes (the main menu's hover cue).
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                           
+                                                                                                                                
+                    
+       
+                                                                                                                          
+                                                                                                                                 
+                                      
+       
+                                       
+                                                                                                                            
+                                                                                                                             
+                                                                                                                                   
+                                                                                                                             
+                                                                                                                           
+                                                                                                          
+                                                                                                               
+                                                                                 
+                                                                                                                                  
+                                                                                                                          
+                                                                                                                             
+                                                                                                                                
+                                                                                                                              
+                                                                                                                    
+                                                                                             
+                  
     [DefaultExecutionOrder(20)]                    // after OpenZHud (hover) and OpenZProductionWindow (10: the menu's place this frame)
     public sealed class OzUnitPopup : MonoBehaviour
     {
@@ -55,16 +55,16 @@ namespace OpenZ
         static readonly string[] BarKinds = { "health", "amber", "neutral" };
 
         public static OzUnitPopup I { get; private set; }
-        /// <summary>Proof only (editor routine): treat this portrait as the one under the mouse, with no rest time and no sound.</summary>
+                                                                                                                                           
         public static HudButton ProofHover;
-        /// <summary>Frames on which no rule place fitted and the card fell back to the screen clamp. The proof wants 0.</summary>
+                                                                                                                                  
         public static int LastResortCount { get; private set; }
 
         sealed class TileRef { public HudButton btn; public string unit; public int col, row; }
         static readonly List<TileRef> tiles = new List<TileRef>();
 
         // ------------------------------------------------------------------ hooks
-        /// <summary>OpenZProductionWindow.MakeTile: a portrait of the build menu, its unit and its place in the grid.</summary>
+                                                                                                                                
         public static void Note(HudButton btn, string unit, int col, int row)
         {
             if (btn == null || unit == null) return;
@@ -77,7 +77,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>OpenZHud.RefreshTooltip: this button is a build-menu portrait, the unit card speaks for it (no plain tooltip).</summary>
+                                                                                                                                             
         public static bool Owns(HudButton b) => I && I.root && Find(b) != null;
 
         static TileRef Find(HudButton b)
@@ -87,7 +87,7 @@ namespace OpenZ
             return null;
         }
 
-        // ------------------------------------------------------------------ proof access (read only)
+                                                                                                      
         public RectTransform CardRect => root;
         public bool Visible => visible;
         public string ShownUnit => shown != null ? shown.unit : null;
@@ -111,7 +111,7 @@ namespace OpenZ
         }
         public HudBar ProofBar(int i) => bars[i];
         public OzText ProofValue(int i) => statValue[i];
-        /// <summary>Proof only: one more frame of the card's own work (the proof counts the bytes it allocates: 0).</summary>
+                                                                                                                              
         public void ProofUpdate() { Update(); }
 
         // ------------------------------------------------------------------ build
@@ -337,7 +337,7 @@ namespace OpenZ
                 }
             }
             if (how == 0)
-            {   // last resort (the sweep and the proof show it is never reached): right of the menu, held inside the screen
+            {                                                                                                               
                 sc = cur * Steps[Steps.Length - 1];
                 float w = W * sc, h = H * sc;
                 x = Mathf.Min(Mathf.Max(win.xMax + GapWin, Edge), cw - Edge - w - ShadowX * sc);
@@ -395,9 +395,9 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>The in-game Zod transmission window (ZodComms "ZodWindow", on a canvas of its own under ZodBriefing that is drawn
-        /// over the HUD and over the build menu), in HUD canvas units; false while it is closed. Found by name: ZodBriefing keeps
-        /// its ZodComms to itself. Two child look-ups a frame while a card is up, nothing allocated.</summary>
+                                                                                                                                      
+                                                                                                                                  
+                                                                                                               
         bool ZodRect(out Rect r)
         {
             r = default;

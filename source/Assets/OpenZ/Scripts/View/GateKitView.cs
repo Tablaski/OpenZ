@@ -3,20 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// closed sleeves, a hallway in each building's own palette with a lit inner portal, real door leaves / a slatted sectional shutter),
-    /// driven by FactoryView's door openness (the Sim's production timing; view only):
-    ///  * slide doors (fort, robot factory): gate_door_L / _R slide apart by the kit's travel (1.52 / 1.64 m), eased, fully hidden in the
-    ///    shell when open;
-    ///  * sectional shutter (vehicle factory): the 8 chained slats move the same distance along the real track: up the side channels,
-    ///    round the 0.14 m arc (each turning 90 deg) and back along the ceiling rails, the bottom slat (hazard band + handle) last, so it
-    ///    ends at the lintel, the rest stacked in the hall ceiling;
-    ///  * the frame lamp lenses glow with the openness and blink while the door moves; the hallway strips glow (emissive, bloom);
-    ///  * the door start sounds stay FactoryView's (bld_fort_gate / bld_door / bld_shutter per building); a leaf seating closed adds a
-    ///    heavy door thud on that frame;
-    ///  * every gate_* node hides when the building is destroyed (with the old door quads it was FactoryView's own children).
-    /// Positions are taken from the kit's closed pose in prefab-root metres (the report's numbers), so any import convention works.
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                               
+                                                                                                                                          
+                                                                                                                                          
+                                                                                       
+                                                                                                                                          
+                           
+                                                                                                                                      
+                                                                                                                                          
+                                                                    
+                                                                                                                                  
+                                                                                                                                       
+                                         
+                                                                                                                              
+                                                                                                                                    
+                  
     public class GateKitView : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -35,7 +38,7 @@ namespace OpenZ
 
         static Transform Find(Transform t, string n) { if (t.name == n) return t; foreach (Transform c in t) { var f = Find(c, n); if (f) return f; } return null; }
 
-        /// <summary>Binds the kit under `building` (the static view root). Null when the building has no gate kit.</summary>
+                                                                                                                             
         public static GateKitView Bind(Transform building, string key)
         {
             if (!Enabled || !building || !Find(building, "gate_hall")) return null;
@@ -70,7 +73,9 @@ namespace OpenZ
             var lp = Find(root, "gate_mark_light"); HasLight = lp; LightPoint = lp ? RootPt(lp) : Vector3.zero;
             InPoint = Mark("gate_mark_in", Vector3.zero); DoorPoint = Mark("gate_mark_door", Vector3.zero);
             Bound++;
+#if UNITY_EDITOR || OPENZ_DETAIL_LOG
             Debug.Log($"[OpenZ Gates] {key} on {root.name}: {(doorL && doorR ? "slide doors" : slats.Count + " slats")}, {renderers.Count} renderers, light {(HasLight ? LightPoint.ToString() : "-")}, portal {InPoint}");
+#endif
         }
 
         /// <summary>Openness 0..1 (FactoryView.Open), every frame the door changes, plus once a frame for the lamps.</summary>

@@ -3,16 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    ///  * grab_scoop_L / _R (11 frames, 0.458 s at 24 fps, the lead foot planted f2-f8, the free LEFT fist sweeps the crate at f5) while
-    ///    the robot walks across or onto the crate (Zod picks it up on the move: ZObject.ProcessPickupWP / CheckWalkOverCrate), played at
-    ///    the drawn stride over the clip's own 1.2 m/s stride, root XZ not baked (the body stays on the sim's path, COM pinned);
-    ///  * grab_stand_L / _R (17 frames, 0.708 s, grab frame 9) when it stands at the crate.
-    /// _L = the crate on the robot's left, _R = on its right (the left fist reaches across, the rifle lifted muzzle-up in the right hand).
-    /// The weapon stays in the right hand every frame (WeaponHold suspended like the grenade throw: its left-hand IK off, the clip holds
-    /// the rifle), and a small two-bone IK nudge (GrabReach: Animator IK, left hand, bell-shaped weight round the grab frame) closes the
-    /// last centimetres to the crate handle (the tough / sniper arms are 6-14 cm short in the fitted clips). The crate pops on the grab
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                          
+                                                                                                                                 
+                                                                                            
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                                                     
+                  
     public partial class UnitView
     {
         public static bool GrabEnabled = true;
@@ -71,18 +74,18 @@ namespace OpenZ
             return frame;
         }
 
-        /// <summary>
-        /// before the pop): from the grab start until the crate pops, the drawn body keeps at least GrabKeepR from the crate centre
-        /// (the lid point), sliding round it on the side it comes from; after the pop the offset eases back to the sim path
-        /// (GrabKeepEase s). View only: the sim position and the pickup timing are untouched.</summary>
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                            
+                                                                                                        
         public static float GrabKeepR = 1.1f, GrabKeepEase = 0.3f;
-        public static float GrabKeepMaxCm;                                                                 // proof: the largest push seen
+        public static float GrabKeepMaxCm;                                                                                                
         Vector3 grabCentre, grabKeepOff; float grabKeepUntil = -1f;
-        /// <summary>
-        /// leader standing INSIDE the crate: Zod lets units stand on a map item, the drawn body must not): every drawn robot keeps
-        /// CrateKeepR from every live grenade crate's centre, sliding round it; the sim position is untouched.</summary>
+                                                                                                                                        
+                                                                                                                                   
+                                                                                                                         
         public static bool CrateKeep = true;
-        public static float CrateKeepR = 1.1f;
+        public static float CrateKeepR = 1.1f;                                                                                                                                                             
         static int crateFrame = -1;
         static readonly System.Collections.Generic.List<Vector3> liveCrates = new System.Collections.Generic.List<Vector3>(16);
         static void LiveCrates(ZGame g)
@@ -100,11 +103,51 @@ namespace OpenZ
             if (m < 1e-3f) d = Quaternion.Euler(0f, yawDeg, 0f) * Vector3.back; else d /= m;           // dead centre: back off where it came from
             return want + d * (r - m);
         }
+        // One local dodge during a capture. Keep the pole on one
+        // side throughout the stride instead of pushing radially through
+        // it. Only the displayed foot placement moves. No path changes.
+        Vector3 standard, bypass, bypassOffset;
+        float avoidUntil;
+        internal void StepAroundPole(Vector3 pole)
+        {
+            if(Obj==null || Obj.Kind!=ZKind.Robot || Obj.IsGeneralBike)return;
+            var way=new Vector3(Obj.Dx,0,-Obj.Dy);
+            var rel=transform.position-pole;rel.y=0;
+            if(rel.sqrMagnitude>25f)return;
+            if(way.sqrMagnitude<.01f)way=-rel;
+            if(way.sqrMagnitude<.01f)way=Quaternion.Euler(0,yaw,0)*Vector3.forward;
+            var side=Vector3.Cross(Vector3.up,way.normalized);
+            float d=Vector3.Dot(side,rel);
+            if(Mathf.Abs(d)>1.24f)return;
+            standard=pole;
+            bypass=d<-.14f?-side:side;
+            avoidUntil=Time.time+3.75f;
+        }
+        Vector3 PassStandard(Vector3 p,float dt)
+        {
+            bool near=Time.time<avoidUntil;
+            if(!near && bypassOffset.sqrMagnitude<.000001f)return p;
+            var gap=p-standard;gap.y=0;
+            float radius=gap.magnitude;
+            Vector3 want=Vector3.zero;
+            if(near && radius<3.12f && !Dying && Obj!=null && !Obj.Stunned && Obj.AttackObject==null && !OzFpsView.Own(p))
+            {
+                float w=1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(1.47f,3.12f,radius));
+                want=bypass*(w*Mathf.Clamp(.94f-Vector3.Dot(bypass,gap),0f,1.12f));
+                var test=p+want;
+                var path=game.World.Path;
+                if(path!=null && !path.TilePassable(Mathf.FloorToInt(test.x*.5f),Mathf.FloorToInt(-test.z*.5f),true))want=Vector3.zero;
+            }
+            bypassOffset=Vector3.MoveTowards(bypassOffset,want,dt*4.7f);
+            return p+bypassOffset;
+        }
+
         Vector3 GrabKeepOut(Vector3 p, float dt)
         {
             if (!Dying && Obj != null && Obj.Kind == ZKind.Robot)
             {
                 Vector3 want = Vector3.zero;
+                p=PassStandard(p,dt);
                 if (Time.time < grabKeepUntil) want = PushOut(p, grabCentre, GrabKeepR, want, yaw);   // the collector, until the crate pops
                 if (CrateKeep)
                 {
@@ -141,7 +184,7 @@ namespace OpenZ
         }
     }
 
-    /// <summary>
+    /// <summary>audit_C ZF12: Animator IK on the robot's model: the free left hand is pulled toward the crate handle with a bell-shaped
     /// weight peaking on the grab frame (GrabReachWeight), so the fist closes on the handle even when the fitted arm is short.</summary>
     public class GrabReach : MonoBehaviour
     {

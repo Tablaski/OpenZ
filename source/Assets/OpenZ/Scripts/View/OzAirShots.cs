@@ -18,7 +18,7 @@ namespace OpenZ
         static float Gs => ZGame.I ? Mathf.Max(0.05f, ZGame.I.gameSpeed) : 1f;
         static int frameSeen = -1, quietFrame = -1;
         static ZWorld worldSeen;
-        /// <summary>Proof: the last air burst drawn (where, the frame, at a projectile's cap or at the rules' end point).</summary>
+                                                                                                                                    
         public static Vector3 LastPopAt; public static int LastPopFrame = -1; public static bool LastPopEarly;
 
         /// <summary>Once a frame: records whose blast never came are let go; a new match (a level start) begins with empty tables.</summary>
@@ -102,8 +102,8 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>The air burst of a miss: the blast's own look at `scale` (grenades: their own size), up there, nothing of it on the ground
-        /// (QuietBlast: no prop, lamp or sandbag broken, no crater; FxManager's explosion listeners are not told), and its sound.</summary>
+                                                                                                                                               
+                                                                                                                                            
         static void Pop(OpenZFxPlayer z, Vector3 at, LegacyMatch.BlastSpec d, float scale, int id, int emitter, float gain, float pitch, bool popBank)
         {
             LastPopAt = at; LastPopFrame = Time.frameCount; LastPopEarly = true;
@@ -153,10 +153,10 @@ namespace OpenZ
             return g2;
         }
 
-        /// <summary>MlrsSalvo.QueueMarked (item 202's "marked" rockets that follow a vehicle in the splash and land on it): not for a shot at a
-        /// shuttle the rules have in the air. Its blast hurts only the ship (ZWorld.ShuttleAirBlast), so a marked rocket on a vehicle under it
-        /// drew a blast on the ground that hurts nobody, and the one that followed the ship itself landed on its hull also when the rules
-        /// missed (a miss drawn as a hit). Rocket 1 (the sim's) and the 7 ripple rockets round its end (up there) stay.</summary>
+                                                                                                                                                
+                                                                                                                                               
+                                                                                                                                          
+                                                                                                                                  
         public static bool NoMarks(ZWorld w, ZMissile m)
         {
             if (!On || w == null || m == null || m.targetId < 0) return false;

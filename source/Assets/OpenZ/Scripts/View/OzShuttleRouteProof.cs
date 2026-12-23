@@ -6,31 +6,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K387 Play proof (rule DV118, view only: the route of a selected shuttle from the ship in the sky down to its goal on the ground,
-    /// View/SelectionOverlay.ShuttleRoute.cs), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K387 Route Proof, Editor/OzShuttleRouteMenu.cs).
-    /// Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera at 70 m. Set-up: the computer player's orders removed,
-    /// the other teams hold their fire, 60 fps.
-    /// <list type="bullet">
-    /// <item>Flight 1 (morning, day clock 0.10 held): the ship is sent from P0 to A over open ground and selected; once it cruises its
-    /// route shows (1 point: A), then B and C are queued as with Shift held (3 points: A, B, C; the input's own queue, put in for the overlay
-    /// each frame and taken out again before the input reads it: no order is sent). Pictures K387_route1_day_70m, K387_route3_day_70m.
-    /// After it lands at A: selected, nothing queued: K387_landed_70m (as every vehicle). Back to P0 unselected.</item>
-    /// <item>Flight 2 (night, day clock 0.62 held): the same, K387_route1_night_70m, K387_route3_night_70m.</item>
-    /// <item>R1 the route's first point is AT THE SHIP: within 0.3 m of the middle of its lowest drawn point, on every frame it cruises.</item>
-    /// <item>R2 the last point is on the goal: within 0.05 m of the goal on the drawn surface (+ the dots' 0.1 m lift).</item>
-    /// <item>R3 the height never rises on the final leg (after its highest point; cruising, 1 point: the highest point is its first).</item>
-    /// <item>R4 never into the hull: every point under the ship's plan at least 0.1 m under its lowest point.</item>
-    /// <item>R5 never through things: the margin over the clearance wanted (things + 0.6 m, plants + 1.0 m) never under 0.</item>
-    /// <item>R6 no jitter: the start moves with the ship (frame to frame within 0.05 m of the ship's own step).</item>
-    /// <item>R7 the dots are evenly spaced on screen (within each leg the gaps between neighbours within 25 % of their middle value).</item>
-    /// <item>R8 3 points (K410, rule DV125: the ship flies the whole queue): the middle point B is drawn up in the air at the cruise height over
-    /// its spot (x / z within 0.05 m), the last point C on the ground (0.05 m); the middle leg level, the last leg coming down (never rising).</item>
-    /// <item>R9 night: the dots are dimmed by the b14 factor (0.40 at full night, 1 by day: the overlay's own materials).</item>
-    /// <item>R10 not selected in the air: no route; R11 standing, selected, nothing queued: the overlay's vehicle code (no air route).</item>
-    /// </list>
-    /// <see cref="Folder"/>
-    /// </summary>
+                 
+                                                                                                                                        
+                                                                                                                                              
+                                                                                                                                            
+                                                
+                            
+                                                                                                                                       
+                                                                                                                                              
+                                                                                                                                       
+                                                                                                                        
+                                                                                                                   
+                                                                                                                                                
+                                                                                                                               
+                                                                                                                                             
+                                                                                                                     
+                                                                                                                                  
+                                                                                                                       
+                                                                                                                                             
+                                                                                                                                                 
+                                                                                                                                                      
+                                                                                                                                 
+                                                                                                                                              
+               
+                                                                                                                             
+                  
     [DefaultExecutionOrder(150)]                                                                         // after the input (Update), before the overlay (205)
     public sealed class OzShuttleRouteProof : MonoBehaviour
     {
@@ -52,7 +52,7 @@ namespace OpenZ
             new GameObject("OzShuttleRouteProof").AddComponent<OzShuttleRouteProof>();
         }
 
-        // level 16, open ground east of the robot factory (the K256g2 proof's line Z0): the run-up, the goal and the two queued points
+                                                                                                                                       
         static readonly Vector2 P0o = new Vector2(118, -82), Ao = new Vector2(180, -82), B = new Vector2(171, -104), C = new Vector2(158, -106), Focus = new Vector2(160, -92);
         static Vector2 P0 = P0o, A = Ao;                                                                   // K420: landable on today's level 16 (View/OzProofLandSpot.cs)
 
@@ -214,7 +214,7 @@ namespace OpenZ
             keepShown = false; Select(false); MoveTo(P0);
             yield return WaitFor(() => s.ShuttleState == ZShuttleState.Cruise, 10f);
             int rf1 = SelectionOverlay.RouteFrames, uf = 0;
-            for (float t = 0f; (t < 1f || uf <= 20) && t < 3f; t += Time.deltaTime) { yield return null; if (s.ShuttleAirborne) uf++; }   // K419b: 21 frames at any frame rate (run 28: "0 frames of 20" at 19 fps)
+            for (float t = 0f; (t < 1f || uf <= 20) && t < 3f; t += Time.deltaTime) { yield return null; if (s.ShuttleAirborne) uf++; }                                                                             
             Check($"R10 {tag}: not selected in the air: no route ({SelectionOverlay.RouteFrames - rf1} frames of {uf})", uf > 20 && SelectionOverlay.RouteFrames == rf1);
         }
 

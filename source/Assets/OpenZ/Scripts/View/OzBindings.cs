@@ -6,29 +6,36 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// has one key. The mouse buttons, Shift / Ctrl / Alt as modifiers, the group keys 1 .. 0, the arrow keys (they always
-    /// scroll) and Esc stay fixed.</summary>
+                                                                                                                                
+                                                                                                                           
+                                             
     public enum OzAction
     {
         NextRobot, NextVehicle, NextGun, AllRobots, AllVehicles, AllCannons, AllUnits, NearestOnly,
         ScrollUp, ScrollDown, ScrollLeft, ScrollRight, FactoryList, PlaceCannon, ExitCrew, LastMessage, HideHud, MinimalUi,
-        RepairVehicles,
-        Patrol, StopUnits, HoldPosition, HelpOverlay, ArrangeHud,
+        RepairVehicles,                                                                                                                                  
+        Patrol, StopUnits, HoldPosition, HelpOverlay, ArrangeHud,                                      // bundle_missed_2 CTL1 (DV68 orders + the controls overlay)
+        TacticalPause,                                                                                 // 1.5 tactical_pause_megashake: the OPTIONS switch TACTICAL PAUSE's key (View/OzTacticalPause.cs)
     }
 
-    /// <summary>
-    /// menu_exe_v1: the key bindings, read by the live input code (PlayerInput, RtsCamera, OpenZHud, OpenZMinimap) instead of
-    /// fixed keys. Saved per action in PlayerPrefs "oz_key_&lt;Action&gt;" (the Input System Key number; missing = the default),
-    /// saved at once on every change. "Ctrl" actions (ALL ROBOTS ...) keep Ctrl as their modifier: only the key changes.
-    /// A conflict = two actions of the same context (plain or Ctrl) on one key: allowed (both fire), shown in red in CONTROLS.
-    /// HIDE THE HUD and GO TO THE LAST MESSAGE are read without a modifier test (OpenZHud F10 / Space), so they conflict with a
-    /// Ctrl action on the same key too. PLACE A STORED CANNON (C) is not read while Ctrl is held: Ctrl+C is ALL CANNONS. F6-F9, F11, F12 are
-    /// reserved: LegacyMatchCheck (F6-F8, every level), NightLights (F9), CaptureKit (F7-F12) read them in the exe as well.
-    /// View / input side only: the sim never reads a key.
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                                 
+                                                                                                                         
+                                                                                                                               
+                                                                                                                                
+                                                                                                                                                                                             
+                                                                                                                            
+                                                          
+                  
     public static class OzBindings
     {
+#if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
+        public static bool RecordShortcut => true;
+#else
+        public static bool RecordShortcut => false;
+#endif
+
         public sealed class Def
         {
             public OzAction action; public string label, section, pref; public Key key; public bool ctrl, hold;
@@ -53,16 +60,18 @@ namespace OpenZ
             D(OzAction.ScrollRight, "Scroll right", CameraSection, Key.D, false, true),
             D(OzAction.FactoryList, "Factory list", UiSection, Key.B),
             D(OzAction.PlaceCannon, "Place a stored cannon", UiSection, Key.C),
-            D(OzAction.ExitCrew, "Exit crew (gun / APC)", UiSection, Key.E),
-            D(OzAction.LastMessage, "Go to the last 5 messages", UiSection, Key.Space),
+            D(OzAction.ExitCrew, OpenZ.Sim.ZWorld.CraneExitDeviation ? "Exit crew, tank / mech / crane driver" : "Exit gun / APC crew, tank / mech driver", UiSection, Key.E),   // 1.6 kit player16_reports cure 4: + the crane's driver (37 characters)   // 1.4 DV171: the key also lets the driver of a tank or the mech out (UI/OpenZHud.VehicleExit.cs); 39 characters, no longer than the longest label (40)
+            D(OzAction.LastMessage, "Go to the last 5 messages", UiSection, Key.Space),   // bundle_missed_4 ZF26
             D(OzAction.HideHud, "Hide the HUD", UiSection, Key.F10),
             D(OzAction.MinimalUi, "Minimal UI (hide / show the panels)", UiSection, Key.U),   // the OPTIONS switch MINIMAL UI from the keyboard (OpenZHud.MinimalKey.cs); U is on no other action, fixed key or debug key
             D(OzAction.RepairVehicles, "Send damaged vehicles to repair and back", OrderSection, Key.R),   // shares R with NEXT ROBOT: repair wins while a damaged vehicle is selected
+                                                                                                                                                                                                               
             D(OzAction.Patrol, "Patrol (then right-click the far end)", OrderSection, Key.Q),
             D(OzAction.StopUnits, "Stop", OrderSection, Key.X),
             D(OzAction.HoldPosition, "Hold position (fire, never chase)", OrderSection, Key.H),
-            D(OzAction.HelpOverlay, "Controls help (this list)", UiSection, Key.F1),
+            D(OzAction.HelpOverlay, "Controls help (this list)", UiSection, RecordShortcut ? Key.F3 : Key.F1),
             D(OzAction.ArrangeHud, "Arrange the interface (drag the panels)", UiSection, Key.F2),   // OpenZHud.Arrange.cs
+            D(OzAction.TacticalPause, "Tactical pause: freeze / unfreeze time", UiSection, Key.Space),   // 1.5 tactical_pause_megashake: read only while TACTICAL PAUSE is on (View/OzTacticalPause.cs)
         };
 
         static Def D(OzAction a, string label, string section, Key k, bool ctrl = false, bool hold = false)
@@ -86,10 +95,24 @@ namespace OpenZ
             for (int i = 0; i < Defs.Length; i++)
             {
                 int v = PlayerPrefs.GetInt(Defs[i].pref, 0);
-                cur[i] = v > 0 && Reserved((Key)v) == null ? (Key)v : Defs[i].key;                            // review fix: a saved debug / reserved key falls back
+                cur[i] = v > 0 && Reserved((Key)v) == null ? (Key)v : Defs[i].key;                                                                                  
+            }
+            // Protect existing custom functions. An older implicit/explicit F1 help key
+            // normally becomes F3, or the next unused key if the player already bound F3.
+            // Other saved F1 actions revert to their own defaults without writing preferences.
+            if (RecordShortcut)
+            {
+                for (int i = 0; i < Defs.Length; ++i)
+                {
+                    int old = PlayerPrefs.GetInt(Defs[i].pref, 0);
+                    if (old != (int)Key.F1 && (old != 0 || Defs[i].action != OzAction.HelpOverlay)) continue;
+                    if (ConflictOf(Defs[i].action) == null) continue;
+                    foreach (var k in new[] { Key.F3, Key.F4, Key.F5, Key.Home, Key.PageUp, Key.PageDown, Key.Insert })
+                        if (Array.IndexOf(cur, k) < 0 && Reserved(k) == null) { cur[i] = k; break; }
+                }
             }
             // a key map saved before the cannon key became C may hold a plain action the player moved onto C: for exactly that player
-            // the cannon key stays on P (saved once, so it shows in CONTROLS and RESET TO DEFAULTS still gives C)
+            // the cannon key stays on P (saved once, so it shows in CONTROLS and RESET TO DEFAULTS still gives C); 1.3 item 28: that P now places with the dev flag on too (the testing overlay is Alt+P)
             int pc = (int)OzAction.PlaceCannon;
             if (!PlayerPrefs.HasKey(Defs[pc].pref))
                 for (int i = 0; i < Defs.Length; i++)
@@ -97,7 +120,7 @@ namespace OpenZ
                     { cur[pc] = Key.P; PlayerPrefs.SetInt(Defs[pc].pref, (int)Key.P); PlayerPrefs.Save(); break; }
         }
 
-        /// <summary>Read the saved keys again (after PlayerPrefs were changed from outside, e.g. a proof restoring them).</summary>
+                                                                                                                                    
         public static void Reload() { loaded = false; Version++; }
 
         public static Def DefOf(OzAction a) => Defs[(int)a];
@@ -105,7 +128,7 @@ namespace OpenZ
         public static bool IsDefault(OzAction a) => KeyOf(a) == Defs[(int)a].key;
         public static int ChangedCount { get { Load(); int n = 0; for (int i = 0; i < Defs.Length; i++) if (cur[i] != Defs[i].key) n++; return n; } }
 
-        /// <summary>Bind a key (saved at once). False = a reserved key (why says which).</summary>
+                                                                                                   
         public static bool Set(OzAction a, Key k, out string why)
         {
             Load();
@@ -136,7 +159,8 @@ namespace OpenZ
 
         static UnityEngine.InputSystem.Controls.KeyControl Control(OzAction a)
         {
-            var kb = Keyboard.current; if (kb == null) return null;
+            var kb = Keyboard.current; if (kb == null || OzUeHooks.SilenceAction(a)) return null;   // 1.2 item 6: the playground's silent actions, every key while typing or a dialog is open (View/OzUeHooks.cs)
+            if (OzFpsView.On) return null;                                                   // 1.4 fps_view: no bound action while the first-person view is on (it reads its own W A S D; View/OzFpsView.cs)
             try { return kb[KeyOf(a)]; } catch (ArgumentOutOfRangeException) { return null; }
         }
 
@@ -144,6 +168,7 @@ namespace OpenZ
         /// <summary>null = the key can be bound, else why not (shown in CONTROLS).</summary>
         public static string Reserved(Key k)
         {
+            if (RecordShortcut && k == Key.F1) return "F1 STARTS OR STOPS RECORDING";
             if (k == Key.None || !Usable(k)) return "NOT A KEY";
             switch (k)
             {
@@ -153,7 +178,7 @@ namespace OpenZ
                 case Key.UpArrow: case Key.DownArrow: case Key.LeftArrow: case Key.RightArrow: return "THE ARROW KEYS ALWAYS SCROLL";
                 case Key.PrintScreen: return "PRINT SCREEN IS THE SYSTEM'S";
                 case Key.Minus: case Key.Equals: case Key.NumpadPlus: case Key.NumpadMinus: return "+ AND - CHANGE THE GAME SPEED";   // OzSpeedKeys
-                case Key.F6: case Key.F7: case Key.F8: case Key.F9: case Key.F11: case Key.F12: return "F6-F9, F11, F12 ARE DEBUG / CAPTURE KEYS";   // review fix: LegacyMatchCheck F6-F8, NightLights F9, CaptureKit F7-F12
+                case Key.F6: case Key.F7: case Key.F8: case Key.F9: case Key.F11: case Key.F12: return "F6-F9, F11, F12 ARE DEBUG / CAPTURE KEYS";                                                                           
             }
             if (k >= Key.Digit1 && k <= Key.Digit0) return "1 .. 0 ARE THE GROUP KEYS";
             return null;
@@ -168,11 +193,12 @@ namespace OpenZ
             return true;
         }
 
-        /// <summary>Actions whose live handler never tests Ctrl (OpenZHud: HIDE THE HUD, LAST MESSAGE):
-        /// they fire on their key with or without Ctrl.</summary>
-        /// <summary>
-        /// repair order while the selection holds a damaged own vehicle, else to NEXT ROBOT, so it is not a conflict.</summary>
-        public static bool SharedKey(OzAction a, OzAction b) => (a == OzAction.RepairVehicles && b == OzAction.NextRobot) || (a == OzAction.NextRobot && b == OzAction.RepairVehicles);
+                                                                                                        
+                                                                  
+                                                                                                                                           
+                                                                                                                                
+        public static bool SharedKey(OzAction a, OzAction b) => (a == OzAction.RepairVehicles && b == OzAction.NextRobot) || (a == OzAction.NextRobot && b == OzAction.RepairVehicles)
+            || OzTacticalPause.NoClash(a, b);                                                          // 1.5 tactical_pause_megashake: TACTICAL PAUSE never clashes while it is off, and shares SPACE with the last message on purpose
 
         public static bool ModifierBlind(OzAction a) => a == OzAction.HideHud || a == OzAction.LastMessage;
 
@@ -230,7 +256,7 @@ namespace OpenZ
 
         public static string Cap(OzAction a) => Cap(KeyOf(a));
 
-        /// <summary>One line for the logs: "R V G · CTRL+R V C A · Z · W S A D · B C E SPACE F10 (0 changed)".</summary>
+                                                                                                                         
         public static string Summary()
         {
             Load();

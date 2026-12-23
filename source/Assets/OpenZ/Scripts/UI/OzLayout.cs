@@ -5,12 +5,12 @@ namespace OpenZ
     /// <summary>Which canvas corner / edge a HUD element is anchored to (UI_STYLE_GUIDE.md 8.1: anchors carry the layout).</summary>
     public enum OzAnchor { TL, TC, TR, BL, BC, BR, C }
 
-    /// <summary>
-    /// A rectangle in the guide's convention: canvas units, top-left origin, measured on the 1920 x 1080 reference canvas.
-    /// The anchor says which edge keeps its distance when the canvas is narrower (16:10 = 1728 u): TR / BR keep the distance
-    /// to the right edge, TC / BC / C keep the offset from the centre, TL / BL keep x. The canvas is always 1080 u tall
-    /// (CanvasScaler match height), so y never changes. Child rects use TL = relative to the parent's top-left corner.
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                             
+                                                                                                                        
+                                                                                                                       
+                  
     public readonly struct OzRect
     {
         public readonly OzAnchor a; public readonly float x, y, w, h;
@@ -24,14 +24,15 @@ namespace OpenZ
         public float XOn(float cw) => a == OzAnchor.TR || a == OzAnchor.BR ? x - OzLayout.RefW + cw : a == OzAnchor.TC || a == OzAnchor.BC || a == OzAnchor.C ? x - OzLayout.RefW * 0.5f + cw * 0.5f : x;
     }
 
-    /// <summary>
-    /// Every HUD / end-screen / pause number of UI_STYLE_GUIDE.md sections 8-9 and Materials/ui/kit/README_IMPORT.md 4-4b, in
-    /// and OzRects, simple arithmetic only) and draws the kit sprites at these numbers for the 1920x1080 and 2560x1600
-    /// previews, so the preview IS this file. Change a number here and both the game and the preview follow.
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                           
+                                                                                                                       
+                                                                                                             
+                  
     public static class OzLayout
     {
-        // @layout begin
+                        
         public const float RefW = 1920, RefH = 1080, M = 16;
         public const float NarrowCanvas = 1578;   // menu_exe_v1: 16 + 710 command bar + 12 + 480 unit panel + 12 + 332 minimap + 16 (was 1620)
 
@@ -120,10 +121,12 @@ namespace OpenZ
         // ---- world overlays (guide 9.9)
         public const float BracketOut = 3, BracketArmMin = 6, BracketArmMax = 14, HpBarMinW = 26, HpBarMaxW = 48, HpBarH = 5, HpBarGap = 5;
         public const float HoverChipH = 18, HoverChipSize = 10, TimerRing = 40, TimerIcon = 22, TimerChipW = 44, TimerChipH = 18;
-        // ONE "dog tag" per producing fort / factory, badge-local u,
-        // origin = the medallion centre (= the building's screen anchor), y down. The medallion's rim IS the progress ring and the unit's
-        // own card art fills it; the fused plate carries two rows: the time in a recessed glass well, and under it the building's level
-        // as "TECH [n]" (the production window's word, Zod's level numeral in a socket). A cue flag on the plate's top edge says PAUSED /
+                                                                                                                                                
+                                                                                                                                          
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                                                         
         public const float TagR = 27, TagChO = 25.5f, TagChI = 21.5f, TagFillO = 25, TagFillI = 22, TagFaceR = 20.5f;
         public const float TagPlateW = 90, TagPlateH = 36, TagPlateCut = 6, TagCol0 = 31, TagColPad = 7, TagWellY = -14.5f, TagWellH = 18, TagWellCut = 2.5f, TagWellPad = 4;
         public const float TagDigits = 17, TagWord = 12, TagTechY = 10.5f, TagTechSize = 11, TagLvlSize = 12;
@@ -135,8 +138,8 @@ namespace OpenZ
         public const float TagCompactEnter = 130, TagCompactExit = 118;
         public static readonly OzRect TagTabBox = new OzRect(23, -19, 24, 4);
         public static readonly OzRect TagNotchBox = new OzRect(-8, 20, 16, 14);
-        public static readonly OzRect TagTechBox = new OzRect(-28, -7, 56, 14);
-        public static readonly OzRect TagLvlBox = new OzRect(7, -5, 18, 10);
+        public static readonly OzRect TagTechBox = new OzRect(-28, -7, 56, 14);                                        
+        public static readonly OzRect TagLvlBox = new OzRect(7, -5, 18, 10);          // task_tech_roman: the socket fits I..VII (was 13 u for 1..6)
         public static readonly OzRect TagLevelTag = new OzRect(-29, -9, 58, 18);
         public static readonly OzRect TagLevelTagBox = new OzRect(-31, -11, 64, 30);
         public static readonly OzRect TagLevelTagC = new OzRect(-12, -7, 24, 14);
@@ -144,7 +147,7 @@ namespace OpenZ
 
         // ---- end screens (guide 9.13 + kit 4 refinements), absolute y, x from the canvas centre
         public const float EndBandY = 196, EndBandH = 236, EndHazardY0 = 188, EndHazardY1 = 432, EndHazardH = 8;
-        public const float EndChipW = 150, EndChipH = 22, EndChipY = 216, EndWordmarkMid = 312, EndSubtitleMid = 397, EndSubtitleSize = 17;
+        public const float EndChipW = 150, EndChipH = 22, EndChipY = 216, EndWordmarkMid = 312, EndSubtitleMid = 397, EndSubtitleSize = 17;   // bundle_ending_bugs (12): subtitle 407 -> 397 (the defeat backdrop's lower rule sits at y 414: the 17 px caps touched it), wordmark 316 -> 312 to keep its gap
         public const float EndFlankDX = 628, EndFlankY = 250, EndFlankW = 112, EndFlankH = 150, EndFlankWell = 96;
         public const float EndStatY = 470, EndStatW = 232, EndStatH = 132, EndStatGap = 16;
         public const float EndChartY = 618, EndChartW = 976, EndChartH = 168;
@@ -158,14 +161,14 @@ namespace OpenZ
         public const float PauseBtnX = 28, PauseBtnY0 = 150, PauseBtnStep = 64, PauseBtnW = 404, PauseBtnH = 52, PauseFootY = 526;
         public const float OptHeader = 44, OptX = 24, OptSpeedLabelY = 64, OptSpeedY = 82, OptSpeedH = 44;
         public const float OptTabY = 46, OptTabH = 26, OptTabGap = 4, OptTabShift = 28, OptTabRowY0 = 88;   // options tabs (both menus): the strip under the title, MAIN's fixed controls moved down by OptTabShift, the other tabs' rows from OptTabRowY0; with tabs no tab has more than 7 rows, so the rows have room (OptToggleStep / OptToggleH)
-        public const float OptSliderY0 = 166, OptSliderStep = 72, OptToggleY0 = 300, OptToggleStep = 56, OptToggleH = 44, OptSliderGap = 20, OptRowText = 12;
+        public const float OptSliderY0 = 166, OptSliderStep = 72, OptToggleY0 = 300, OptToggleStep = 56, OptToggleH = 44, OptSliderGap = 20, OptRowText = 12;   // roomy rows in both menus: a row OptToggleH tall, the next one OptToggleStep lower (the gap is about a quarter of a row, like the big buttons of the pause panel), the slider rows 72 apart, MAIN's rows from 300; OptRowText = the size of a row's label and value (12 is the largest that keeps the longest label of the 460 wide pause panel clear of its ON / OFF text). Before: 150 / 60 / 272, rows 28 every 30, text 11   // task_audio_settings_split: the 4 volume sliders in two columns (2 rows: 150, 210), rows 312 -> 272: 12 pause rows end 572 + 24 of 600   // task_minimal_ui: 11 rows (MINIMAL UI), sliders 64 -> 60, rows 320 / 27 / 26 -> 312 / 25 / 24 (ends 586 of 600); weather_l17_v1: 7 pause rows fit (was 346 / 40: row 6 ran off the 600 panel); bundle_main_G ZF1: 8 rows (HIT FLASH), 36 / 34 -> 32 / 30; task_mblur_sniper_rebuild: 9 rows (MOTION BLUR), 326 / 32 / 30 -> 320 / 30 / 28 (ends 588 of 600); task_pathing_v3_import: 10 rows (SMOOTHER PATHING), 30 / 28 -> 27 / 26 (ends 589 of 600)
         // unit panel above the minimap on canvases narrower than NarrowCanvas (4:3): right-aligned, bottom at 1080 - 16 - 348 - 12 (guide 8.1)
         public static readonly OzRect UnitPanelNarrow = new OzRect(OzAnchor.BR, RefW - M - 480, RefH - M - 348 - 12 - 188, 480, 188);
         // menu_exe_v1: canvases RaisedCanvas .. NarrowCanvas (2560x1600 at 115 % and more): left of the minimap as on wide screens,
         // lifted 12 u above the command bar (bottom 992 = the factory list's bottom), its own place, never on the minimap
         public const float RaisedCanvas = 1186;
         public static readonly OzRect UnitPanelRaised = new OzRect(OzAnchor.BR, 1080, 1004 - 12 - 188, 480, 188);
-        // @layout end
+                      
 
         /// <summary>menu_exe_v1: the unit panel's place on a canvas cw units wide (0 wide, 1 raised, 2 above the minimap).</summary>
         public static OzRect UnitPanelFor(float cw) => cw >= NarrowCanvas ? UnitPanel : cw >= RaisedCanvas ? UnitPanelRaised : UnitPanelNarrow;

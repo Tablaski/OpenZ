@@ -1,12 +1,12 @@
-// OpenZ/GroundRing: a gun's range on the ground (View/OzGunRange.cs + OzGunRange.Ring.cs), drawn the way the legacy shooter draws its
+// OpenZ/GroundRing: a gun's range on the ground (View/OzGunRange.cs + OzGunRange.Ring.cs), drawn the way the earlier game draws its
 // ground rings and of one family with the neutral flag's ring (OpenZ/NeutralFlagRing) and the units' range dots (AttackRangeRings):
 //   - the range line: a fine anti-aliased annulus exactly at the range (full within 0.12 w, gone 0.42 w + the pixel footprint
 //     out; w = the band width the view keeps at about four screen pixels), light added to the ground (HDR: its core blooms)
-//   - the ink: the legacy's ground rings mix the ground's colour towards the ring's own colour where they draw (diffuse -> tone / 6,
+//   - the ink: the arena's ground rings mix the ground's colour towards the ring's own colour where they draw (diffuse -> tone / 6,
 //     its tones being x6) as well as adding light; here the marks (line, arcs, dashes) mix the ground towards the team colour lit
 //     as the ground is (by day full, by night dim), so the ring reads on bright sand and concrete by day; by night the light carries it
-//   - the arcs: a second, finer line just outside, broken into four arcs (the legacy's target marker), turning slowly
-//   - the ticks: the legacy's capture-ring ticks, pow(.5 + .5 cos(n a), k), on a band just inside the line, as many and as far
+//   - the arcs: a second, finer line just outside, broken into four arcs (the arena's target marker), turning slowly
+//   - the ticks: the arena's capture-ring ticks, pow(.5 + .5 cos(n a), k), on a band just inside the line, as many and as far
 //     apart as the units' range dots and dash-shaped like them, crawling round with them
 //   - a soft halo either side of the line
 //   - one outline for several guns of one type: the part of a ring inside another ring of the same type fades out exactly where

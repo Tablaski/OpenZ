@@ -4,26 +4,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The K256g2 mark proof's staging (test only): its ship is not shot down while it flies the lines. The line B1 "across the fort"
-    /// crosses the enemy fort with its defenders alive (only the computer player's orders are removed), so the ship was shot down there
-    /// and every later stage ran without a ship.
-    /// <list type="bullet">
-    /// <item><see cref="GuardOn"/>: the ship's hit points are raised far over any hit (<see cref="GuardHp"/>) and filled up every frame;
-    /// the other teams' units and guns hold their fire (their attack radius 0, looked at again every second for units made later). The
-    /// fort's own gun may still lob a shell: it cannot bring the ship down.</item>
-    /// <item><see cref="GuardHpOff"/>: the ship's own hit points back (full). The deck stage runs with them as it was written (60 %, R
-    /// to the station); the enemies still hold their fire.</item>
-    /// <item><see cref="GuardRelease"/> (also when the proof object goes): every attack radius back, unless the game set a new one
-    /// meanwhile.</item>
-    /// </list>
-    /// The rules, the mark, the shadows and the ship's flight are untouched; the hit points only decide whether it dies.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                        
+                                                                          
+                            
+                                                                                                                                         
+                                                                                                                                       
+                                                                                   
+                                                                                                                                       
+                                                                  
+                                                                                                                                   
+                         
+               
+                                                                                                                         
+                  
     public sealed partial class OzShuttleMarkProof
     {
         /// <summary>The ship's hit points while guarded (no single hit comes near).</summary>
         public const int GuardHp = 100000000;
-        /// <summary>Proof: hits the guarded ship took (each filled up at once); units that held their fire.</summary>
+                                                                                                                      
         public static int GuardHits, GuardHeld;
         bool guarded; int guardMax0 = -1; float holdT; bool lostSaid;
         readonly Dictionary<ZObject, int> heldFire = new Dictionary<ZObject, int>();

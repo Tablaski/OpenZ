@@ -3,48 +3,48 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// DV118, several shuttles in the air at once (own and enemy ships alike): they keep apart, give way to each other smoothly and never
-    /// share a landing spot. Deterministic: positions, sim time, the fixed object order and the ships' ids; no random draw, no frame time.
-    /// With one shuttle in the match (or <see cref="ZWorld.ShuttleTrafficOn"/> off) nothing here runs: every ship flies exactly as before.
-    ///  * THE SEPARATION: two ships in the air keep their middles at least <see cref="ZWorld.ShuttleAirSepM"/> apart (the outline's farthest
-    ///    point is 3.889 m from the middle: twice that + 1.2 m, so the hulls never touch whatever their headings); the steering aims at
-    ///    <see cref="ZWorld.ShuttleAirSoftM"/>.
-    ///  * WHO GIVES WAY: a ship standing with its take-off held for room first, then the ships settling (coming down, turning or hovering
-    ///    over their spot, on their goal), then the ships on their way (climbing out of a take-off too); among equals the lower id goes
-    ///    first; and everyone gives way to a ship low over the ground (climbing out, or low in its descent: it does not move aside there). A
-    ///    ship gives way only to the ships before it (never to one that gives way to it: nobody waits for a ship that waits for it). A ship on
-    ///    its way that nothing of its own clears asks the one still in the way (if that one is on its way too, never one coming down to land)
-    ///    to make room for a second.
-    ///  * GIVING WAY: every ship looks <see cref="ZWorld.ShuttleAvoidLookSec"/> ahead along both flight plans (its point on the line going on
-    ///    to its goal at its speed, speeding up and braking as the flight model does; a ship climbing, coming down or turning over its spot
-    ///    stands; the strafe's glide at its end; each ship's avoid offset getting to where it is going; beyond that the lines on to the
-    ///    goals), for the ships within <see cref="ZWorld.ShuttleAvoidRangeM"/>. Where its plan comes closer than ShuttleAirSoftM to the plan of
-    ///    a ship before it, it picks the nearest change that clears every one of them: a little aside, a little slower, further aside, aside
-    ///    from its line, much slower or waiting in the air, aside and slower (the side that gives room first); within
-    ///    <see cref="ZWorld.ShuttleAvoidMinHoldSec"/> of its last turn never back the way it came while that still keeps
-    ///    <see cref="ZWorld.ShuttleAvoidKeepM"/> more than the separation. That is its avoid offset (the flight plan goes on unchanged, as with
-    ///    the strafe, so it never leaves its order) and its speed share. The offset moves smoothly (what it wants eased over
-    ///    <see cref="ZWorld.ShuttleAvoidTauOut"/> at most <see cref="ZWorld.ShuttleAvoidRateOutMps"/>, followed critically damped at
-    ///    <see cref="ZWorld.ShuttleAvoidOmegaOut"/>, its acceleration at most <see cref="ZWorld.ShuttleAvoidAccMax"/>; a new choice heads
-    ///    straight there from where the offset is). It holds while it is needed and drifts back gently
-    ///    (<see cref="ZWorld.ShuttleAvoidRateBackMps"/>) once its whole way back is clear, it has come to rest where it went, the least hold
-    ///    has passed since it last chose and turned, and the ships it gives way to have settled their own ways (none low, none that chose
-    ///    within <see cref="ZWorld.ShuttleAvoidSettleSec"/>): never a back-and-forth. A ship waiting in the air or crawling looks for a way
-    ///    round to go on (<see cref="ZWorld.ShuttleResumeTicks"/>). Back on its line first: the descent, the landing turn and the deck turn
-    ///    wait for it (as for the strafe: ZObject.ShuttleStrafeBusy), so it always comes down on the spot that was tested. The strafe's glide
-    ///    under fire never goes into another ship beside it.
-    ///  * LANDING SPOTS: every ship holds one spot (standing: where it stands; flying, or ordered off: its goal). A new goal within
-    ///    <see cref="ZWorld.ShuttleClaimM"/> of another ship's spot moves to the nearest free landing spot round the ordered point (rings out
-    ///    to <see cref="ZWorld.ShuttleClaimReachM"/>, the side toward the ship first; of several ships ordered in one tick the one nearest to
-    ///    its goal first): a swarm sent to one point lands round it and two ships never share a spot. A spot that a ship is leaving is not
-    ///    held against a newcomer; arriving before that ship has gone, the newcomer holds over it (no "can't land") until it has climbed out
-    ///    and flown off. No free spot near: the ordered point (it may hover there, as over any blocked pad). A repair trip keeps the
-    ///    station's own bay rule.
-    ///  * THE TAKE-OFF waits while another ship is in the air within <see cref="ZWorld.ShuttleLiftAirM"/>; that ship gives way to it, so ships
-    ///    parked close lift off one after the other.
-    /// Outputs for the view: ShuttleAvoidXPx / YPx, ShuttleAvoidLatVelPx / LatAccelPx (the lean), ShuttleHolding; counts for the checks.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                        
+                                                
+                                                                                                                                          
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                                              
+                                     
+                                                                                                                                              
+                                                                                                                                            
+                                                                                                                                        
+                                                                                                                                                
+                                                                                                                                             
+                                                                                                                      
+                                                                                                                         
+                                                                                                                                                
+                                                                                                                             
+                                                                                                                                     
+                                                                                                                                          
+                                                                                                       
+                                                                                                                                             
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                              
+                                                             
+                                                                                                                                    
+                                                                                                                                              
+                                                                                                                                              
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                                     
+                                  
+                                                                                                                                               
+                                                     
+                                                                                                                                         
+                  
     public partial class ZObject
     {
         double shuttleAvX, shuttleAvY, shuttleAvVx, shuttleAvVy, shuttleAvAx, shuttleAvAy;   // the avoid offset (px), its rate (px/s), its acceleration (px/s^2)
@@ -52,7 +52,7 @@ namespace OpenZ.Sim
         double shuttleAvChoseAt = -1e9;                                                        // World.Time it last chose where to go
         double shuttleAvSpeedK = 1.0;                                                          // its cruise held to this share of its top speed (giving way in time)
         double shuttleAvDirX, shuttleAvDirY, shuttleAvTurnAt = -1e9;                           // the way it last moved off its line, World.Time that motion began or turned back
-        int shuttleAskId = -1, shuttleWorstId = -1; double shuttleAskUntil = -1e9;              // the ship asked to make room too (no offset of its own clears it), until
+        int shuttleAskId = -1, shuttleWorstId = -1; double shuttleAskUntil = -1e9;                                                                                        
         int shuttleClaimX = int.MinValue, shuttleClaimY = int.MinValue;                        // the goal its spot was decided for
 
         /// <summary>DV118 traffic: the avoid offset off its line now (px; world axes, part of CenterX / CenterY like the strafe's).</summary>
@@ -86,7 +86,7 @@ namespace OpenZ.Sim
         /// <summary>Standing, its take-off held for room in the air (the ships up there give way to it).</summary>
         public bool ShuttleWantsAir { get; private set; }
         bool shuttleAirWaitOn;
-        /// <summary>Proof logs: its class in the traffic, where its offset is and goes (m).</summary>
+                                                                                                      
         public string ShuttleTrafficState =>
             "c" + ShuttleTrafficClass + " k" + shuttleAvSpeedK.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " off " + (shuttleAvX / 8).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "," + (shuttleAvY / 8).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
             + " to " + (shuttleAvTx / 8).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "," + (shuttleAvTy / 8).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
@@ -187,8 +187,8 @@ namespace OpenZ.Sim
             return false;
         }
 
-        /// <summary>ZObject.ShuttleStep, on its goal in the cruise: true = it holds there this tick (no landing, no "can't land"), a ship is
-        /// leaving that spot (standing with its order to go, climbing out, or coming down or turning there).</summary>
+                                                                                                                                             
+                                                                                                                       
         internal bool ShuttleHoldForShip()
         {
             if (!ShuttleTrafficLive || ShuttleRepairTarget >= 0) return false;
@@ -328,10 +328,10 @@ namespace OpenZ.Sim
             return best;
         }
 
-        static readonly List<ZObject> shuttleYieldTo = new List<ZObject>();                             // scratch (the rules run on one thread)
+        static readonly List<ZObject> shuttleYieldTo = new List<ZObject>();                                                                     
 
-        /// <summary>The closest its plan comes to the plans of the ships it gives way to, with its offset going to (tx, ty) (px); the way
-        /// that gives most room from the worst of them.</summary>
+                                                                                                                                          
+                                                                  
         double ShuttleWorst(double tx, double ty, double share, out double nx, out double ny, bool escape = false)
         {
             double best = double.MaxValue; nx = 0; ny = 0; shuttleWorstId = -1;
@@ -359,7 +359,7 @@ namespace OpenZ.Sim
             double range = ZWorld.ShuttleAvoidRangeM * 8.0, soft = ZWorld.ShuttleAirSoftM * 8.0;
             foreach (var o in w.TrafficShips)
                 if (o != this && o.ShuttleTrafficPresent && Math.Abs(o.shuttleFx - shuttleFx) < range && Math.Abs(o.shuttleFy - shuttleFy) < range
-                    && (ShuttleYieldsTo(o) || (o.shuttleAskId == Id && now < o.shuttleAskUntil))) shuttleYieldTo.Add(o);   // and a ship that asked it for room
+                    && (ShuttleYieldsTo(o) || (o.shuttleAskId == Id && now < o.shuttleAskUntil))) shuttleYieldTo.Add(o);                                       
             bool hold = now - shuttleAvChoseAt < ZWorld.ShuttleAvoidMinHoldSec - 1e-9;
             bool held = shuttleAvTx != 0 || shuttleAvTy != 0 || shuttleAvSpeedK != 1.0;
             if (ShuttleTrafficLow) { }                                                                         // climbing out, or low in its descent: it does not move aside (the others go round it)
@@ -419,7 +419,7 @@ namespace OpenZ.Sim
                     if ((found || bestM > m0 + 2.0) && (bx != shuttleAvTx || by != shuttleAvTy || bk != shuttleAvSpeedK)) { Choose(bx, by, bk, now); ZWorld.ShuttleAvoidsBegun++; }   // none clears them: only for a quarter metre more room
                     if (found) shuttleAskId = -1;
                     else
-                    {   // nothing of its own clears them: the ship still in the way is asked to make room too (it gives way to this one meanwhile)
+                    {                                                                                                                              
                         ShuttleWorst(shuttleAvTx, shuttleAvTy, shuttleAvSpeedK, out _, out _, true);
                         ZObject wo = null; foreach (var o in shuttleYieldTo) if (o.Id == shuttleWorstId) wo = o;
                         if (wo != null && wo.ShuttleTrafficClass == 1 && !wo.ShuttleTrafficLow && !wo.ShuttleTrafficPinned)   // only a ship on its way (never one coming down to land: that waits for its line)
@@ -607,8 +607,8 @@ namespace OpenZ.Sim
         /// <summary>A take-off waits while another ship is up within this (m).</summary>
         public const double ShuttleLiftAirM = 10.0;
 
-        /// <summary>Check counters (reset by the checks): offsets chosen to give way, goals moved to a free spot, orders with no free spot near,
-        /// take-offs that waited for room in the air, holds over a spot being left.</summary>
+                                                                                                                                                 
+                                                                                              
         public static int ShuttleAvoidsBegun, ShuttleSpotsMoved, ShuttleSpotsNone, ShuttleAirWaits, ShuttleHolds, ShuttleAsks, ShuttleResumes;
         /// <summary>A ship waiting in the air looks for a way round every this many ticks.</summary>
         public const int ShuttleResumeTicks = 25;

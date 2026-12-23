@@ -2,20 +2,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The laser robot's shot: a short green flash of light on the ground at his feet on the moment he fires (every level).
-    /// It is the game's own ground light (the soft Gaussian decal every gun's muzzle lays on the ground: pooled, conforming to the
-    /// ground, drawn over raised ground and low props without clipping, no shadows) in the laser's green, small (1.8 m) and short
-    /// (gone in a third of a second), and one brief low light beside it (the pooled effect lights, no shadows). The second bolt of
-    /// the double tap refreshes the same flash instead of laying a second one. WeaponsV2Runner.Laser calls it.
-    /// </summary>
+                 
+                                                                                                                            
+                                                                                                                                   
+                                                                                                                                  
+                                                                                                                                   
+                                                                                                               
+                  
     public partial class OpenZFxPlayer
     {
         public static float LaserFlashRadius = 1.8f, LaserFlashStrength = 0.75f, LaserFlashDecay = 9f, LaserFlashLife = 0.32f;
         public static float LaserFlashLight = 2.2f, LaserFlashLightRange = 3.2f, LaserFlashLightLife = 0.1f;
         /// <summary>Linear colour: the laser bolt's own glow green.</summary>
         public static readonly Color LaserFlashColor = new Color(0.16f, 1f, 0.24f), LaserFlashLightColor = new Color(0.35f, 1f, 0.4f);
-        /// <summary>Proof: flashes laid / refreshed since the level started.</summary>
+                                                                                       
         public static int LaserFlashes, LaserFlashRefreshes;
 
         /// <summary>The flash at a robot's feet (any point over them: the ground height is looked up). scale: the robot's drawn size.</summary>

@@ -3,32 +3,32 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Hero legs (item 209: "Alan's and Brad's walk is not fixed ... redo the legs completely"). In the game the two heroes keep their
-    /// humanoid avatars and the grunt's controller for everything above the pelvis; this component, on the hero's Model object (the
-    /// Animator's), writes the Hips and the 8 leg bones every frame AFTER the Animator from poses baked on the hero's own skeleton
-    /// (Resources/OpenZ/HeroSquad/Legs/&lt;member&gt;_legs.json, View/OzHeroLegs.Data.cs): no retarget, no IK, no leg code of the old kind
-    /// on them, which is how the cutscenes drive their legs.
-    /// <list type="bullet">
-    /// <item>Gaits (walking, run_forward, run_backward, strafes): generated cycles with a fixed knee plane (knees and toes out), the
-    /// planted foot still in the world by construction; the phase advances with the DISTANCE the drawn root travels along the gait
-    /// (phase += |v along| x dt / stride), so a planted boot cannot slide at any speed; below <see cref="HoldSpeed"/> the phase runs at the
-    /// Animator's own rate (a held body never freezes a foot in the air). Gait to gait keeps the phase; a gait entered from a standing
-    /// state starts at the bake's entry phase (the feet nearest their standing spots).</item>
-    /// <item>Every standing state (idle, shooting, grenade, drink, grabs, ...) is ONE static pose: the hero's own cutscene stance, so no foot
-    /// ever moves between standing states.</item>
-    /// <item>The camp lie is one static pose (hips, spine, legs), written from its first frame: nothing on it can move while he lies.</item>
-    /// <item>Lie-down / get-up, knockdown, the animated deaths, jumps, climbing and seats follow the Animator's normalizedTime through the
-    /// grunt's takes transferred bone by bone to the hero's proportions.</item>
-    /// <item>Between two programs the pose follows the Animator's own transition weight; a change with no transition (a Play call) eases
-    /// over <see cref="Ease"/> s, except the level-start lie (written at once).</item>
-    /// </list>
-    /// RobotLegIK releases its foot goals for a driven hero (<see cref="Drives"/>: one hook); every other robot's pass is unchanged. The
-    /// switch <see cref="On"/> (PlayerPrefs <see cref="Pref"/>, menu OpenZ/Legs) OFF = the heroes' legs exactly as before, frame for frame.
-    /// A boarding clone (the whole view instantiated, no UnitView) keeps the component and drives its climb / seat / jump legs from the
-    /// Animator alone. The player ships with no solver, no ground sampling: what the bake's pictures show is, bone for bone, what it writes.
-    /// Counters for the checks: <see cref="Attached"/>, <see cref="Frames"/>, <see cref="CloneFrames"/>, <see cref="HipsWrites"/>, <see cref="Log"/>.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                    
+                                                                                                                                   
+                                                                                                                                           
+                                                             
+                            
+                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                            
+                                                                                                                                       
+                                                                                              
+                                                                                                                                              
+                                                  
+                                                                                                                                             
+                                                                                                                                           
+                                                                                
+                                                                                                                                         
+                                                                                       
+               
+                                                                                                                                         
+                                                                                                                                            
+                                                                                                                                        
+                                                                                                                                             
+                                                                                                                                                      
+                  
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(61)]   // LateUpdate after UnitView (60: places the root, picks the state), before UnitAim (62), RobotLegIK (70), WeaponHold / TrackMarks (80), RobotGestures (95)
     public sealed partial class OzHeroLegs : MonoBehaviour
@@ -103,7 +103,7 @@ namespace OpenZ
         }
 
         /// <summary>RobotLegIK's hook: this view's legs are written by the component (its own foot goals are released).</summary>
-        public static bool Drives(UnitView v) => On && v && v.Obj != null && v.Obj.IsHero && byView.TryGetValue(v.GetInstanceID(), out var c) && c && c.ready && c.isActiveAndEnabled;
+        public static bool Drives(UnitView v) => On && v && v.Obj != null && (v.Obj.IsHero || v.Obj.IsEvilZod) && byView.TryGetValue(v.GetInstanceID(), out var c) && c && c.ready && c.isActiveAndEnabled;
 
         /// <summary>Checks: the component driving this view (null: none).</summary>
         public static OzHeroLegs Of(UnitView v) => v && byView.TryGetValue(v.GetInstanceID(), out var c) && c ? c : null;
@@ -205,6 +205,8 @@ namespace OpenZ
             lastP = po; wroteOnce = true; Wrote = true; WrittenBones = Mathf.Max(na, nb); prevCur = cur; prevNxt = nxt;
             Frames++; if (!hasView) CloneFrames++;
             // 7. the feet after the write (the checks: the largest foot step at a stance to gait entry)
+            if (hasView && view.EntryDeck.Active) EntryBoots170(rp,scW);
+            else entryRelief = 0f;
             var fL = bones[3].position; var fR = bones[7].position;
             if (entryPending)
             {

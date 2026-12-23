@@ -3,27 +3,28 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-    /// <summary>
-    /// Zod has no unit-unit collision (research 7.4: units overlap freely, squads stack on one pixel),
-    /// kills an order at the first wall (zobject.cpp:3470-3484), lets minions clip walls and freeze on impassable tiles with
-    /// speed 0 (research 11.9), and sends a unit straight at a target its A* cannot reach (zpath_finding.cpp:810-900,
-    /// zpath_finding_astar.cpp). This layer keeps every Zod speed, path and rule and adds, in the sim, on the pixel grid,
-    /// deterministic (object order, no RNG):
-    ///  - ZSeparation.cs: the movement gate (never step closer than the minimum spacing to another unit; a leader is never
-    ///    blocked by its own minions), walking units pushing standing team-mates aside (a chain up to three deep, never
-    ///    into walls, water or a lane), sidesteps, queueing behind units going the same way, idle units stepping aside
-    ///    (a Zod scuffle-style MOVE), crowd arrival at a shared goal, unstacking and a capped overlap push;
-    ///  - ZLanes.cs: bridges and one-lane chokepoints admit one direction at a time, alternating fairly; a vehicle enters
-    ///    an approach alone; units wait for their turn outside the lane's keep-clear area, where nobody parks;
-    ///  - ZStuckGuard.cs: stuck = no path progress for 0.8 s -> Zod re-path from here -> nearest reachable goal -> clean
-    ///    give-up (order cleared, unit idles), each step once per waypoint so nothing oscillates; detours round parked
-    ///    units; head-on deadlocks back off the lower-priority unit; split squads regroup; a 12 s watchdog under all of it;
-    ///  - ZReach.cs: exact A* reachability, so any order to an unreachable spot (water for vehicles, cliffs, buildings, a
-    ///    destroyed bridge's far side) resolves to the nearest reachable point (outside lane mouths when one is as near);
-    ///  - ZSlots.cs: a group sent to one point gets one spot per unit around it; ZDetour.cs: clean A* legs and detours.
-    /// Speeds are never raised: the gate only shortens or turns Zod's step, pushes are capped and never push a moving unit
-    /// forward. Pathing.Enabled = false restores pure Zod movement for A/B checks.
-    /// </summary>
+                 
+                                                                                                                          
+                                                                                                                              
+                                                                                                                             
+                                                                                                                      
+                                                                                                                          
+                                             
+                                                                                                                           
+                                                                                                                        
+                                                                                                                       
+                                                                                                            
+                                                                                                                          
+                                                                                                               
+                                                                                                                         
+                                                                                                                       
+                                                                                                                            
+                                                                                                                          
+                                                                                                                          
+                                                                                                                        
+                                                                                                                           
+                                                                                   
+                  
     public sealed partial class ZPathing
     {
         /// <summary>Default for new worlds (A/B tests, a debug toggle). Each world can still switch its own layer.</summary>
@@ -32,7 +33,7 @@ namespace OpenZ.Sim
 
         // ---- tunables (Zod px / s; 16 px = 1 tile = 2 m)
         public const int RobotRadius = 6, ToughRadius = 7, VehicleRadius = 16, CannonRadius = 16;
-        public const int SquadSpacing = 18;
+        public const int SquadSpacing = 18;                                                                                                                 
         public const double PushSpeed = 40;             // overlap correction speed
         public const double StuckWindow = 0.8;          // no path progress for this long = one escalation step
         public const double ProgressEps = 2;            // px of path that count as progress
@@ -52,6 +53,7 @@ namespace OpenZ.Sim
         public readonly ZReach Reach;
         readonly List<ZObject> units = new List<ZObject>();
         List<ZObject>[] cells; int gw, gh;
+        readonly List<List<ZObject>> occupiedCells = new List<List<ZObject>>();
         readonly List<ZObject> near = new List<ZObject>(), near2 = new List<ZObject>();
         double lastDt = ZConst.TICK;
 
@@ -78,36 +80,40 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ classification
         public static bool Separable(ZObject o) => o != null && o.IsUnit && !o.ShuttleAirborne && !o.Destroyed && o.KillAt < 0 && !o.IsFortDefender;   // fort_defender_v1 DV41: on the roof, never in the ground traffic
         /// <summary>Never moves: cannons, empty (neutral) vehicles, units without speed.</summary>
-        public static bool Static(ZObject o) => o.Kind == ZKind.Cannon || o.IsShuttle || o.MoveSpeed <= 0 || o.Owner == Team.Neutral || o.Stunned;   // electrobot_v1 DV45: never pushed, never "stuck", others go round
-        public static int Radius(ZObject o) => o.Kind == ZKind.Robot ? (o.Type == "tough" || o.Type == ZElectro.Type ? ToughRadius : RobotRadius) : o.Kind == ZKind.Vehicle ? VehicleRadiusOf(o.Type) : CannonRadius;   // electrobot_v1: Tough radius
+        public static bool Static(ZObject o) => o.Kind == ZKind.Cannon || ZWorld.RamStillStatic(o) /* 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: never moves */ || o.IsShuttle || o.MoveSpeed <= 0 || o.Owner == Team.Neutral || o.Stunned || o.EvilDashing;                                                                      
+        public static int Radius(ZObject o) => o.IsEvilZod ? ZEvilZod.BodyRadius : o.Kind == ZKind.Robot ? (o.Type == "tough" || o.Type == ZElectro.Type ? ToughRadius : RobotRadius) : o.Kind == ZKind.Vehicle ? VehicleRadiusOf(o.Type) : CannonRadius;   // electrobot_v1: Tough radius
 
-        /// <summary>
-        /// (crane and APC trucks ~7 m, heavy tank ~6 m), so bigger chassis keep more room. OpenZ spacing only (Zod has no unit
-        /// collision), speeds and paths unchanged.</summary>
+                                                                                                                                                       
+                                                                                                                               
+                                                             
         public static bool ChassisRadii = true;   // false = one 16 px radius for every vehicle (A/B for the stress test)
         public static int VehicleRadiusOf(string type) => !ChassisRadii ? VehicleRadius : type switch
         {
-            "crane" => 22, "apc" => 21, ZWorld.ShuttleType => ZWorld.ShuttleRadiusPx, "heavy" => 20, "missile_launcher" => 19, "medium" => 18, "light" => 17, _ => VehicleRadius,
+            "crane" => 22, "apc" => 21, ZWorld.ShuttleType => ZWorld.ShuttleRadiusPx, ZBigTanks.Mammoth => ZBigTanks.MammothRadiusPx, ZBigTanks.Bizon => ZBigTanks.BizonRadiusPx, "heavy" => 20,   /* 1.5 DV180 / DV181 */ "missile_launcher" => 19, "medium" => 18, ZMTank.Type => 18, "light" => 17, _ => VehicleRadius,   // DV145: the medium tank keeps the mech's room (its tracks 4.3 m, between the light tank's and the heavy's)
         };
         /// <summary>Minimum centre distance of two units (robots 12 px = 1.5 m, robot-vehicle 22 px, vehicles 32 px).</summary>
         public static int MinSpacing(ZObject a, ZObject b) => Radius(a) + Radius(b);
-        /// <summary>The unit really walks: a velocity AND a waypoint. Zod's SetVelocity keeps a velocity component under 0.1 px/s
-        /// when it stops a unit (the `fabs(dx - old_dx) &lt; 0.1` hysteresis, zobject.cpp:3646-3647), so an idle unit can keep
-        /// such a "ghost walker" blocked a squad mate's regroup for 120 s and counted as lane traffic.</summary>
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                 
+                                                                                                                 
         public static bool Moving(ZObject o) => o.IsMoving && o.Waypoints.Count > 0;
         public static bool SameSquad(ZObject a, ZObject b) => a.Leader == b || b.Leader == a || (a.Leader != null && a.Leader == b.Leader);
         /// <summary>Spacing the movement gate keeps: squad members 14 px, everyone else the minimum + 1 px (Zod snaps a unit onto
         /// its waypoint pixel and drops the sub-pixel carry, up to 1 px, zobject.cpp:3395-3420).</summary>
         static int GateSpacing(ZObject a, ZObject b) => SameSquad(a, b) ? Math.Max((int)Math.Round(SquadSpacing * ZFormation.BodyScale(a.Type)), MinSpacing(a, b) + 1) : MinSpacing(a, b) + 1;
-        /// <summary>Pairs allowed to overlap: a robot boarding its vehicle / cannon, Zod's scripted building moves, and the members
-        /// of a squad just built, while they all still walk out of the factory door (Zod creates them on one pixel).</summary>
+                                                                                                                                    
+                                                                                                                               
         public static bool PairExempt(ZObject a, ZObject b) =>
+            (a.EvilDashing || b.EvilDashing) ? true :                                                        // DV161: the power dash is out of the traffic: nobody pushes him, he pushes nobody (Sim/ZEvilZod.cs)
             (a.IsShuttle || b.IsShuttle) ? ZWorld.ShuttlePairExempt(a, b) :                                  // K256e (DV118): the landed shuttle is a hard obstacle: only a unit in a building's door stage passes (Sim/ZWorld.ShuttleGround.cs)
             a.PathInBuildingStage || b.PathInBuildingStage || a.FortRushOn || b.FortRushOn || Boards(a, b) || Boards(b, a) ||   // boarding_nb_v1 DV34: through the fort door
             (SameSquad(a, b) && a.PathMode == WpMode.ForceMove && b.PathMode == WpMode.ForceMove) ||   // a fresh squad walking out of its factory door
             (SameSquad(a, b) && (a.ShuttleFileBound || b.ShuttleFileBound)) ||                         // DV118: a squad walking in file to the shuttle's back slots passes its own (Sim/ZWorld.ShuttleRamp.cs)
             ZWorld.RunOverPair(a, b) || ZWorld.RunOverPair(b, a) ||                                  // DV65: a moving enemy vehicle drives into the robot (ZWorld.RunOver.cs)
+            ZWorld.RamPair(a, b) || ZWorld.RamPair(b, a) ||                                          // 1.5 DV182: a ramming Mammoth and its target touch (Sim/ZObject.MammothRam.cs)
             YieldPair(a, b) || YieldPair(b, a) ||                                                    // vehicles first: a robot stepping aside for a moving vehicle of its team (ZYield.cs)
+            PassingHull(a, b) || PassingHull(b, a) ||
             Squeeze(a, b) || Squeeze(b, a) ||                                                        // DV66: a robot stepping out of a wedge past a parked hull (ZStuckGuard)
             OverlapPair(a, b) ||                                                                     // the option FRIENDLY UNITS OVERLAP: moving units of one team pass through each other (ZPathing.Overlap.cs)
             FortRunPair(a, b);                                                                       // DV102: in the wide ring of the enemy fort its own team passes through (ZObject.FortRun.cs)
@@ -140,7 +146,7 @@ namespace OpenZ.Sim
                 KeepOffBuildings(dt);                                                     // DV22: idle units eased out of a building's margin (ZClearance.cs)
                 foreach (var o in units) if (o.IsMobile && !Static(o) && Separable(o)) Monitor(o);
                 ResolveDeadlocks();
-                ResolveFollowLoops();                                                     // A/B round 2 fix 16 (v3 follow only): a follower's mutual wait (ZPathV3.Owner.cs)
+                ResolveFollowLoops();                                                                                                                                              
                 Regroup();
                 RecordTrails();                                                           // DV44: squad leaders' trails (ZCommit.Follow.cs)
                 SettleTick();                                                             // DV44: arrived units settle (ZCommit.Settle.cs)
@@ -160,14 +166,23 @@ namespace OpenZ.Sim
                 gw = cw; gh = ch; cells = new List<ZObject>[gw * gh];
                 for (int i = 0; i < cells.Length; i++) cells[i] = new List<ZObject>(4);
             }
-            else foreach (var c in cells) c.Clear();
+            else
+            {
+                for (int i=0; i<occupiedCells.Count; ++i) occupiedCells[i].Clear();
+            }
+            occupiedCells.Clear();
             units.Clear();
-            foreach (var o in W.Objects)
+            // Separable excludes non-units. Reuse the canonical unit order
+            // and still refresh every position and every live-state test.
+            foreach (var o in ZWorld.PerfFastRules ? W.UnitObjects : W.Objects)
             {
                 if (!Separable(o)) continue;
                 units.Add(o);
-                cells[CellOf(o.CenterX, o.CenterY)].Add(o);
+                var cell=cells[CellOf(o.CenterX, o.CenterY)];
+                if (cell.Count==0) occupiedCells.Add(cell);
+                cell.Add(o);
             }
+            KfBegin();                                                                   // 1.6 kit perf16_simfast: this tick's pair bounds (Sim/ZWorld.OzFastTick.cs); off: one flag
         }
 
         int CellOf(int x, int y)
@@ -185,7 +200,12 @@ namespace OpenZ.Sim
             int y0 = Math.Max(0, (y - r) / Cell), y1 = Math.Min(gh - 1, (y + r) / Cell);
             for (int cy = y0; cy <= y1; cy++)
                 for (int cx = x0; cx <= x1; cx++)
-                    foreach (var o in cells[cy * gw + cx]) into.Add(o);
+                {
+                    // Same cell and insertion order, no enumerator for empty bins.
+                    var cell=cells[cy*gw + cx];
+                    int n=cell.Count;
+                    for (int i=0; i<n; ++i) into.Add(cell[i]);
+                }
         }
 
         // ------------------------------------------------------------------ ZObject hooks
@@ -267,10 +287,11 @@ namespace OpenZ.Sim
             if (Reach.PointOk(tx, ty, robot, nr, c)) { s.goalX = tx; s.goalY = ty; ForceSearchIfClipping(o, tx, ty, robot, nr); return true; }
             var mode = o.PathMode; int refId = o.Waypoints.Count > 0 ? o.Waypoints[0].refId : -1;
             if (mode == WpMode.EnterFort || mode == WpMode.CraneRepair || mode == WpMode.UnitRepair ||
-                !NearestReachableFor(o, tx, ty, robot, nr, c, out int rx, out int ry))          // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
+                !(IceObeyGoal(o, tx, ty, robot, nr, c, out int rx, out int ry) || NearestReachableFor(o, tx, ty, robot, nr, c, out rx, out ry)))   /* 1.6 kit l10_ice_orders_fix1 (N36): a player's own move onto a broken ford stops at the near edge (Sim/ZPathing.IceObeyGoal.cs) */          // DV44: an intermediate waypoint is passed through (ZCommit.Settle.cs)
             {
                 s.Remember(refId, W.Time + UnreachableMemory);
                 s.giveUp = true; o.PathHoldForGiveUp();
+                s.lastReason = $"goal ({tx},{ty}) unreachable ({mode})";                     // 1.3 item 29: the give-up names its reason (LastOrderEnd, the order watch)
                 Log(o, $"goal ({tx},{ty}) unreachable ({mode}): give up");
                 return false;
             }
@@ -398,6 +419,7 @@ namespace OpenZ.Sim
         public int ImpassCount(ZObject o, int locX, int locY)
         {
             var pf = W.Path;
+            using var gridKindHold = pf.Kind(W.GridKindOf(o));   // 1.5 DV192 / DV193 (kit sim_notes11): this unit's own grid kind
             int x = locX + 1, y = locY + 1, w = o.WidthPix - 2, h = o.HeightPix - 2;
             if (x < 0 || y < 0 || x + w >= pf.WidthPix || y + h >= pf.HeightPix) return 1000;
             int n = 0;
@@ -410,6 +432,7 @@ namespace OpenZ.Sim
         /// <summary>A push / sidestep may put the unit here: clear of blocked tiles, or (for a unit already embedded) no worse.</summary>
         public bool BoxAllowed(ZObject o, int oldLocX, int oldLocY, int newLocX, int newLocY)
         {
+            if (o.IsHovercraft && W.Path.HoverEntersFoot(oldLocX, oldLocY, newLocX, newLocY, o.WidthPix, o.HeightPix, out _, out _)) return false;
             int n = ImpassCount(o, newLocX, newLocY);
             if (n == 0) return MarginOk(o, oldLocX, oldLocY, newLocX, newLocY);          // DV22: never deeper into a building's clearance margin
             if (n >= 1000) return false;

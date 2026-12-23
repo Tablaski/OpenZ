@@ -3,35 +3,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K344, the shuttle's kickflip (an easter egg, view only; the curve, the gesture and the start rules: View/OzShuttleKickflip.Core.cs).
-    /// A double right-click that gives a selected shuttle a move order at least 30 m away arms ONE flip for that order; in the steady
-    /// part of the cruise, on screen, it pops its nose up, rolls once round its long axis (eased in and out) and catches itself level.
-    /// <list type="bullet">
-    /// <item>THE POSE: one extra turn on top of the drawn pose, round the hull's middle (<see cref="KickPivot"/>: the long axis through the
-    /// hull and pods, so the hull turns in place), plus the pop's nose-up pitch and the hop. Everything that reads the ship during the
-    /// frame sees it LEVEL: the frame, the health bar, the click box, the landing mark, the dust, the night lights' aim, the shots' aim
-    /// (the overlays run before this view's LateUpdate, the rules' readers in Update after the gate <see cref="OzShuttleKickflipGate"/>,
-    /// order -47, has put the level pose back). The flipped pose is set twice a frame: for the jets (their flames, fire puffs, streaks and
-    /// lights come out of the rolled nozzles along the rolled axis: they trail with it) and, at the end of LateUpdate, for the picture. The
-    /// lamp heads (the two belly searchlights, the nose searchlight's drum, the ramp lamp) keep their aim through it (gimballed): their beams
-    /// and pools stay on the ground. Lamp fix (review K344): no beam is ever seen passing through the ship. Each lamp is dimmed in the
-    /// picture by where its beam can still shine (View/OzShuttleKickflip.Lamps.cs: a field of clear margins made from the ship's own model):
-    /// its lens, halo, beam cone, real light and pool of light ease out before the hull, a pod, a leg or a housing comes into the beam's way
-    /// (around 180 degrees the belly lamps sit on top of the hull) and back in after, 1 at both ends of the flip, no step. The nose
-    /// searchlight's post and yoke stay on the hull (only its drum keeps its aim: it turns in place, nothing of it leaves the ship); the
-    /// belly lamps' lenses stay in their housings. Shot down during it: the pose stays as it was drawn (no snap), the break-up takes it from
-    /// there.</item>
-    /// <item>THE THRUSTERS (on screen only, nothing off screen): the main jets flare at the pop and at the catch (a second, longer flame
-    /// over each jet, a larger halo, brighter thruster lights, more fire puffs); small attitude jets at the pods' outer ends puff while it
-    /// rolls, on the pair that drives the roll (the roll speeding up: the +x pod's bottom port and the -x pod's top port for a +x-up roll,
-    /// then the other pair as it slows down to the catch), their size following the roll's acceleration.</item>
-    /// <item>THE SOUNDS (positional, louder the nearer the camera; the rows shuttle_flip_*, on screen only): the pop (a low thrust whomp), a
-    /// rolling whoosh through the roll, a hiss of the attitude jets at the spin-up and at the spin-down (from the firing pod), the soft
-    /// catch at the end.</item>
-    /// </list>
-    /// View only: nothing here changes the rules, and nothing reads the rules differently.
-    /// </summary>
+                 
+                                                                                                                                            
+                                                                                                                                      
+                                                                                                                                       
+                            
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                                                        
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                       
+                                                                                                                                             
+                                                                                                                                             
+                                                                                                                                    
+                                                                                                                                         
+                                                                                                                                             
+                     
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                           
+                                                                                                                
+                                                                                                                                             
+                                                                                                                                        
+                                
+               
+                                                                                           
+                  
     public sealed partial class OzPlayableShuttle
     {
         /// <summary>The roll's axis point in the root's space (m): the hull's and pods' middle (hull y 0.59 .. 5.15, pods 1.08 .. 4.50).</summary>
@@ -44,13 +44,13 @@ namespace OpenZ
         public static Color KickPuffColour = new Color(0.86f, 0.90f, 0.98f);
 
         readonly OzKickflipState flip = new OzKickflipState();
-        /// <summary>The flip's state (the Play proof reads it).</summary>
+                                                                          
         public OzKickflipState Kickflip => flip;
         /// <summary>This frame's flip pose (deg / m) and effects; whether the drawn pose is the flipped one now.</summary>
         public OzKickflipOut KickNow { get; private set; }
         public bool KickDrawn => kickOn;
-        /// <summary>Proof counts: frames drawn flipped, attitude puff particles, flare frames, the flip's sounds fired, lamp heads kept on aim,
-        /// frames the gate put the level pose back, flips whose pose was kept when the ship was destroyed.</summary>
+                                                                                                                                                
+                                                                                                                     
         public int KickFrames { get; private set; }
         public int KickPuffs { get; private set; }
         public int KickFlareFrames { get; private set; }
@@ -66,7 +66,7 @@ namespace OpenZ
         int kickClickFrame = -1, kickClickX, kickClickY, kickGoalBeforeX, kickGoalBeforeY, kickLastGoalX = int.MinValue, kickLastGoalY; bool kickClickDouble, kickLastTook;
         float kickPuffAcc, kickFlareAcc; bool kickOnScreen;
         Transform[] kickHeads; readonly Quaternion[] kickHeadWorld = new Quaternion[4], kickHeadLocal = new Quaternion[4];
-        // lamp fix (review K344): the nose searchlight's DRUM keeps its aim (OZ_FxNosePitch); its post and yoke (OZ_FxNoseYaw) roll with the hull
+                                                                                                                                                  
         static readonly string[] KickHeadNames = { "OZ_FxSearchHead0", "OZ_FxSearchHead1", "OZ_FxNosePitch", "OZ_FxRampLamp" };
         // lamp fix: each lamp's drawn pieces (lens, halo, beam, pool; [lamp * 4 + piece]), its real light, what the picture's fade changed
         // (put back by the gate), the belly lamps' lenses kept in their housings
@@ -76,12 +76,12 @@ namespace OpenZ
         readonly float[] kickFade = { 1f, 1f, 1f, 1f };
         readonly Transform[] kickLens = new Transform[2]; readonly Quaternion[] kickLensLocal = new Quaternion[2], kickLensRolled = new Quaternion[2];
         static readonly MaterialPropertyBlock kickMpb = new MaterialPropertyBlock();
-        /// <summary>Lamp fix proof counts: drawn frames in which a lit lamp was dimmed by the flip's fade, and fully out.</summary>
+                                                                                                                                    
         public int KickLampDimFrames { get; private set; }
         public int KickLampOutFrames { get; private set; }
         /// <summary>The fade of lamp h (0 / 1 the belly lamps, 2 the nose searchlight, 3 the ramp light) in this frame's picture (1 = as drawn).</summary>
         public float KickLampFade(int h) => h >= 0 && h < 4 ? kickFade[h] : 1f;
-        /// <summary>Lamp h's beam cone and real light (the Play proof measures them against the ship's model).</summary>
+                                                                                                                         
         internal Renderer KickLampBeam(int h) { KickLampsFind(); return kickLampR != null && h >= 0 && h < 4 ? kickLampR[h * 4 + 2] : null; }
         internal Light KickLampLight(int h) { KickLampsFind(); return kickLampL != null && h >= 0 && h < 4 ? kickLampL[h] : null; }
         /// <summary>Lamp h's colours are set on its renderers' first material (the nose searchlight, the ramp light), else on the renderer.</summary>
@@ -158,7 +158,7 @@ namespace OpenZ
             if (!kickOn) return;
             var k = KickNow;
             var fx = OpenZFxPlayer.I;
-            bool draw = kickOnScreen && fx && fx.isActiveAndEnabled && !(game && game.paused) && jets != null;
+            bool draw = kickOnScreen && fx && fx.isActiveAndEnabled && !(game && game.paused) && jets != null && !jets.Held;   // 1.5 shuttle_view_thrusters_r7: no flare or attitude puffs while the first-person view holds this ship's jets
             if (draw && k.Flare > 0.01)
             {   // the main jets flare (the pop, the catch): a second, longer flame over each jet, a larger halo, brighter lights, more fire
                 float f = (float)k.Flare, T = Mathf.Max(0.7f, jets.Throttle);
@@ -250,7 +250,7 @@ namespace OpenZ
             if (!KickNow.Active) { KickFrameOffset = Vector3.zero; return; }                             // K436: the frame's offset (OzPlayableShuttle.KickEvade.cs)
             KickPose(true, true);
             KickFrameNote();
-            if (kickOn) { KickFrames++; OzShuttleKickflipGate.Ensure(); KickForwardMeasure(); }                   // K423: the proof's eye on the forward pace
+            if (kickOn) { KickFrames++; OzShuttleKickflipGate.Ensure(); KickForwardMeasure(); }                                                               
         }
 
         /// <summary>The gate (order -47, after the rules' tick, before every reader): the level pose back. Destroyed in the meantime (the
@@ -269,8 +269,8 @@ namespace OpenZ
             KickPose(false, false); KickRestores++;
         }
 
-        /// <summary>on: the flip's extra turn round <see cref="KickPivot"/> (and the hop) on top of the pose as it is; off: that pose back.
-        /// gimbal: the lamp heads keep their world aim through it.</summary>
+                                                                                                                                            
+                                                                             
         void KickPose(bool on, bool gimbal)
         {
             if (on)
@@ -320,8 +320,8 @@ namespace OpenZ
             KickUndim();
         }
 
-        // ================================================================== lamp fix (review K344): no beam through the ship
-        /// <summary>Once: the lamp heads, the belly lamps' lenses, each lamp's lens / halo / beam / pool and real light.</summary>
+                                                                                                                              
+                                                                                                                                   
         void KickLampsFind()
         {
             if (kickHeads == null) { kickHeads = new Transform[KickHeadNames.Length]; for (int h = 0; h < KickHeadNames.Length; h++) kickHeads[h] = FindDeep(transform, KickHeadNames[h]); }
@@ -412,7 +412,7 @@ namespace OpenZ
             for (int h = 0; h < kickFade.Length; h++) kickFade[h] = 1f;
         }
 
-        /// <summary>The level pose under the flip (the proof: the frame, the mark and the aim are this pose's).</summary>
+                                                                                                                          
         public bool KickLevelPose(out Vector3 pos, out Quaternion rot) { pos = kickLevelPos; rot = kickLevelRot; return kickOn; }
     }
 }

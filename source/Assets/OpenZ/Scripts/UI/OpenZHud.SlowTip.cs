@@ -1,12 +1,12 @@
-// OpenZ (GPL-3.0) - the one-time plate for a slow computer.
-// When a level has run under 45 frames a second for 20 s of real play, one message plate tells the player that lower settings
-// exist: "RUNNING SLOW?  LOWER GRAPHICS QUALITY OR RESOLUTION IN OPTIONS." A click on it pauses the game and opens OPTIONS on the
-// GRAPHICS tab. Rules: only frames in which the player has control are counted (no briefing, no ending, no pause, no menu, no
-// window without focus; a frame longer than 0.25 s is left out); never in the first 2 minutes of control; once per install
-// (oz_slow_tip_shown); not at all when GRAPHICS QUALITY is LOW and RESOLUTION is at its lowest step. A frame rate limit the
-// player chose himself (or a test cap, or the heat guard's) is not a slow computer: the line is three quarters of that limit
-// when that is lower than 45. The plate is one of the message plates: it is quiet while the build menu is open, hidden in
-// MINIMAL UI, steps aside from the unit panel, and it is held back (not used up) while it could not be seen.
+                                                            
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                              
+                                                                                                                           
+                                                                                                                            
+                                                                                                                             
+                                                                                                                          
+                                                                                                             
 using UnityEngine;
 
 namespace OpenZ
@@ -61,6 +61,7 @@ namespace OpenZ
 
         void SlowTipMeasure()
         {
+            if (OzSettings.BenchmarkLaunch) return;
             float dt = Time.unscaledDeltaTime;
             bool control = hudVisible && !exited && introDone && OzMotion.Now >= introAt && !W.GameOver && game != null && !game.paused && Time.timeScale > 0f
                            && !(Pause && Pause.IsOpen) && !Modal && !ZodBriefing.BriefingActive && !OpenZEnding.Running && !CaptureKit.CineActive && !OzSettings.TakeArg

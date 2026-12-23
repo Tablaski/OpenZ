@@ -51,19 +51,19 @@ namespace OpenZ.EditorTools
         }
     }
 
-    /// <summary>
-    /// Level 16 animals, the editor side of step J8. NOTHING is placed in the scene and the scene is never rebuilt: the crocodiles are
-    /// made by the rules from their table (Sim/ZCrocData.cs), every other animal by its view from JungleFaunaData.cs, at run time, the
-    /// way the game makes its eagles, gulls, hares and snakes. This menu only looks after the files:
-    ///   1. every model, picture and sound the animals ask for is there (a missing one is named);
-    ///   2. the models are imported again with the settings above (safe to run any number of times);
-    ///   3. the takes are what the code expects: the crocodile's 15 by name and length, the one long take of the parrot, the
-    ///      monkey and the snake, the bones the views look up, the scale keys of the parrot's wing fold; the wake's picture is
-    ///      1024 x 1024 with its see-through channel;
-    ///   4. the wake's material (Resources/OpenZ/L16Animals/CrocFx_WakeCard.mat: see-through, unlit, the prepared wake picture
-    ///      fx_wake_v_1024) is made or updated.
-    /// The last line reads "PASS n/n" when everything is in place.
-    /// </summary>
+                 
+                                                                                                                                       
+                                                                                                                                       
+                                                                                                     
+                                                                                                  
+                                                                                                     
+                                                                                                                             
+                                                                                                                               
+                                                      
+                                                                                                                               
+                                                
+                                                                   
+                  
     public static class OpenZL16Animals
     {
         const string Dir = OzL16AnimalImport.Folder;

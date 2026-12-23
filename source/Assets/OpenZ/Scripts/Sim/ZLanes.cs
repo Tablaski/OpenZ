@@ -23,6 +23,7 @@ namespace OpenZ.Sim
         internal readonly ZObject[] apprOcc = new ZObject[2];
         internal readonly double[] waitSince = { -1, -1 };
         internal readonly bool[] waited = new bool[2];
+        internal bool occupancyDirty;
         // vehicles first (ZYield.cs): the robots in rob / apprRob per team ([d * 3 + team]); who waited at each end this tick / last tick
         // (bit team: robots of that team, bit 3: a vehicle)
         internal readonly int[] robOf = new int[6], apprRobOf = new int[6];
@@ -101,6 +102,7 @@ namespace OpenZ.Sim
         public void EnsureLanes()
         {
             var pf = W.Path;
+            using var gridKindHold = pf.Kind(ZPathFinder.GridZod);   // 1.5 DV192 / DV193 (kit sim_notes11): the lanes are shared: Zod's grids
             if (lanesVersion == pf.Version && lanesShort == ShortLanes) return;            // DV44: short chokepoints are lanes too (ZCommit.Lanes.cs)
             lanesShort = ShortLanes; squadRes.Clear(); lanesBuilds++; lanesStamp++;
             lanesVersion = pf.Version;
@@ -174,15 +176,7 @@ namespace OpenZ.Sim
             double hw = a.WidthPix * 0.5 - 1, hh = a.HeightPix * 0.5 - 1;
             // Liang-Barsky against the corridor grown by the unit's half size
             double rx0 = L.X0 - hw, rx1 = L.X1 + hw, ry0 = L.Y0 - hh, ry1 = L.Y1 + hh, t0 = 0, t1 = 1, dx = x1 - x0, dy = y1 - y0;
-            double[] p = { -dx, dx, -dy, dy }, q = { x0 - rx0, rx1 - x0, y0 - ry0, ry1 - y0 };
-            for (int i = 0; i < 4; i++)
-            {
-                if (Math.Abs(p[i]) < 1e-12) { if (q[i] < 0) return false; continue; }
-                double t = q[i] / p[i];
-                if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
-                else { if (t < t0) return false; if (t < t1) t1 = t; }
-            }
-            return true;
+            return ClipEdge(-dx, x0 - rx0, ref t0, ref t1) && ClipEdge(dx, rx1 - x0, ref t0, ref t1) && ClipEdge(-dy, y0 - ry0, ref t0, ref t1) && ClipEdge(dy, ry1 - y0, ref t0, ref t1);   // 1.4 speed-up 2 (perf_garbage): the same clip, edge by edge, no arrays (Sim/ZPathing.NoGarbage.cs)
         }
 
         /// <summary>Direction a unit in or near a lane travels along it, read from its path (the first path point beyond the zone
@@ -218,6 +212,9 @@ namespace OpenZ.Sim
         {
             foreach (var L in Lanes)
             {
+                // Empty lanes dominate most maps. A waiter must also age out on the following tick.
+                if (!L.occupancyDirty) continue;
+                L.occupancyDirty = L.waited[0] || L.waited[1] || L.waitWho[0] != 0 || L.waitWho[1] != 0;
                 L.veh[0] = L.veh[1] = L.rob[0] = L.rob[1] = 0; L.occ[0] = L.occ[1] = null;
                 L.apprVeh[0] = L.apprVeh[1] = L.apprRob[0] = L.apprRob[1] = 0; L.apprOcc[0] = L.apprOcc[1] = null;
                 for (int d = 0; d < 2; d++) { if (!L.waited[d]) L.waitSince[d] = -1; L.waited[d] = false; L.waitWhoWas[d] = L.waitWho[d]; L.waitWho[d] = 0; }
@@ -236,9 +233,13 @@ namespace OpenZ.Sim
                 {
                     double lx = o.LocX + o.XOver, ly = o.LocY + o.YOver;
                     if (!BoxInZone(L, lx, ly, o.WidthPix, o.HeightPix)) continue;
-                    CountApproach(L, o);
-                    if (!BoxInCorridor(L, lx, ly, o.WidthPix, o.HeightPix) && !PathUsesCorridor(L, o, NearLook)) continue;   // beside the lane, not in it
+                    if (!BoxInCorridor(L, lx, ly, o.WidthPix, o.HeightPix))
+                    {
+                        if (!PathUsesCorridor(L, o, NearLook)) continue;
+                        AddApproach(L, o);
+                    }   // beside the lane, not in it
                     int d = TravelDir(L, o); if (d < 0) continue;
+                    L.occupancyDirty = true;
                     if (o.Kind == ZKind.Vehicle) L.veh[d]++; else { L.rob[d]++; L.robOf[d * 3 + TeamSlot(o)]++; }
                     if (L.occ[d] == null) L.occ[d] = o;
                 }
@@ -250,7 +251,13 @@ namespace OpenZ.Sim
         {
             double lx = o.LocX + o.XOver, ly = o.LocY + o.YOver;
             if (!BoxInZone(L, lx, ly, o.WidthPix, o.HeightPix) || BoxInCorridor(L, lx, ly, o.WidthPix, o.HeightPix) || !PathUsesCorridor(L, o, NearLook)) return;
+            AddApproach(L, o);
+        }
+
+        static void AddApproach(ZLane L, ZObject o)
+        {
             int d = EntryDir(L, o);
+            L.occupancyDirty = true;
             if (o.Kind == ZKind.Vehicle) L.apprVeh[d]++; else { L.apprRob[d]++; L.apprRobOf[d * 3 + TeamSlot(o)]++; }
             if (L.apprOcc[d] == null) L.apprOcc[d] = o;
         }
@@ -276,7 +283,7 @@ namespace OpenZ.Sim
             // vehicles first (ZYield.cs): robots of its own team are no lane traffic for a vehicle (it drives through them): they neither
             // close the lane against it, nor fill its approach, nor take the turn from it
             bool vf = VehicleFirst && a.Kind == ZKind.Vehicle && a.Owner != Team.Neutral; int own = TeamSlot(a), who = a.Kind == ZKind.Vehicle ? 8 : 1 << TeamSlot(a);
-            foreach (var L in LanesAt(a, ox, oy, nx, ny))                                    // (every other lane ends at "came in sideways / no entry" below)
+            foreach (var L in LanesAt(a, ox, oy, nx, ny))                                                                                                     
             {
                 if (!L.VehicleLane && !a.IsRobot) continue;                                  // vehicles never fit a 1-tile gap
                 if (L.Bridge && BridgeQueueEnabled) continue;                                // bridge decks: the reservation queue (ZBridges.cs)
@@ -298,7 +305,7 @@ namespace OpenZ.Sim
                                      && (!vf || (L.waitWhoWas[o2] & ~(1 << own)) != 0);
                     if (!busy && !theirTurn) continue;
                     blocker = L.occ[o2];
-                    if (register) { L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time; L.Holds++; LaneHolds++; }
+                    if (register) { L.occupancyDirty = true; L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time; L.Holds++; LaneHolds++; }
                     return true;
                 }
                 if (d < 0) continue;                                                          // crossing, not travelling along
@@ -314,7 +321,7 @@ namespace OpenZ.Sim
                 if (!conflict) continue;
                 if (register)
                 {
-                    L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time;
+                    L.occupancyDirty = true; L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time;
                     L.Holds++; LaneHolds++;
                 }
                 return true;

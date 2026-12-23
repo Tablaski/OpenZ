@@ -61,7 +61,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetEnemies()
-        {   // a new Play session starts clean
+        {                                     
             if (endEnemyHooked) RenderPipelineManager.beginCameraRendering -= EnemyBeginCamera;
             endEnemyOn = endEnemyHooked = endEnemyLogged = false;
             endEnemyViews.Clear(); endEnemyList.Clear(); endEnemyDead.Clear(); endEnemyAgain.Clear(); endEnemyRends.Clear(); endEnemyLights.Clear();
@@ -184,7 +184,7 @@ namespace OpenZ
             if (units > 0) Debug.Log($"[ZodCameo] ending enemies drawn again: {units} units, {parts} parts and {lights} lights given back their own state");
         }
 
-        /// <summary>Play check: the restore now (as leaving the level does it) and the proof that every part and light has its own state back.</summary>
+                                                                                                                                                         
         public static string EndingEnemiesRestoreNow()
         {
             var want = new List<KeyValuePair<Renderer, bool>>(endEnemyRends);

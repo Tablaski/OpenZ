@@ -8,32 +8,34 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// factories, L17 street lights). View side only, the Sim is never touched. Auto-boots in every level scene (ZGame).
-    /// <list type="bullet">
-    /// <item><b>Building rigs</b> (Resources/OpenZ/Night/night_rigs.json, placed per building type in fractions of the
-    /// model bounds, the FactoryView frame): sweeping searchlights (fort towers on wall brackets, factory roofs; real spot +
-    /// beam cone + pool, sweep / figure-8 / scan patterns, they catch and follow enemy units for a few seconds), gate /
-    /// door / wall floodlights, uplights on the fort gun and the radar dish, amber rotating work beacons while a factory
-    /// produces or the repair bay repairs, the repair arc flicker, a team LED beacon on every searchlight bracket.
-    /// FactoryView (door lamps, windows, strip) and BuildingAnimView (radar / repair beacons) keep theirs: no duplicates.
-    /// Team-owned: lights burn only for an owner, neutral = dark, capture = a short blackout then the new team's tint,
-    /// destroyed = sparks + out (hidden), revived = back on.</item>
-    /// <item><b>Lamps</b>: every DEC_*lamp* prop of the environment (L17 round13 street lamps on the Zod lamp tiles, L02
-    /// service lamps) plus the new posts of Resources/OpenZ/Night/&lt;level&gt;_night.json (L17 streets, quays, car parks;
-    /// bridge ends on both levels), cloned from the level's own lamp prop. Warm spot light, fog glow cone, halo, emissive
-    /// glass, sodium warm-up flicker at dusk, some faulty flickering lamps. Destructible: explosions bend or topple them,
-    /// vehicles driving into a post knock it over (sparks, glass, light out, the pole bends / falls, dust, clang).</item>
-    /// <item><b>Timing</b>: lights switch on at dusk with a stagger (lamps sweep west to east from t 0.335, floods 0.345,
-    /// searchlights 0.372 tower after tower) and off at dawn (0.885-0.905).</item>
-    /// <item><b>Budget</b> (NightLightBudget): max real lights near the camera, shadows for a few searchlights, heat and
-    /// frame-time aware; the rest render emissive heads, beams and projected pool impostors.</item>
-    /// <item><b>Hooks</b>: Atmosphere.FogLampSource (lit lamps glow in the volumetric fog), PropBreakables.ClaimBreak
-    /// (lamps break here, not as generic props), DayNight.ExternalLamps (DayNight makes no lamp lights of its own),
-    /// AudioEvent (sound track), NightGrade tuning knobs.</item>
-    /// </list>
-    /// Debug: F9 cycles day / dusk / blue hour / night / dawn, Shift+F9 freezes the clock, Ctrl+F9 logs Status();
-    /// </summary>
+                 
+                                                                                                                  
+                                                                                                                         
+                            
+                                                                                                                       
+                                                                                                                             
+                                                                                                                        
+                                                                                                                         
+                                                                                                                   
+                                                                                                                          
+                                                                                                                       
+                                                                    
+                                                                                                                         
+                                                                                                                           
+                                                                                                                          
+                                                                                                                          
+                                                                                                                          
+                                                                                                                          
+                                                                                   
+                                                                                                                         
+                                                                                                    
+                                                                                                                      
+                                                                                                                    
+                                                                 
+               
+                                                                                                                  
+                                                                           
+                  
     [DefaultExecutionOrder(90)]
     public class NightLights : MonoBehaviour
     {
@@ -45,7 +47,7 @@ namespace OpenZ
         public static event System.Action<string, Vector3> AudioEvent;
 
         [Header("Night grade (live; pushed into NightGrade)")]
-        [Range(0.3f, 2f)] public float moonScale = 1.65f;
+        [Range(0.3f, 2f)] public float moonScale = 1.65f;                                                                                  
         [Range(0.3f, 2f)] public float ambientScale = 1.6f;
         [Range(-1.5f, 1f)] public float nightExposure = 0.2f;
         [Range(-30f, 40f)] public float nightContrast = 14f;
@@ -55,11 +57,11 @@ namespace OpenZ
         [Range(0f, 3f)] public float nightBloomIntensity = 1.25f;
         [Range(0f, 0.5f)] public float nightVignette = 0.24f;
         [Range(0f, 1f)] public float moonShadowStrength = 0.62f;
-        [Range(0f, 3f)] public float rimStrength = 2.4f;
+        [Range(0f, 3f)] public float rimStrength = 2.4f;                                                            
         [Range(0f, 2f), Tooltip("Moonlit fill on units in their own colour (TeamLit _OZNightFill)")] public float unitFill = 1f;
 
         [Header("Budget")]
-        [Range(4, 64)] public int maxRealLights = 40;
+        [Range(4, 64)] public int maxRealLights = 40;                                                                                                          
         [Range(0, 8)] public int maxShadowed = 3;
         public bool beams = true, pools = true, halos = true;
         [Range(0f, 3f)] public float lightGain = 0.6f, beamGain = 1f, poolGain = 0.22f, haloGain = 0.35f;
@@ -93,6 +95,8 @@ namespace OpenZ
         readonly Dictionary<GameObject, NightFixture> lampByGO = new Dictionary<GameObject, NightFixture>();
         readonly Dictionary<long, List<NightFixture>> lampCells = new Dictionary<long, List<NightFixture>>();
         readonly NightLightBudget budget = new NightLightBudget();
+        readonly Plane[] lampPlanes = new Plane[6];
+        bool lampPlanesValid;
         MaterialPropertyBlock mpb;
         float nextKnock; int lastBlastFrame = -1; Vector3 lastBlastPos;
         int newLamps, clonedLamps;
@@ -121,6 +125,7 @@ namespace OpenZ
             var g = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
             if (!g)
             {
+                                                                                                                               
                 // Leaving ExternalLamps false (the old code) made a level loaded after a menu build DayNight point lights on
                 // its lamp props, and every cloned street post copied one of them as an unmanaged light.
                 foreach (var dn in FindObjectsByType<DayNight>(FindObjectsSortMode.None))
@@ -183,7 +188,7 @@ namespace OpenZ
             levelFile = lt ? JsonUtility.FromJson<NightLevelFile>(lt.text) : null;
             levelSpec = null;
             if (specs?.levels != null) foreach (var l in specs.levels) if (l != null && l.level == level) levelSpec = l;
-            if (levelSpec == null) levelSpec = new NightLevelSpec { level = level, lampTemplate = level == "L17" ? "round13_warm_street_lamp" : "Service_lamp" };
+            if (levelSpec == null) levelSpec = new NightLevelSpec { level = level, lampTemplate = OzCity.Is(level) ? "round13_warm_street_lamp" : "Service_lamp" };
             NightGrade.HazeBoost = levelSpec.haze - 1f;
         }
 
@@ -215,7 +220,7 @@ namespace OpenZ
         float GroundY(float x, float z) => game ? game.GroundY(x, z) : 0f;
         Vector3 Focus() => rts ? rts.focus : cam ? cam.transform.position : Vector3.zero;
 
-        /// <summary>Model bounds in the building root's local space (MeshFilter bounds through their transforms) = FactoryView's frame.</summary>
+                                                                                                                                                  
         static Bounds LocalBounds(Transform root)
         {
             bool any = false; var b = new Bounds();
@@ -244,28 +249,58 @@ namespace OpenZ
             l.type = type; l.range = Mathf.Max(0.5f, f.Range); l.color = f.Col; l.intensity = 0f; l.enabled = false;
             l.shadows = LightShadows.None; l.shadowStrength = 0.88f; l.renderMode = LightRenderMode.ForcePixel;
             if (type == LightType.Spot) { l.spotAngle = Mathf.Clamp(f.Angle, 1f, 179f); l.innerSpotAngle = l.spotAngle * (f.Kind == NightKind.Searchlight ? 0.35f : 0.45f); }
+                                                                                                                                
             // cone, was 55 %) and no shadows from the fixture's own mount / tower parapet right in front of the lens
-            l.shadowNearPlane = f.Kind == NightKind.Searchlight ? 1.5f : f.Kind == NightKind.Lamp ? 0.5f : f.Kind == NightKind.Flood || f.Kind == NightKind.WorkLight ? 0.6f : 0.4f;
+            l.shadowNearPlane = f.Kind == NightKind.Searchlight ? 1.5f : f.Kind == NightKind.Lamp ? 0.5f : f.Kind == NightKind.Flood || f.Kind == NightKind.WorkLight ? 0.6f : 0.4f;   // task_night_light_shadows: lamp hood / flood box out of their own shadow map
             var ald = l.GetUniversalAdditionalLightData();
-            // the searchlights' shadow maps at URP's "medium" tier (512 px) instead of the default "high" (1024): the setter is
-            // not public in URP 17, the serialized field is (same as picking Medium in the light's inspector)
+                                                                                                                                
+                                                                                                              
             try { if (ald && TierField != null) TierField.SetValue(ald, UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium); } catch { }
             return l;
         }
 
-        float GroundHit(Vector3 origin, Vector3 dir, float range)
+        float GroundHit(Vector3 origin, Vector3 dir, float range) =>
+            BeamGroundHit(origin, dir, range, false, out _);
+
+        float BeamGroundHit(Vector3 origin, Vector3 dir, float range, bool share, out float poolY)
         {
+            poolY = float.NaN;
             if (dir.y > -0.03f) return range;
             float s = (origin.y - GroundY(origin.x, origin.z)) / -dir.y;
-            for (int i = 0; i < 2; i++) { var p = origin + dir * s; s = (origin.y - GroundY(p.x, p.z)) / -dir.y; }
-            return Mathf.Clamp(s, 0.5f, range);
+            // Same ray and exact distance produce the same ground point. Only
+            // share a tap within this fixture update, never across ticks.
+            float sampledAt = float.NaN, y = 0f;
+            for (int i = 0; i < 2; i++)
+            {
+                if (share && s == sampledAt) break;
+                sampledAt = s;
+                var p = origin + dir * s;
+                y = GroundY(p.x, p.z);
+                s = (origin.y - y) / -dir.y;
+            }
+            s = Mathf.Clamp(s, 0.5f, range);
+            if (share && s == sampledAt) poolY = y;
+            return s;
+        }
+
+        static readonly Vector2[] poolRim = PoolRim();
+        static Vector2[] PoolRim()
+        {
+            var rim = new Vector2[8];
+            for (int k = 0; k < rim.Length; k++)
+            {
+                float a = k * Mathf.PI * 0.25f;
+                rim[k] = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+            }
+            return rim;
         }
 
         /// <summary>Place a pool impostor under a light ray (centre where it meets the ground; ellipse stretched by the slant).</summary>
-        void PlacePool(NightFixture f, Vector3 origin, Vector3 dir, float s)
+        void PlacePool(NightFixture f, Vector3 origin, Vector3 dir, float s, float poolY = float.NaN)
         {
             if (!f.PoolT) return;
-            var c = origin + dir * s; float gy = GroundY(c.x, c.z);
+            var c = origin + dir * s;
+            float gy = float.IsNaN(poolY) ? GroundY(c.x, c.z) : poolY;
             float half = Mathf.Tan(Mathf.Clamp(f.Angle * 0.5f, 5f, 65f) * Mathf.Deg2Rad);
             float w = Mathf.Clamp(2f * s * half * (f.Angle > 90f ? 0.7f : 1.2f), 1.2f, f.Range * 1.3f);   // wide lamps: the bright core, not the cut-off
             float slant = Mathf.Max(0.3f, -dir.y);
@@ -273,12 +308,13 @@ namespace OpenZ
             var hz = new Vector3(dir.x, 0, dir.z);
             var rot = hz.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(hz.normalized, Vector3.up) : Quaternion.identity;
             f.PoolT.SetPositionAndRotation(new Vector3(c.x, gy + 0.35f, c.z), rot);
-            // owner item 269: the height band covers the ground under the whole ellipse (a fixed 3.8 m band cut the light in a straight
+                                                                                                                                        
             // edge where the ellipse reached down a bank or up a rim); the pool's plane, and so the light's vertical fall-off, stay put
             float zl = dir.y < -0.9f ? w : len, reachY = 1.9f;
             for (int k = 0; k < 8; k++)
             {
-                float a = k * Mathf.PI * 0.25f; var q = c + rot * new Vector3(Mathf.Sin(a) * w * 0.48f, 0f, Mathf.Cos(a) * zl * 0.48f);
+                var tap = poolRim[k];
+                var q = c + rot * new Vector3(tap.x * w * 0.48f, 0f, tap.y * zl * 0.48f);
                 reachY = Mathf.Max(reachY, Mathf.Abs(GroundY(q.x, q.z) - (gy + 0.35f)) + 0.9f);
             }
             f.PoolT.localScale = new Vector3(w, 2f * Mathf.Min(reachY, 12f), zl);
@@ -385,7 +421,7 @@ namespace OpenZ
             f.PitchRest = e.pitch; f.PitchNow = 62f; f.YawNow = 0f;
             f.Sweep = Mathf.Max(0f, e.sweep); f.Period = Mathf.Max(4f, e.period);
             f.Pattern = e.pattern == "figure8" ? 1 : e.pattern == "scan" ? 2 : e.pattern == "circle" ? 3 : 0;
-            f.Track = true;
+            f.Track = true;                                                                                                                                                             
             f.Pitch.localRotation = Quaternion.Euler(f.PitchNow, 0, 0);
         }
 
@@ -475,6 +511,7 @@ namespace OpenZ
             if (!go || lampByGO.ContainsKey(go)) return null;
             var rs = go.GetComponentsInChildren<Renderer>(true);
             if (rs.Length == 0) return null;
+                                                                                                                              
             // ran without ExternalLamps, or a light imported with the prop) is removed, so it is neither doubled nor copied
             // into the cloned posts as an unmanaged light (Instantiate runs before Destroy takes effect: clones are cleaned
             // by their own AddLamp).
@@ -585,9 +622,13 @@ namespace OpenZ
             PushGrade();
             float t = dayNight ? dayNight.timeOfDay : NightGrade.TimeOfDay, night = NightGrade.Night(t);
             float dt = Time.deltaTime, now = Time.time;
-            if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys(t);
+            if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys(t);   // prebuilt_release_exe_kit: no debug hotkeys in the release exe
             UpdateRigs(now);
-            for (int i = 0; i < fixtures.Count; i++) UpdateFixture(fixtures[i], t, night, dt, now);
+            lampPlanesValid=cam && (cam.isActiveAndEnabled || cam.targetTexture);
+            if(lampPlanesValid)GeometryUtility.CalculateFrustumPlanes(cam,lampPlanes);
+            float dusk = Mathf.Lerp(0.25f, 1f, night);
+            float beamWeight = beams ? Mathf.Pow(night, 0.8f) : 0f;
+            for (int i = 0; i < fixtures.Count; i++) UpdateFixture(fixtures[i], t, night, dt, now, dusk, beamWeight);
             if (knockLamps && now >= nextKnock) { nextKnock = now + 0.03f; KnockCheck(); }   // NB49: every ~2 frames (was 0.1 s: a vehicle drove 0.5 m into the pole first)
             budget.MaxLights = maxRealLights; budget.MaxShadowed = maxShadowed;
             budget.Tick(fixtures, cam, Focus(), now, dt);
@@ -634,7 +675,7 @@ namespace OpenZ
             return b.Building && b.CurUnit != null && !game.World.UnitLimitReached(b.Owner);
         }
 
-        void UpdateFixture(NightFixture f, float t, float night, float dt, float now)
+        void UpdateFixture(NightFixture f, float t, float night, float dt, float now, float dusk, float beamWeight)
         {
             bool want;
             if (f.IsLamp)
@@ -660,7 +701,7 @@ namespace OpenZ
                     o = Mathf.Pow(f.Level, 1.6f);
                     if (f.Level < 0.5f && Mathf.PerlinNoise(f.Seed * 9.1f, now * 7f) > 0.72f) o *= 0.25f;
                 }
-                o *= Flicker(f, now);
+                if (o > 0f) o *= Flicker(f, now);
             }
             else if (f.Kind == NightKind.Weld && o > 0f)
             {   // arc welding: fast irregular strobes and sparks
@@ -675,12 +716,16 @@ namespace OpenZ
             if (f.Kind == NightKind.Searchlight) Aim(f, dt, now, want, night);
             else if (f.Kind == NightKind.WorkBeacon && f.Yaw && o > 0f) f.Yaw.localRotation = Quaternion.Euler(0, Mathf.Repeat(now * 360f / f.Period + f.Seed * 360f, 360f), 0);
             else if (f.IsLamp && (f.Falling || f.TiltVel != 0f || f.Tilt != f.TiltTarget)) AnimateLamp(f, dt);
-            Visuals(f, night, now);
+            // With a dark fixture these six channels stay black until the next
+            // power transition. Damage and team LEDs can still change in daylight.
+            bool idle = o == 0f && !f.Led && !f.GlassBroken && f.DarkDrawn;
+            f.DarkDrawn = o == 0f && !f.GlassBroken;
+            if (!idle) Visuals(f, night, now, dusk, beamWeight);
         }
 
         float Flicker(NightFixture f, float now)
         {
-            if (OzMotion.Reduced) return 0.96f;
+            if (OzMotion.Reduced) return 0.96f;                                              // bundle_exe2_fx CALM SCREEN: no lamp faults / warm-up flicker
             if (f.Faulty || now < f.FlickerUntil)
             {
                 float p = Mathf.PerlinNoise(f.Seed * 17.3f, now * (now < f.FlickerUntil ? 6f : 1.7f));
@@ -716,20 +761,38 @@ namespace OpenZ
                 if (f.Track && f.Level > 0.5f) TrackTarget(f, now, ref tYaw, ref tPitch);
             }
             float rate = f.Target != null ? 4f : 2.4f, a = 1f - Mathf.Exp(-rate * dt);
+            float yawBefore = f.YawNow, pitchBefore = f.PitchNow;
             f.YawNow = Mathf.LerpAngle(f.YawNow, tYaw, a);
             f.PitchNow = Mathf.Lerp(f.PitchNow, Mathf.Clamp(tPitch, -10f, 75f), a);
-            f.Yaw.localRotation = Quaternion.Euler(0, f.YawNow, 0);
-            f.Pitch.localRotation = Quaternion.Euler(f.PitchNow, 0, 0);
+            // The parked head is already in its rest pose. Keep its easing and target
+            // bookkeeping live without dirtying the whole transform hierarchy every tick.
+            if (f.YawNow != yawBefore) f.Yaw.localRotation = Quaternion.Euler(0, f.YawNow, 0);
+            if (f.PitchNow != pitchBefore) f.Pitch.localRotation = Quaternion.Euler(f.PitchNow, 0, 0);
             if (f.Out <= 0.001f || !f.Light) return;
             // beam length and pool follow the ground
             var origin = f.Light.transform.position; var dir = f.Pitch.forward;
-            float s = GroundHit(origin, dir, f.Range);
+            // Preserve every probe during grid recording and active repair-deck reads.
+            bool share = ZGame.GridRecord == null && OzRepairBayFit.Decks == 0;
+            float s = BeamGroundHit(origin, dir, f.Range, share, out float poolY);
             if (f.BeamT)
             {
                 float ta = Mathf.Tan(Mathf.Clamp(f.Angle * 0.5f, 2f, 40f) * Mathf.Deg2Rad) * 1.2f;
                 f.BeamT.localScale = new Vector3(s * ta, s * ta, s + 0.8f); f.BeamLen = s;
             }
-            if (f.Pool) PlacePool(f, origin, dir, s);
+            // The pool is the inexpensive stand-in for a real projector. With
+            // the light at full strength its contribution is exactly zero. Do
+            // not raycast the footprint nine times for an invisible decal.
+            if (f.Pool && pools && f.RealK<1f && f.PoolK>0)
+            {
+                var hit=origin+dir*s;
+                // Bound the entire volume using the actual limits in PlacePool.
+                // Keep a generous margin for terrain and camera motion.
+                float reach=1.054f*f.Range+7;
+                if(!lampPlanesValid||GeometryUtility.TestPlanesAABB(lampPlanes,
+                    new Bounds(hit,new Vector3(2*reach,64,2*reach))))
+                    PlacePool(f,origin,dir,s,poolY);
+                else f.StaticPoolE=0;
+            }
         }
 
         void TrackTarget(NightFixture f, float now, ref float tYaw, ref float tPitch)
@@ -737,8 +800,9 @@ namespace OpenZ
             if (now >= f.NextTrackScan)
             {
                 f.NextTrackScan = now + 0.5f + 0.1f * f.Seed;
-                // A target is followed as long as it stays in range (was dropped after 6 s + a 4.5 s pause even with the
-                // enemy still there); when it leaves / dies the light picks the next intruder, else returns to its sweep
+                                                                                                                                     
+                                                                                                                                     
+                                                                                                                         
                 if (f.Target != null && (f.Target.Destroyed || f.Target.Owner == f.Rig.B.Owner || f.Target.Owner == Team.Neutral || !InSector(f, f.Target, 1.05f, out _, out _)))
                 { f.Target = null; f.TrackCooldown = now + 1.2f; }
                 if (f.Target == null && now >= f.TrackCooldown) f.Target = FindIntruder(f, now);
@@ -766,16 +830,22 @@ namespace OpenZ
         {
             var team = f.Rig.B.Owner; if (team == Team.Neutral) return null;
             ZObject best = null; float bestD = float.MaxValue;
-            var objs = game.World.Objects;
+            // For an upright mount, rotating into local space preserves ground
+            // distance. Retain the full sector test at the rim and for tilted mounts.
+            var p = f.Pitch.position;
+            var axis = f.Root.up;
+            float radius = f.Range * 0.85f + 0.5f;
+            float bound = axis.x == 0f && axis.z == 0f ? radius * radius : float.MaxValue;
+            var objs = OzViewLoops.MinimapUnits ? game.World.UnitObjects : game.World.Objects;
             for (int i = 0; i < objs.Count; i++)
             {
                 var o = objs[i];
                 if (o.Destroyed || o.Owner == team || o.Owner == Team.Neutral) continue;
                 if (!(o.Kind == ZKind.Vehicle || (o.Kind == ZKind.Robot && !o.IsMinion))) continue;
-                if (!InSector(f, o, 1f, out _, out _)) continue;
-                var w = ZGame.PxToWorld(o.CenterX, o.CenterY); var p = f.Pitch.position;
+                var w = ZGame.PxToWorld(o.CenterX, o.CenterY);
                 float d = (w.x - p.x) * (w.x - p.x) + (w.z - p.z) * (w.z - p.z);
-                if (d < bestD) { bestD = d; best = o; }
+                if (d >= bestD || d > bound || !InSector(f, o, 1f, out _, out _)) continue;
+                bestD = d; best = o;
             }
             if (best != null) f.TargetUntil = now + 6f;
             return best;
@@ -786,7 +856,8 @@ namespace OpenZ
         {
             if (!r) return;
             float key = c.r + c.g * 1.7f + c.b * 0.6f;
-            if (shown >= 0f && Mathf.Abs(key - shown) <= Mathf.Max(0.004f, shown * 0.012f)) return;
+            if (shown >= 0f && (shown > 0.0015f)==(key > 0.0015f) &&
+                Mathf.Abs(key - shown) <= Mathf.Max(0.004f, shown * 0.012f)) return;
             shown = key;
             bool on = key > 0.0015f;
             if (r.enabled != on) r.enabled = on;
@@ -794,9 +865,9 @@ namespace OpenZ
             mpb.Clear(); mpb.SetColor(NightMeshes.ColorId, c); r.SetPropertyBlock(mpb);
         }
 
-        void Visuals(NightFixture f, float night, float now)
+        void Visuals(NightFixture f, float night, float now, float dusk, float beamWeight)
         {
-            float o = f.Out, dusk = Mathf.Lerp(0.25f, 1f, night);
+            float o = f.Out;
             Color c = f.ColLinear;
             if (f.IsLamp && f.Level < 1f) c = new Color(c.r, c.g * Mathf.Lerp(0.55f, 1f, f.Level), c.b * Mathf.Lerp(0.3f, 1f, f.Level), 1f);   // sodium warms up red
             float lensGain = f.Kind == NightKind.Searchlight ? 7f : 5f;
@@ -823,7 +894,7 @@ namespace OpenZ
             float haloK = halos ? haloGain * dusk * o * (f.Kind == NightKind.Searchlight ? 2.6f : f.Kind == NightKind.Weld ? 2.2f : f.IsLamp ? 1.8f : 1.5f) : 0f;
             if (f.Kind == NightKind.Searchlight && f.Target != null) haloK *= 1.3f;
             SetColor(f.Halo, c * haloK, ref f.HaloShown);
-            float beamK = beams ? beamGain * f.BeamK * o * Mathf.Pow(night, 0.8f) * (f.Kind == NightKind.Searchlight ? (f.Target != null ? 0.55f : 0.42f) : f.IsLamp ? 0.11f : 0.22f) : 0f;
+            float beamK = beams ? beamGain * f.BeamK * o * beamWeight * (f.Kind == NightKind.Searchlight ? (f.Target != null ? 0.55f : 0.42f) : f.IsLamp ? 0.11f : 0.22f) : 0f;
             SetColor(f.Beam, c * beamK, ref f.BeamShown);
             if (f.Pool)
             {
@@ -848,7 +919,9 @@ namespace OpenZ
             if (l.enabled != on) l.enabled = on;
             if (!on) return;
             float kindGain = f.IsLamp ? lampLightGain : f.Kind == NightKind.Searchlight ? searchLightGain : 1f;   // ground_lights_fix
-            l.intensity = f.Intensity * k * lightGain * kindGain;
+            float intensity = f.Intensity * k * lightGain * kindGain;
+            if (l.intensity != intensity) l.intensity = intensity;
+            // task_night_light_shadows: Soft stays on while the shadow fades in / out (strength 0 -> 0.88 with ShadowK): no pops
             var sh = f.ShadowK > 0.001f ? LightShadows.Soft : LightShadows.None;
             if (l.shadows != sh) l.shadows = sh;
             if (sh != LightShadows.None)
@@ -893,16 +966,17 @@ namespace OpenZ
         void KnockCheck()
         {
             if (lamps.Count == 0) return;
-            var objs = game.World.Objects;
+            var objs = OzViewLoops.MinimapUnits ? game.World.UnitObjects : game.World.Objects;
             for (int i = 0; i < objs.Count; i++)
             {
                 var o = objs[i];
                 if (o.Kind != ZKind.Vehicle || o.Destroyed || !o.IsMoving) continue;
+                                                                                                                                    
                 // the hull's front edge knocks the pole (radius = the vehicle's half length + a short look-ahead along its motion,
                 // was a 1.25 m circle round its centre), and the pole falls away from the hull along its motion
                 var vel = new Vector3(o.Dx, 0, -o.Dy) / 8f;                                  // m/s (pixel y points south)
                 var w = ZGame.PxToWorld(o.CenterX, o.CenterY) + vel * 0.12f;
-                float reach = (o.Type == "jeep" ? 1.5f : o.Type == "heavy" || o.Type == "apc" || o.Type == "missile_launcher" ? 2.1f : 1.8f) + knockRadius * 0.2f;
+                float reach = (o.Type == "jeep" ? 1.5f : o.Type == "heavy" || OzBigTanks.Is(o.Type) || o.Type == "apc" || o.Type == "missile_launcher" ? 2.1f : 1.8f) + knockRadius * 0.2f;
                 int cx = Mathf.FloorToInt(w.x / 8f), cz = Mathf.FloorToInt(w.z / 8f);
                 for (int ix = cx - 1; ix <= cx + 1; ix++)
                     for (int iz = cz - 1; iz <= cz + 1; iz++)
@@ -1008,6 +1082,7 @@ namespace OpenZ
             var hp = f.Head.position;
             FxManager.I?.Dust(new Vector3(hp.x, GroundY(hp.x, hp.z) + 0.2f, hp.z), 0.6f);
             if (FxManager.I && rnd.NextDouble() < 0.7) FxManager.I.Pop(hp, 0.4f);
+            // task_camera_shake_check: a falling lamp never shakes the camera (small event)
             Audio("lamp_land", hp);
         }
 

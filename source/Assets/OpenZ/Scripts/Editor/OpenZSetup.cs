@@ -12,12 +12,14 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    /// One-click project setup for OpenZ (menu "OpenZ/..."): import settings, TeamLit materials, unit/building/prop
-    /// (MRK_tile check), imported GLBs are normalised to ~1.9 units and centred, imported vehicles face along X, M12 props
-    /// use vertex colours, olive paint is not a team (TeamLit), robot skin team mask = vertex alpha.
-    /// </summary>
-    public static class OpenZSetup
+                 
+                                                                                                                    
+                                                                                                                       
+                                                                                                                   
+                                                                                                                              
+                                                                                                     
+                  
+    public static partial class OpenZSetup   // 1.6 kit l10_route (level 10 The Wall): its menus in OpenZSetup.L10.cs
     {
         const string Root = "Assets/OpenZ";
         const string Env = Root + "/Models/Environment";
@@ -147,7 +149,7 @@ namespace OpenZ.EditorTools
             var m = new Material(Shader.Find("OpenZ/Water"));
             m.SetColor("_ShallowColor", col); m.SetColor("_SkyColor", sky); m.SetFloat("_GlintIntensity", glint);
             m.SetTexture("_RippleMap", AssetDatabase.LoadAssetAtPath<Texture>($"{Tex}/lake_ripple_normal.png"));
-            // critic: 4 m ripple tiling read as a dotted grid and the glints blew the river out to white
+                                                                                                         
             m.SetFloat("_RippleScale", 0.125f); m.SetFloat("_RippleScale2", 0.0435f); m.SetFloat("_RippleStrength", 0.3f); m.SetFloat("_GlintPower", 250f);
             return m;
         }
@@ -157,12 +159,16 @@ namespace OpenZ.EditorTools
         {
             Texture T(string f) => AssetDatabase.LoadAssetAtPath<Texture>($"{Tex}/{f}");
             string n = name;
+            var l10m = L10EnvMaterial(n); if (l10m) return l10m;   // 1.6 kit l10_route (level 10 The Wall) (Editor/OpenZSetup.L10.cs)
             if (n == "M_L02_Ground")
-            {
+            {                                                                                                  
                 var sand = new Material(Shader.Find("OpenZ/Sand")); sand.SetTexture("_BaseMap", T("L02_ground_paint.png"));
                 var gm02 = SaveMat(MatEnv, n, sand); OpenZTexturesV2.ApplyGround(gm02, "L02"); return gm02;   // textures_v2: crisp roads + detail
             }
             if (n == "M_L17_Ground") { var g = Lit(T("L17_ground_paint.png"), 0.05f); g.SetColor("_BaseColor", new Color(0.86f, 0.87f, 0.9f)); var gm17 = SaveMat(MatEnv, n, g); OpenZTexturesV2.ApplyGround(gm17, "L17"); return gm17; }   // textures_v2
+            if (n == "M_L07_Ground") return SaveMat(MatEnv, n, Lit(T("L07_ground_paint.png"), 0.05f));     // level 7: the ash ground
+            if (n == "M_L07_PitBed") return SaveMat(MatEnv, n, TeamMat(new Color(0.09f, 0.075f, 0.07f), null, false, 0, 0.05f));   // level 7: under the lava sheet, seen only at its rim
+            if (n == "M_Cliff_VolcanicRock") return SaveMat(MatEnv, n, Cliff(T("L07_cliff_rock.png")));
             if (n == "M_L16_Ground") { var g16 = SaveMat(MatEnv, n, Lit(T("L16_ground_paint.png"), 0.05f)); OpenZL16Look.ApplyGround(g16, false); return g16; }   // level 16: the layered ground (the baked far picture stays as its far view)
             if (n == "M_Cliff_JungleRock") { var c16 = SaveMat(MatEnv, n, Cliff(T("L16_cliff_rock.png"))); OpenZL16Look.ApplyGround(c16, true); return c16; }   // level 16 rock walls: the same layered recipe (cliff rock from the side), casting shadows
             if (n == "M_Water_Swamp") return SaveMat(MatEnv, n, WaterStylized(true));                      // level 16, first water: the murky preset (the swamp preset replaces it)
@@ -172,8 +178,8 @@ namespace OpenZ.EditorTools
             if (n == "M_Cliff_Sandstone") return SaveMat(MatEnv, n, Cliff(T("cliff_strata.png")));
             if (n == "M_Cliff_CityRock") return SaveMat(MatEnv, n, Cliff(T("cliff_strata_city.png")));
             if (n == "M_QuayWall") { var q = TeamMat(new Color(0.58f, 0.58f, 0.56f), null, false, 0, 0.1f); return SaveMat(MatEnv, n, q); }   // #9 concrete quay walls
-            if (n == "M_Water") return SaveMat(MatEnv, n, WaterStylized(false));   // helper package: Z blue-grey murky river
-            // harbour: softer sparkle (critic r7: loose diagonal rows)
+            if (n == "M_Water") return SaveMat(MatEnv, n, WaterStylized(false));                                             
+                                                                       
             if (n == "M_Water_Harbour") return SaveMat(MatEnv, n, WaterStylized(true));   // Z olive murky harbour
             if (n.StartsWith("DV3_Sandstone")) return SaveMat(MatEnv, "DV3_Sandstone_Textured", TeamMat(Color.white, T("sandstone_shared.png"), false, 0, 0.05f));
             if (n.StartsWith("DV3_GroundPaint")) return SaveMat(MatEnv, "DV3_GroundPaint", TeamMat(new Color(0.91f, 0.70f, 0.38f), null, false, 0, 0.05f));
@@ -185,7 +191,7 @@ namespace OpenZ.EditorTools
             Color c = src == null ? Color.white : src.shader.name == "OpenZ/TeamLit" ? src.GetColor("_BaseColor") : src.HasProperty("_Color") ? src.color : Color.white;
             if (n.StartsWith("DV3_BatchedPalette")) c = Color.white;
             var em = TeamMat(c, null, hasVertexColours, 0, n.Contains("metal") || n.Contains("Steel") ? 0.45f : 0.2f);
-            em.SetFloat("_VertexColorSRGB", 1);   // Blender writes FBX vertex colours as sRGB (critic: bleached planks and crates)
+            em.SetFloat("_VertexColorSRGB", 1);                                                                                    
             return SaveMat(MatEnv, n.Split('.')[0], em);
         }
 
@@ -201,10 +207,10 @@ namespace OpenZ.EditorTools
                 var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                 if (imp == null || go == null) { Debug.LogWarning("missing " + p); continue; }
                 imp.importCameras = false; imp.importLights = false; imp.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
-                imp.bakeAxisConversion = true;   // Blender exports without "Apply Transform" (it broke rotated children): Unity bakes the axes
-                // which materials sit on vertex-coloured meshes
-                // names compared without the ".005" suffix: after the first remap the renderers carry OUR material names
-                // (the first version compared raw names, so re-runs saved the palette without vertex colours -> bleached props)
+                imp.bakeAxisConversion = true;                                                                                                 
+                                                                
+                                                                                                                         
+                                                                                                                                
                 string Key(string nm) => San(nm.Split('.')[0]);
                 var vc = new HashSet<string>();
                 foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
@@ -281,17 +287,17 @@ namespace OpenZ.EditorTools
             m.SetFloat("_UseVertexColor", vcol ? 1 : 0);
             string n = src.name;
             if (n.StartsWith("SkinPBR")) { m.SetFloat("_TeamMode", 2); m.SetFloat("_ShadeMin", 1.0f); m.SetFloat("_ShadeMax", 1.0f); m.SetFloat("_TeamLift", 0f); }   // robot armour: vertex alpha mask, exact fort red/blue (white armour x1.6 + lift read pink)
-            // (texture alpha is NOT the owner mask on the legacy vehicles: tried, tanks turned green) -> hue band
+                                                                                                                  
             else if (n.StartsWith("DV3_VehiclePBR_Masked") && model == "jeep")
             { m.SetFloat("_TeamMode", 1); m.SetFloat("_HueMin", 0.02f); m.SetFloat("_SatMin", 0.12f); m.SetFloat("_ValMax", 0.85f); m.SetFloat("_ShadeMin", 0.95f); }   // jeep: tan-brown camo + olive
             else if (n.StartsWith("HeavyTank_body") || n.StartsWith("HeavyTank_head"))
             { m.SetFloat("_TeamMode", 1); m.SetFloat("_HueMin", 0.42f); m.SetFloat("_HueMax", 0.64f); m.SetFloat("_SatMin", 0.18f);
               m.SetFloat("_HueMin2", 0.02f); m.SetFloat("_HueMax2", 0.12f); m.SetFloat("_SatMin2", 0.35f); m.SetFloat("_ValMax", 0.9f); }   // #12 orange panels too
-            else if (n.StartsWith("SoldierArmor")) m.SetFloat("_TeamMode", 0);                 // robot rifle: plain gunmetal (critic N4 team speckle)
+            else if (n.StartsWith("SoldierArmor")) m.SetFloat("_TeamMode", 0);                                                                        
             else m.SetFloat("_TeamMode", 1);                                                      // olive paint band 0.12-0.34
             if (gen) { m.SetFloat("_SatScale", 0.78f); m.SetFloat("_ValScale", 0.88f); }       // imported lime -> legacy olive match
-            if (gen && tex) m.SetFloat("_MaskDilate", 3f);   // cream pinstripes along panel edges (critic #15)
-            // imported buildings: cream stucco walls carry faint greenish stains -> stricter paint test (no team flecks on the walls)
+            if (gen && tex) m.SetFloat("_MaskDilate", 3f);                                                     
+                                                                                                                                      
             if (model == "m01_fort" || model == "m02_robot_factory" || model == "m03_vehicle_factory" || model == "m04_repair_station" || model == "m05_radar")
             { m.SetFloat("_ValMax", 0.42f); m.SetFloat("_SatMin", 0.42f); }
             m.enableInstancing = true;
@@ -358,6 +364,7 @@ namespace OpenZ.EditorTools
                 if (p.key.StartsWith("bridge")) inst.transform.localPosition = new Vector3(inst.transform.localPosition.x, 0, inst.transform.localPosition.z);
                 root.AddComponent<TeamPaint>();
                 if (p.key == "barrel") HazardBarrel(root);
+                if (p.key == "stop_sign") StopSignPlatesFlat(inst.transform);                                                                                                                                
                 PrefabUtility.SaveAsPrefabAsset(root, $"{Pref}/Z_{p.key}.prefab");
                 UnityEngine.Object.DestroyImmediate(root);
             }
@@ -366,11 +373,22 @@ namespace OpenZ.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        /// <summary>Critic N1: the plank gaps of the intact bridge decks showed the river as cyan hairlines. A thin dark wood
-        /// plate under the planks (deck height from raycasts on the bridge mesh, inside the rails) closes them.</summary>
+                                                                                                                                          
+                                                                                                                                         
+                                                                                                                                        
+                                                                                                                         
+        static void StopSignPlatesFlat(Transform model)
+        {
+            var flat = new Quaternion(-0.6935199f, 0.13794972f, 0.13794972f, 0.69351995f);
+            foreach (var t in model.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Stop_red_face" || t.name == "Stop_ivory_border" || t.name == "Stop_steel_edge") t.localRotation = flat;
+        }
+
+                                                                                                                              
+                                                                                                                          
         static string DeckUnderlays(Transform zroot)
         {
-            var mat = SaveMat(MatEnv, "M_DeckUnderlay", TeamMat(new Color(0.20f, 0.12f, 0.06f), null, false, 0, 0.05f));
+            var mat = (SpawnLv == "L01" || OzDesert.IsNew(SpawnLv) || OzVolcanic.IsCaldera(SpawnLv) || OzFrontier.Added(SpawnLv) || SpawnLv == "L20") ? AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_DeckUnderlay.mat") : SaveMat(MatEnv, "M_DeckUnderlay", TeamMat(new Color(0.20f, 0.12f, 0.06f), null, false, 0, 0.05f));
             int n = 0;
             foreach (var t in zroot.Cast<Transform>().ToList())
             {
@@ -404,8 +422,8 @@ namespace OpenZ.EditorTools
             return $"deck underlays: {n}";
         }
 
-        /// <summary>Bright red M12 barrels read as RED-team objects in neutral city blocks (critic N5): own material,
-        /// palette hue shifted to hazard yellow-orange (TeamLit _HueShift), everything else unchanged.</summary>
+                                                                                                                         
+                                                                                                                 
         public static void HazardBarrel(GameObject root)
         {
             foreach (var r in root.GetComponentsInChildren<Renderer>(true))
@@ -420,7 +438,7 @@ namespace OpenZ.EditorTools
                 }).ToArray();
         }
 
-        /// <summary>Zod city "rock" = dark concrete block (not a PRP_ root in props_vicecity, so rebuilt here like in Blender).</summary>
+                                                                                                                                          
         static void BuildCityBlock()
         {
             var root = new GameObject("Z_city_block");
@@ -447,7 +465,7 @@ namespace OpenZ.EditorTools
             UnityEngine.Object.DestroyImmediate(ban.GetComponent<Collider>());
             ban.transform.SetParent(root.transform, false); ban.transform.localScale = new Vector3(1.2f, 0.8f, 0.05f); ban.transform.localPosition = new Vector3(0.1f, 2.75f, 0);
             var bm = TeamMat(Color.white, null, false, 1, 0.2f); bm.SetFloat("_HueMin", 0); bm.SetFloat("_HueMax", 1); bm.SetFloat("_SatMin", 0); bm.SetFloat("_TeamRef", 0.9f);
-            ban.GetComponent<Renderer>().sharedMaterial = SaveMat(MatUnits, "flag_banner", bm);      // the whole banner is the owner colour
+            ban.GetComponent<Renderer>().sharedMaterial = SaveMat(MatUnits, "flag_banner", bm);                                             
             root.AddComponent<TeamPaint>();
             PrefabUtility.SaveAsPrefabAsset(root, $"{Pref}/Z_flag.prefab");
             UnityEngine.Object.DestroyImmediate(root);
@@ -509,7 +527,7 @@ namespace OpenZ.EditorTools
             Set("m_AdditionalLightsPerObjectLimit", p => p.intValue = 8);
             Set("m_MSAA", p => p.intValue = 4);
             Set("m_ColorGradingMode", p => p.intValue = 1);   // HDR grading
-            Set("m_ShadowDepthBias", p => p.floatValue = 0.5f);   // critic #7: thin robot shadows detached ("hovering")
+            Set("m_ShadowDepthBias", p => p.floatValue = 0.5f);                                                         
             Set("m_ShadowNormalBias", p => p.floatValue = 0.3f);
             so.ApplyModifiedPropertiesWithoutUndo();
             Directory.CreateDirectory($"{Root}/Settings");
@@ -524,11 +542,11 @@ namespace OpenZ.EditorTools
                 if (!prof.TryGet<T>(out var c)) { c = prof.Add<T>(true); c.name = typeof(T).Name; AssetDatabase.AddObjectToAsset(c, prof); }
                 c.active = true; return c;
             }
-            var mblur = Comp<MotionBlur>();
+            var mblur = Comp<MotionBlur>();                                                                                                               
             mblur.mode.Override(MotionBlurMode.CameraAndObjects); mblur.intensity.Override(0.3f); mblur.clamp.Override(0.04f); mblur.quality.Override(MotionBlurQuality.Medium);
             var bloom = Comp<Bloom>();          // only HDR effects glow: fireballs, muzzle flashes, lasers, lamps at night, water glints
             bloom.threshold.Override(1.1f); bloom.intensity.Override(0.8f); bloom.scatter.Override(0.7f); bloom.highQualityFiltering.Override(true);
-            var tm = Comp<Tonemapping>(); tm.mode.Override(TonemappingMode.ACES);   // critic #5: Neutral capped whites at ~208; None clipped the sand red channel (flat yellow). ACES +0.2 EV = Blender sand, whites 249
+            var tm = Comp<Tonemapping>(); tm.mode.Override(TonemappingMode.ACES);                                                                                                                                        
             var wb = Comp<WhiteBalance>(); wb.temperature.Override(0f); wb.tint.Override(4f);   // warmer, less olive
             var ca = Comp<ColorAdjustments>(); ca.saturation.Override(0f); ca.contrast.Override(5f); ca.postExposure.Override(0.2f);   // calibrated on the live Game view against blender_L02_red_fort
             var vg = Comp<Vignette>(); vg.intensity.Override(0.18f); vg.smoothness.Override(0.45f);
@@ -598,7 +616,7 @@ namespace OpenZ.EditorTools
             var own = new HashSet<string> { "M_L16_Ground", "M_Cliff_JungleRock", "M_Water_Swamp" };
             var foreign = AssetDatabase.LoadAllAssetsAtPath(model).OfType<Material>().Select(m => m.name)
                 .Concat(modelImp.GetExternalObjectMap().Keys.Where(k => k.type == typeof(Material)).Select(k => k.name))
-                .Distinct().Where(nm => !own.Contains(nm) && nm != "No Name").ToList();   // "No Name" = the importer's name for a mesh without a material (the walk collider)
+                .Distinct().Where(nm => !own.Contains(nm) && nm != "No Name").ToList();                                                                                       
             if (foreign.Count > 0)
             {
                 Debug.LogError("[OpenZ] L16: the model carries other materials (" + string.Join(", ", foreign) + "): nothing remapped. Its materials must be M_L16_Ground, M_Cliff_JungleRock, M_Water_Swamp.");
@@ -607,6 +625,31 @@ namespace OpenZ.EditorTools
             RemapEnvironmentOf("L16_environment");
         }
         [MenuItem("OpenZ/L16 Jungle/2 Build L16 Jungle Scene")] public static void BuildL16() => BuildLevel("L16");
+
+        /// <summary>Level 7 only: import settings of its ground picture and rock texture, then the materials of its environment model.
+        /// Same guard as level 16: a foreign material name would overwrite a tuned material of another level, so nothing is remapped then.</summary>
+        [MenuItem("OpenZ/L07 Volcanic/1 Imports and environment materials")]
+        public static string L07ImportsAndMaterials()
+        {
+            SetTexture($"{Tex}/L07_ground_paint.png", 8192, 16, TextureWrapMode.Clamp, false);
+            SetTexture($"{Tex}/L07_cliff_rock.png", 2048, 8, TextureWrapMode.Repeat, false);
+            AssetDatabase.SaveAssets();
+            string model = $"{Env}/L07_environment.fbx";
+            var modelImp = AssetImporter.GetAtPath(model) as ModelImporter;
+            if (modelImp == null) { Debug.LogError("[OpenZ] L07: missing " + model); return "missing " + model; }
+            var own = new HashSet<string> { "M_L07_Ground", "M_L07_PitBed", "M_Cliff_VolcanicRock" };
+            var foreign = AssetDatabase.LoadAllAssetsAtPath(model).OfType<Material>().Select(m => m.name)
+                .Concat(modelImp.GetExternalObjectMap().Keys.Where(k => k.type == typeof(Material)).Select(k => k.name))
+                .Distinct().Where(nm => !own.Contains(nm) && nm != "No Name").ToList();
+            if (foreign.Count > 0)
+            {
+                string why = "[OpenZ] L07: the model carries other materials (" + string.Join(", ", foreign) + "): nothing remapped. Its materials must be M_L07_Ground, M_L07_PitBed, M_Cliff_VolcanicRock.";
+                Debug.LogError(why); return why;
+            }
+            RemapEnvironmentOf("L07_environment");
+            return "L07 materials remapped";
+        }
+        [MenuItem("OpenZ/L07 Volcanic/2 Build L07 Volcanic Scene")] public static void BuildL07() => BuildLevel(OzVolcanic.Level);
         /// <summary>The level being built: Spawn reads it for the choices that differ per level.</summary>
         static string SpawnLv = "L02";
 
@@ -615,15 +658,17 @@ namespace OpenZ.EditorTools
 
         public static string BuildLevel(string lv)
         {
-            bool city = lv == "L17", jungle = lv == "L16";
+            OzCampaignMapGuard.Require(lv);
+            bool city = OzCity.Is(lv), jungle = lv == "L16" || OzFrontier.Grove(lv), volcanic = OzVolcanic.Is(lv), winter = OzWinter.Is(lv) || OzFrontier.Polar(lv);   // 1.6 kit l10_route (level 10 The Wall)
             SpawnLv = lv;
             var log = new System.Text.StringBuilder();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // environment: Blender FBX arrives rotated 180 deg around Y -> undo it and verify the tile markers
-            var envAsset = AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/{lv}_environment.fbx");
-            var env = (GameObject)PrefabUtility.InstantiatePrefab(envAsset);
+            bool region = OzFrontier.Added(lv), caldera = OzVolcanic.IsCaldera(lv);
+            var env = region ? FrontierRoot(lv) : caldera ? CalderaRoot(lv) :
+                (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>($"{Env}/{lv}_environment.fbx"));
             env.name = "Environment";
-            // pick the root yaw that puts the tile markers where the Zod grid says (0 with bakeAxisConversion, 180 was needed before)
+                                                                                                                                      
             float bestYaw = 0; float bestErr = float.MaxValue;
             foreach (float yawTry in new[] { 0f, 180f, 90f, 270f })
             {
@@ -655,30 +700,33 @@ namespace OpenZ.EditorTools
                     var mc = t.gameObject.GetComponent<MeshCollider>(); if (!mc) mc = t.gameObject.AddComponent<MeshCollider>();   // no ?? on Unity objects
                     mc.sharedMesh = t.GetComponent<MeshFilter>().sharedMesh;
                 }
-                if (t.name.StartsWith("WAT_")) foreach (var r in t.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
-                // the M12 dune backdrop loses its node rotation in the FBX and stands up as a 790 m wall: not used in Unity
+                if (t.name.StartsWith("WAT_") || t.name.StartsWith("OUT3_SeaWater")) foreach (var r in t.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+                // the map 12 dune backdrop loses its node rotation in the FBX and stands up as a 790 m wall: not used in Unity
                 if (t.name.StartsWith("DEC_Distant")) t.gameObject.SetActive(false);
             }
-            // skirt: sea (city) or sand (desert) far beyond the terrain edge so no void shows through border gaps (critic #2)
+                                                                                                                              
             var skirt = GameObject.CreatePrimitive(PrimitiveType.Plane); skirt.name = "SKIRT";
             UnityEngine.Object.DestroyImmediate(skirt.GetComponent<Collider>());
-            skirt.transform.position = new Vector3(0, city ? -1.7f : jungle ? -7f : -1.2f, 0);   // below the water surface / harbour + river beds inside the map
-            skirt.transform.localScale = new Vector3(240, 1, 240);                 // (was swallowed by the comment above: SKIRT stayed 10 x 10 m)
+            skirt.transform.position = new Vector3(0, city ? -1.7f : jungle ? -7f : volcanic ? -4f : winter ? -1.8f : -1.2f, 0);   // below the water surface / harbour + river beds inside the map
+            skirt.transform.localScale = new Vector3(240, 1, 240);                                                                                
             skirt.GetComponent<Renderer>().sharedMaterial = city ? AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_Water_Harbour.mat")
-                                                          : jungle ? SaveMat(MatEnv, "M_Skirt_Jungle", TeamMat(new Color(0.16f, 0.22f, 0.10f), null, false, 0, 0.05f))
-                                                                 : SaveMat(MatEnv, "M_Skirt_Sand", TeamMat(new Color(0.84f, 0.64f, 0.36f), null, false, 0, 0.05f));
+                                                          : region ? RequireCaldera<Material>("Materials/Env/" + (winter ? "M_Skirt_Snow.mat" : "M_Skirt_Jungle.mat"))
+                : jungle ? SaveMat(MatEnv, "M_Skirt_Jungle", TeamMat(new Color(0.16f, 0.22f, 0.10f), null, false, 0, 0.05f))
+                                                          : winter ? SaveMat(MatEnv, "M_Skirt_Snow", TeamMat(new Color(0.80f, 0.83f, 0.87f), null, false, 0, 0.1f)) : caldera ? AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_Skirt_Ash.mat")
+                                                            : volcanic ? SaveMat(MatEnv, "M_Skirt_Ash", TeamMat(new Color(0.11f, 0.095f, 0.09f), null, false, 0, 0.05f))
+                                                                 : (lv == "L01" || OzDesert.IsNew(lv)) ? AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_Skirt_Sand.mat") : SaveMat(MatEnv, "M_Skirt_Sand", TeamMat(new Color(0.84f, 0.64f, 0.36f), null, false, 0, 0.05f));
             skirt.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             // sun, sky, fog
             var sunGo = new GameObject("Sun"); var sun = sunGo.AddComponent<Light>();
             sun.type = LightType.Directional; sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.82f; sun.color = new Color(1f, 0.93f, 0.8f); sun.intensity = 2.2f;
             sunGo.AddComponent<UniversalAdditionalLightData>();
             RenderSettings.sun = sun;
-            RenderSettings.skybox = SkyMat();                                  // gradient sky (critic #2: flat grey through the L17 notch)
+            RenderSettings.skybox = SkyMat();                                                                                              
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear; RenderSettings.fogStartDistance = 220; RenderSettings.fogEndDistance = 760;
-            var dn = new GameObject("DayNight").AddComponent<DayNight>(); dn.sun = sun; dn.lampRoot = env.transform; dn.timeOfDay = 0.08f;
-            dn.warmth = city ? 0.35f : jungle ? 0.7f : 1f;   // the city reads cool grey, the desert warm (critic: city looked sandy)
+            var dn = new GameObject("DayNight").AddComponent<DayNight>(); dn.sun = sun; dn.lampRoot = env.transform; dn.timeOfDay = region ? OzFrontier.StartHour(lv) : caldera ? OzCaldera.StartHour(lv) : 0.08f;
+            dn.warmth = city ? 0.35f : jungle ? 0.7f : volcanic ? 0.85f : winter ? 0.3f : 1f;                                                                           
             var atmo = new GameObject("Atmosphere").AddComponent<Atmosphere>();
-            atmo.preset = city || jungle ? Atmosphere.Preset.City : Atmosphere.Preset.Desert; atmo.dayNight = dn; atmo.lampRoot = env.transform; atmo.level = lv;
+            atmo.preset = volcanic ? Atmosphere.Preset.Volcanic : winter ? Atmosphere.Preset.City : city || jungle ? Atmosphere.Preset.City : Atmosphere.Preset.Desert; atmo.dayNight = dn; atmo.lampRoot = env.transform; atmo.level = lv;
             atmo.groundMaterial = AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_{lv}_Ground.mat");
             var vol = new GameObject("PostFX").AddComponent<Volume>(); vol.isGlobal = true;
             vol.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Root}/Settings/OpenZ_PostFX.asset");
@@ -701,16 +749,17 @@ namespace OpenZ.EditorTools
                                      "bridge_desert_intact", "bridge_desert_destroyed", "bridge_city_intact", "bridge_city_destroyed",
                                      "bridge_desert_damaged", "bridge_city_damaged", "bridge_desert_chunks", "bridge_city_chunks",
                                      "bridge_jungle_intact", "bridge_jungle_damaged", "bridge_jungle_destroyed", "bridge_jungle_chunks",
+                                     "bridge_city_long_intact", "bridge_city_long_damaged", "bridge_city_long_destroyed", "bridge_city_long_chunks",   // 1.5 level 18: the 24 m city bridge family (kit level18_assets); a missing prefab is left out
                                      "bs01_grunt", "bs01_psycho", "bs01_tough", "bs01_sniper", "bs01_pyro", "bs01_laser", "bs01_electrobot" }
                                 .Select(Pf).Where(g => g).ToArray();
             var zin = zgo.AddComponent<PlayerInput>(); zin.game = zgame; zin.cam = rts;
             var zov = zgo.AddComponent<SelectionOverlay>(); zov.input = zin; zov.overlayMaterial = OverlayMat();
-            // Zod objects from the map, owner colours (player RED, CPU BLUE, neutral GREY)
+                                                                                           
             Physics.SyncTransforms();
             var zroot = new GameObject("ZodObjects").transform;
             Forts = map.objects.Where(f => f.kind.StartsWith("building:fort")).ToList();
             var counts = new Dictionary<string, int>();
-            var rng = new System.Random(lv.GetHashCode());
+            var rng = new System.Random(lv == "L01" ? 17001 : lv == "L03" ? 17003 : lv == "L04" ? 17004 : lv == "L20" ? 17020 : region ? 17000 + int.Parse(lv.Substring(1)) : caldera ? 17000 + lv[2] - 48 : lv.GetHashCode());
             foreach (var o in map.objects)
             {
                 var placed = Spawn(o, city, zroot, rng);
@@ -720,12 +769,29 @@ namespace OpenZ.EditorTools
             log.AppendLine(TowerGunSeat.SeatAll(zroot));                                            // tower_gun_fix: tower guns seated as in Play + edit-mode plinths
             log.AppendLine(DeckUnderlays(zroot));
             log.AppendLine(AntiClip(env.transform, zroot));
+            if (region)
+            {
+                log.AppendLine(OpenZRocks.BuildPillars(lv, zroot, env.transform.Find("COL_Terrain").GetComponent<Collider>()));
+                ValidateRegion(lv, zroot, zgame, counts, markersOk);
+            }
+            if (caldera)
+            {
+                log.AppendLine(OpenZRocks.BuildPillars(lv, zroot, env.transform.Find("COL_Terrain").GetComponent<Collider>()));
+                CheckCaldera(lv, zroot, zgame, counts, markersOk);
+            }
             log.AppendLine("markers " + (markersOk ? "OK" : "WRONG"));
             Directory.CreateDirectory($"{Root}/Scenes");
-            string sp = $"{Root}/Scenes/{lv}_{(city ? "CarPark" : jungle ? "Jungle" : "Desert")}.unity";
-            EditorSceneManager.SaveScene(scene, sp);
+            string sp = region ? $"{Root}/Scenes/{OzFrontier.SceneId(lv)}.unity" : $"{Root}/Scenes/{lv}_{(lv == "L01" ? "VirginSoldiers" : lv == "L03" ? "DeathValley" : lv == "L04" ? "DesertIslands" : lv == "L20" ? "Z" : OzCity.IsBridgeGame(lv) ? "BridgeGame" : city ? "CarPark" : jungle ? "Jungle" : volcanic ? "Volcanic" : winter ? OzWinter.SceneTail : "Desert")}.unity";
+            if (lv == "L01" || OzDesert.IsNew(lv) || lv == "L20")
+                CheckCampaignScene(lv, env, zroot, zgame, map, atmo, markersOk, log);
+            if (!EditorSceneManager.SaveScene(scene, sp)) throw new IOException("Failed to save " + sp);
             var list = EditorBuildSettings.scenes.ToList();
-            if (!list.Any(s => s.path == sp)) { list.Add(new EditorBuildSettingsScene(sp, true)); EditorBuildSettings.scenes = list.ToArray(); }
+            if (!list.Any(s => s.path == sp))
+            {
+                int index = (caldera || region) ? list.FindIndex(s => s.path.Contains("/L") && string.CompareOrdinal(Path.GetFileNameWithoutExtension(s.path), 0, lv, 0, 3) > 0) : OzDesert.IsNew(lv) ? list.FindIndex(s => s.path.EndsWith("/L07_Volcanic.unity", StringComparison.Ordinal) || (lv == "L03" && s.path.EndsWith("/L04_DesertIslands.unity", StringComparison.Ordinal))) : (lv != "L01" && lv != "L20") ? -1 : list.FindIndex(s => s.path.EndsWith(lv == "L01" ? "/L02_Desert.unity" : "/Intro.unity", StringComparison.Ordinal));
+                list.Insert(index < 0 ? list.Count : index, new EditorBuildSettingsScene(sp, true));
+                EditorBuildSettings.scenes = list.ToArray();
+            }
             Debug.Log(log.ToString());
             return log.ToString();
         }
@@ -758,6 +824,15 @@ namespace OpenZ.EditorTools
             string[] k = o.kind.Split(':'); string cat = k[0], type = k[1];
             Team team = TeamColors.Parse(o.owner);
             int w = 1, h = 1; string key = null; float yaw = 0; Vector3 scale = Vector3.one;
+            // The region renderer batches habitat props by model. Keep a real one-to-one
+            // socket for every placement so the scene guard can verify the original map.
+            if (OzFrontier.Added(SpawnLv) && cat=="map_item" && (type=="hut" || type.StartsWith("map_object")))
+            {
+                var socket = new GameObject($"{type}_{o.x}_{o.y}").transform;
+                socket.SetParent(parent,false);
+                socket.position=new Vector3(o.x*2+1, 0, -(o.y*2+1));
+                return 1;
+            }
             float teamYaw = team == Team.Red ? 0 : 180;          // units look toward the enemy (blue fort is north)
             switch (o.kind)
             {
@@ -772,9 +847,13 @@ namespace OpenZ.EditorTools
                 {
                     bool vert = type == "bridge_vert"; int len = 5 + (o.extra_links < 100 ? o.extra_links : 0);
                     w = vert ? 4 : len; h = vert ? len : 4;
-                    bool plank = SpawnLv == "L16";
-                    key = $"bridge_{(city ? "city" : plank ? "jungle" : "desert")}_{(o.health_percent <= 0 ? "destroyed" : "intact")}";
-                    float mw = city || plank ? 8f : 7.8f, ml = city ? 12f : plank ? 22f : 20.6f;
+                    bool plank = SpawnLv == "L16" || OzFrontier.Grove(SpawnLv);
+                    string bst = o.health_percent <= 0 ? "destroyed" : "intact";
+                                                                                                                                                                                                        
+                    bool longKit = OzBridgeKit.Long(SpawnLv, len) && Pf(OzBridgeKit.Key(SpawnLv, len, "intact")) && Pf(OzBridgeKit.Key(SpawnLv, len, "destroyed"));
+                    if (OzBridgeKit.Long(SpawnLv, len) && !longKit) Debug.LogError($"[OpenZ] {SpawnLv}: bridge at ({o.x},{o.y}) is {len} tiles long and the long city bridge family (Z_bridge_city_long_*, kit level18_assets) is not in: the 12 m model is stretched. Not a picture for the owner.");
+                    key = longKit ? OzBridgeKit.Key(SpawnLv, len, bst) : $"bridge_{(city ? "city" : plank ? "jungle" : "desert")}_{bst}";
+                    float mw = city || plank ? 8f : 7.8f, ml = longKit ? OzBridgeKit.LongModelLength : city ? 12f : plank ? 22f : 20.6f;
                     yaw = vert ? 0 : 90; scale = new Vector3((vert ? w : h) * 2 / mw, 1, (vert ? h : w) * 2 / ml);
                     team = Team.Neutral; break;
                 }
@@ -783,7 +862,7 @@ namespace OpenZ.EditorTools
             {
                 if (cat == "cannon") { key = type == "gun" ? "gun" : type; w = h = 2; yaw = teamYaw; }
                 else if (cat == "vehicle") { key = type; w = h = 2; yaw = team == Team.Neutral ? rng.Next(2) * 180 : teamYaw; }   // parked along the bays
-                else if (cat == "robot") { key = SpawnLv == "L16" && Pf("bs01_" + type) != null ? "bs01_" + type : type == "tough" ? "tough" : "robot"; }
+                else if (cat == "robot") { key = (SpawnLv == "L16" || SpawnLv == "L18" || SpawnLv == "L01" || OzDesert.IsNew(SpawnLv) || OzVolcanic.IsCaldera(SpawnLv) || OzFrontier.Added(SpawnLv) || SpawnLv == "L20") && Pf("bs01_" + type) != null ? "bs01_" + type : type == "tough" ? "tough" : "robot"; }   // 1.5 kit level18_start_robots: level 18 builds its start robots as the BS-01 prefabs too (was the old Z_robot model)
                 else if (type == "flag") key = "flag";
                 else if (type == "grenades") key = "grenades";
                 else if (type == "hut") key = "hut";
@@ -793,11 +872,16 @@ namespace OpenZ.EditorTools
                 {
                     int idx = int.Parse(new string(type.Where(char.IsDigit).ToArray()));
                     key = city ? (idx == 11 ? "barrel" : idx == 12 ? "crate" : idx == 13 ? "stop_sign" : "city_block")
+                               : OzWinter.Is(SpawnLv) ? null                         // 1.6 kit l10_route: level 10's pines come with its models kit (step U8); until then the spot stays empty, never a cactus
+                               : OzVolcanic.Is(SpawnLv) ? "rock_desert_2"                 // level 7: map objects 15 and 16 stand as plain markers until the DV2 crystal kit takes their place
                                : (idx >= 9 ? "rock_desert_2" : "cactus_" + (idx % 3));
                     yaw = rng.Next(360);
+                    if (key == "stop_sign") yaw = 0;                                   // 1.3 item 10: the sign's face (-z) looks at the RTS camera (south); the draw above stays, so every later prop keeps its old random yaw
                 }
             }
-            var prefab = key != null ? Pf(key) : null;
+            var prefab = key == "mtank" && SpawnLv == "L08"
+                ? AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Resources/OpenZ/MTank/Z_mtank.prefab")
+                : key != null ? Pf(key) : null;
             if (!prefab) { if (key != null) Debug.LogWarning("no prefab " + key); return 0; }
             // Zod anchor = top-left tile; rocks block only their bottom tile (1x3 sprite)
             int ty = type == "rock" ? o.y + 2 : o.y;
@@ -820,7 +904,7 @@ namespace OpenZ.EditorTools
                     {
                         // Zod rocks fill their tile: stretch both axes to 1.95 m (world-aligned, yaw is a multiple of 90) and stand taller
                         var ls = go.transform.localScale; bool swap = Mathf.Abs(Mathf.Sin(yaw * Mathf.Deg2Rad)) > 0.5f;
-                        float target = 1.75f * (0.9f + 0.1f * (float)rng.NextDouble());   // gaps between neighbours (critic #4)
+                        float target = 1.75f * (0.9f + 0.1f * (float)rng.NextDouble());                                         
                         float kx = target / b0.size.x, kz = target / b0.size.z;
                         float sx = swap ? kz : kx, sz = swap ? kx : kz;
                         go.transform.localScale = new Vector3(ls.x * sx, ls.y * Mathf.Max(kx, kz) * (1.0f + 0.2f * (float)rng.NextDouble()), ls.z * sz);
@@ -834,7 +918,7 @@ namespace OpenZ.EditorTools
                 Vector3 p = go.transform.position;
                 if (isBridge) p.y = city ? 0.05f : 0.06f;                           // deck just above the quay / abutment ground (never co-planar)
                 else if (onFort)
-                {   // on its tower top, scaled to the dome cap and seated into it (critic #13: plates overhung the domes)
+                {                                                                                                         
                     go.transform.localScale = scale * 0.72f;
                     p.y = FortRoofY(go, parent, o) - 0.35f; p.x = go.transform.position.x; p.z = go.transform.position.z;
                 }
@@ -843,7 +927,7 @@ namespace OpenZ.EditorTools
                     // sit on the LOWEST ground under the footprint: nothing floats; small items sink 3 cm
                     var (lo, hi) = FootprintGround(go);
                     if (smallItem && hi - lo > 0.6f) { go.transform.localScale *= 0.8f; (lo, hi) = FootprintGround(go); }
-                    p.y = type == "rock" ? lo + (hi - lo) * 0.35f - 0.03f : cat == "robot" ? lo - 0.08f : lo - (smallItem ? 0.03f : 0.01f);   // robots: feet on the ground (critic r7)
+                    p.y = type == "rock" ? lo + (hi - lo) * 0.35f - 0.03f : cat == "robot" ? lo - 0.08f : lo - (smallItem ? 0.03f : 0.01f);                                            
                 }
                 go.transform.position = p;
                 var tp = go.GetComponent<TeamPaint>(); if (tp) tp.Team = team;
@@ -921,11 +1005,14 @@ namespace OpenZ.EditorTools
             Bounds Shrink(Bounds b, float k) { b.extents *= k; return b; }
             string[] smallDec = { "Cactus", "lamp", "Barrel", "Supply_crate", "Solar", "water_tower", "bollard", "stop_sign" };
             // 1) small decorations: never on a steep slope (cut into the cliff), always seated on the lowest ground
+            // These FBXs were dressed against the final contact mesh. Preserve their local
+            // X-axis conversion and root heights, including the elevated desert outposts.
+            bool bakedProps = SpawnLv == "L01" || OzDesert.IsNew(SpawnLv) || OzVolcanic.IsCaldera(SpawnLv) || OzFrontier.Added(SpawnLv) || SpawnLv == "L20";
             int decSlope = 0, decSeated = 0, decMoved = 0;
             foreach (Transform d in env)
             {
                 if (!d.name.StartsWith("DEC_") || !d.gameObject.activeSelf) continue;
-                if (!smallDec.Any(k => d.name.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                if (bakedProps || !smallDec.Any(k => d.name.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
                 // test the BASE only (post / pole / trunk): arms and lamp heads may overhang slopes, quay walls or water
                 string nl = d.name.ToLowerInvariant();
                 float r = nl.Contains("bollard") || nl.Contains("lamp") || nl.Contains("stop_sign") ? 0.1f : nl.Contains("cactus") ? 0.2f : 0.3f;
@@ -947,15 +1034,16 @@ namespace OpenZ.EditorTools
                 var db = WorldBounds(d.gameObject); float dy = (lo - 0.02f) - db.min.y;
                 if (Mathf.Abs(dy) > 0.01f) { d.position += Vector3.up * dy; decSeated++; }
             }
-            // 1b) cacti always upright (critic #8), boulders rock-coloured with a natural tilt (critic #10), lamps face away from cliffs (#14)
+                                                                                                                                               
             var terCols = new List<MeshCollider>();
             foreach (var mf in env.GetComponentsInChildren<MeshFilter>())
-                if (mf.name.StartsWith("TER_")) { var mc = mf.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; terCols.Add(mc); }
+                if (!bakedProps && mf.name.StartsWith("TER_")) { var mc = mf.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; terCols.Add(mc); }
             Physics.SyncTransforms();
             var rngd = new System.Random(7); int decCliff = 0, lampMoved = 0, lampRemoved = 0, lampTurned = 0;
             foreach (Transform d in env)
             {
                 if (!d.name.StartsWith("DEC_") || !d.gameObject.activeSelf) continue;
+                if (bakedProps) continue;
                 string dn = d.name.ToLowerInvariant();
                 if (dn.Contains("cactus"))
                 {
@@ -974,7 +1062,7 @@ namespace OpenZ.EditorTools
                 }
                 if (dn.Contains("sea_worn_boulder"))
                 {
-                    // grey boulders on the brown city cliffs read as foreign objects (critic #10): same rock colour as the cliff
+                                                                                                                                 
                     foreach (var br in d.GetComponentsInChildren<Renderer>())
                         br.sharedMaterials = br.sharedMaterials.Select(m =>
                         {
@@ -988,6 +1076,7 @@ namespace OpenZ.EditorTools
                 }
                 if (dn.Contains("lamp") && !dn.Contains("glow"))
                 {
+                                                                                                                               
                     // overhangs the heightfield collider, so the head box is tested against the real TER_ meshes: 8 headings,
                     // downhill first; all blocked -> step 0.5 m away from the cliff (max 3 m), else remove
                     System.Func<bool> headHits = () =>
@@ -1050,7 +1139,7 @@ namespace OpenZ.EditorTools
             {
                 if (!d.name.StartsWith("DEC_") || !d.gameObject.activeSelf) continue;
                 var db = Shrink(WorldBounds(d.gameObject), 0.9f);
-                // bridges: strict (critic #1: rock clusters on the bank tiles jammed into the rails and abutments)
+                                                                                                                   
                 bool nearBridge = zroot.Cast<Transform>().Where(t => t.name.StartsWith("bridge_"))
                                        .Any(t => { var bb = WorldBounds(t.gameObject); bb.Expand(5.0f); return bb.Intersects(db); });   // Expand adds to the SIZE: 2.5 m per side (abutment cells)
                 if (nearBridge || objs.Any(o => o.b.Intersects(db))) { d.gameObject.SetActive(false); decRemoved++; }

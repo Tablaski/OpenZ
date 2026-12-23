@@ -3,25 +3,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// Version 1.1, items 331 + 332: one big falling body of physics against the rocks (OzRockSolid.All.cs). Put on a body when it is
-    /// made (a vehicle wreck piece or gun base piece, the flipped hull, a robot's ragdoll, a building's heavy chunk, a shuttle piece, the
-    /// radar dish), only when its longest side is at least <see cref="BigM"/> and a rock lies within its reach (else nothing is added, no
-    /// cost). It:
-    /// <list type="bullet">
-    /// <item>lets the body's colliders meet the rock colliders (OzRockSolid.Include: they include the rock layer and win the pair) and
-    /// keeps the push out of a rock gentle (<see cref="MaxPushOut"/> m/s);</item>
-    /// <item>switches the rocks round the body on while it moves (every 0.2 s, as far as it can go before the next look), so they are off
-    /// again soon after it rests;</item>
-    /// <item>a collider born deep inside a rock (more than <see cref="DeepStart"/>: a wreck against a rock's overhang) ignores that rock
-    /// until the two are apart, so it is never thrown out of it; a shallow one is eased out at that gentle speed;</item>
-    /// <item>when the body rests (the code that made it makes it kinematic) it notes the rocks it touches and whether it lies ON a rock (then that code
-    /// pops it away with a puff at the end instead of sinking it through the rock), and its colliders stop including the rock layer;</item>
-    /// <item>when a rock it rests on or leans against goes (the stump replaces the pillar, or the rules remove the rock), it wakes and
-    /// falls again (a robot's frozen body drops onto what is under it now), then rests again.</item>
-    /// </list>
-    /// View only.
-    /// </summary>
+                 
+                                                                                                                                      
+                                                                                                                                          
+                                                                                                                                          
+                  
+                            
+                                                                                                                                       
+                                                                                  
+                                                                                                                                          
+                                         
+                                                                                                                                         
+                                                                                                                         
+                                                                                                                                                        
+                                                                                                                                            
+                                                                                                                                       
+                                                                                                     
+               
+                  
+                  
     [DefaultExecutionOrder(-35)]
     public sealed class OzRockBody : MonoBehaviour
     {
@@ -32,14 +32,14 @@ namespace OpenZ
         public static float BigM = 1f;
         /// <summary>A body is only made solid against rocks whose middle lies within this distance (m) of where it is made.</summary>
         public static readonly float[] ReachM = { 22f, 14f, 30f, 26f, 30f, 26f };
-        /// <summary>On: every big body gets its rock watch, also one made far from any rock (it may slide or roll a long way down a
-        /// slope; away from rocks the watch only looks up the rock grid every 0.2 s while it moves and switches nothing on). Off: only
-        /// bodies with a rock within <see cref="ReachM"/> (or their throw's range) of where they are made.</summary>
+                                                                                                                                    
+                                                                                                                                       
+                                                                                                                     
         public static bool EveryBigBody = true;
         /// <summary>The fastest push out of a rock (m/s), a start deeper than this (m) ignores the rock until apart, the touch skin at rest (m).</summary>
         public static float MaxPushOut = 3f, DeepStart = 0.6f, TouchSkin = 0.06f;
-        /// <summary>A start deeper than <see cref="DeepStart"/> but no deeper than this (m) is set out of the rock before its first step
-        /// (along the shortest way out, never downward); only a deeper one ignores the rock until apart.</summary>
+                                                                                                                                         
+                                                                                                                   
         public static float DeepMoveM = 1.5f;
 
         // ------------------------------------------------------------------ statistics (Play check), per kind
@@ -408,7 +408,7 @@ namespace OpenZ
 
         internal static void CountPop(GameObject go) { var b = go ? go.GetComponent<OzRockBody>() : null; if (b && !b.popped) { b.popped = true; Popped[(int)b.kind]++; } }
 
-        /// <summary>DebrisAudit: this resting body is held by a rock (on it or against it): not "frozen in the air", leave it.</summary>
+                                                                                                                                         
         public static bool RestsOnRock(Rigidbody body)
         {
             var b = body ? body.GetComponentInParent<OzRockBody>() : null;

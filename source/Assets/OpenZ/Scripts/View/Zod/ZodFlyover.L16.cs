@@ -1,23 +1,25 @@
-// OpenZ (GPL-3.0)
-// The jungle gets its own shot list (it flew the Desert's before: ZodShotList.For answered the Desert list to every level but the Car Park):
-//   1 dawn_swamp        sunrise over the north-east pool and the lost pyramid; a parrot flock crosses the lens
-//   2 rim_fall_parrots  the north-west pool as a postcard, the rim fall at its far end; parrots come out over the fall and pass the lens
-//   3 pool_glide        low over that pool: a crocodile swims through the frame (nose, eyes, V wake)
-//   4 crocs             THE OWNER'S BEAT: the cut to the crocodiles on the smaller robot's word, the jaws snap
-//   5 enemy_fort        the mission line: low along the middle road to the enemy fort, a flag in the foreground
-//   6 our_base_home     our fort, easing into the start camera (the hand-back has no jump)
-// hard cuts or one short dip, cuts on the line breaks. New here, and switched on by this list only:
-//  - CUT ANCHORS. A shot may say where the cut INTO it belongs: on a word of the briefing line (cutWord: at the word, at the start of
-//    its subtitle cue, or at the start of the next cue) or on a cue by its number. The crocodile cut must land on the word, whatever the
-//    final recording's times are; a list without anchors (Desert, Car Park) is planned exactly as before.
-//  - THE QUIET OPENING and THE ROOM OF THE LAST SHOT. On the other levels the name-plate joke gives the flight 7 s before the first
-//    word. The two robots hold this briefing, so there is no joke (the joke corrects the commander's plate): a list that asks for
-//    `open` seconds between the window opening and the first word gets them INSTEAD of the joke (QuietOpening; the announcer's
-//    briefing line fits into them as on the other levels), and `lastMin` seconds for its last shot; the whole briefing never gets
-//    longer than `maxTotal` (the opening gives way first). ZodBriefing.StartPerf asks QuietOpening and BriefingRoom once each.
-//  - ZodBriefing.StartLinePlaying: true while the announcer's start line plays (the stage ducks its bird sounds under it).
-//  - The animals of the shots (the swimmer, the flock at the lens) are staged by OzL16BriefingStage, which reads CineShown / CinePoseAt.
-// Play checks: ZodFlyover.Status(), ZodFlyover.LastPlan, ZodShotList.LastRoom, the menu OpenZ/Checks/L16 briefing flyover (Play mode).
+                                                                                                                                     
+                                                                                                
+                                                                                                                                             
+                                                                                                               
+                                                                                                                                         
+                                                                                                     
+                                                                                                               
+                                                                                                                
+                                                                                           
+                                                                                                                                  
+                                                                                                    
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                          
+                                                                                                                                    
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                               
+                                                                                                                           
+                                                                                                                                         
+                                                                                                                                       
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -61,10 +63,10 @@ namespace OpenZ
         /// <summary>The whole briefing, window open to hand-back, never gets longer than this through `open` (0 = no limit).</summary>
         public float maxTotal;
 
-        /// <summary>L16 jungle, 208 x 256 m. Enemy (blue) fort at the top (104, -30), ours (red) at the bottom (104, -229), the middle road
-        /// between them with a flag at (99, -77). Swamp pools: north-west (x 49..65, z -8..-56, water at -1.25 m, the rim fall at its north
-        /// end) and north-east (x 176..203, z -10..-52, water at -1.58 m, the lost pyramid in it). Sun at the 0.935 start: heading 116.6 deg.
-        /// Every pose below was flown off-line over the level's height data and placement list before it came into the game.</summary>
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                              
+                                                                                                                                       
         public static ZodShotList L16 = new ZodShotList
         {
             level = "L16",
@@ -72,6 +74,7 @@ namespace OpenZ
             open = 0.8f, lastMin = 2.0f, maxTotal = 24f,
             shots = new[]
             {
+                                                                                                                                            
                 // talk in the window: the sunrise, the postcard pool, the canyon from high up, the chase seen from FAR, our fort. The close
                 // chase lives only in the window (its last shot). Cuts: on the word 'holiday', on line 4 ('Hey, ...'), on line 5 ('What
                 // about THAT?!': the chase is not shown before it is talked about), on 'Is' (the pause after 'THAT?!').
@@ -93,12 +96,14 @@ namespace OpenZ
                 new ZodCineShotDef { name = "pool_chase_high", subject = ZodCineSubject.Free, seconds = 1.7f, camA = new Vector3(80f, 24f, -31f),
                     camB = new Vector3(79.7f, 23.3f, -34f), lookA = new Vector3(57.4f, -1.2f, -37.5f), lookB = new Vector3(57.4f, -1.2f, -40f),
                     fovA = 40f, fovB = 40f, floor = 2f, cutWord = "what", cutAt = 1, cutCue = 5 },
+                                                                                                                                       
                 //    pool), one slow glide; the cut on 'Is' (the window cuts to the close chase at the same moment); it runs on while the
                 //    small robot finishes his line.
                 new ZodCineShotDef { name = "swamp_filler_high", subject = ZodCineSubject.Free, seconds = 2.0f, camA = new Vector3(205f, 40f, -88f),
                     camB = new Vector3(201f, 38f, -83f), lookA = new Vector3(186f, -1.6f, -36f), lookB = new Vector3(184f, -1.6f, -32f),
                     fovA = 40f, fovB = 40f, floor = 2f, cutWord = "is" },
                 // 6. Our fort from behind and above the south rim, craning up into the start camera of the level; the cut only in the
+                                                                                                                           
                 new ZodCineShotDef { name = "our_base_home", subject = ZodCineSubject.OwnBaseHome, seconds = 2.0f, yawA = 6f, pitchA = 38f,
                     distA = 74f, fovA = 30f, aimUp = 3f, ease = ZodCineEase.InOut, cutWord = "watch" },
             }
@@ -143,7 +148,7 @@ namespace OpenZ
             return l.ToArray();
         }
 
-        /// <summary>The spoken part of a subtitle cue ("Alan: What ..." -> " What ...").</summary>
+                                                                                                   
         static string Said(string cue)
         {
             if (string.IsNullOrEmpty(cue)) return "";
@@ -308,7 +313,7 @@ namespace OpenZ
         public static float HandYaw = 0.55f, HandPitch = 0.45f, HandRoll = 0.6f, HandShift = 0.05f, HandTremble = 0.12f,
             CrashLens = 0.55f, CrashIn = 0.09f, CrashOut = 0.14f, CrashAim = 0.85f, CrashLead = 0.20f, CrashHold = 0.28f, ShutterGain = 0.8f;
         public static string ShutterEvent = "ui_camera_jump";
-        /// <summary>Checks: crash zooms begun in this Play session.</summary>
+                                                                              
         public static int CrashZooms;
         float crashPrev, l16PoolDur = 4.6f; int crashLastIn = -1;
 

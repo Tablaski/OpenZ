@@ -1,20 +1,23 @@
-// OpenZ/PyroTongues: the upright ground-fire tongues and embers of our earlier projects, ported line for line.
-//  * every tongue = a quad rooted in the ground, spanning camera-right (flattened to the ground plane) x world-up, so it can
-//    never flatten into a screen point; its own life cycle fract(seed + t speed .52), height mix(1.1, 3.6) x (.66 + .34 sin),
-//    sway, feathered tongue body, base glow, flicker, and the yellow HDR core (12, 8.2, .48) that blooms;
-//  * embers (kind 1): small rising sparks (.2 + .5 l + 1.55 l^2 up, shrinking .12 -> .035);
-//  * alpha-composited orange body (THREE.NormalBlending, unpremultiplied: SrcAlpha, OneMinusSrcAlpha), double sided.
-// colours mapped through _LegacyToUrp rows (tools/color_fit.py, tongue layer), URP fog.
-// Day glow: _CoreGain multiplies the hot core (1 = the legacy value, kept at night). By day OpenZPyroFire raises it, so the
-// core passes the day bloom threshold and blooms like the stream. The extra heat starts a little above the root, so the
-// flat cut where a tongue meets the ground is not turned into a bright bar.
-// MOTION BLUR option (global _OZFxSmear, x > 0 = on): a tongue is drawn out sideways by its own sway and thinned by the same
-// share (_Smear x the global shutter), and it fades out and in where its cycle starts over instead of jumping.
-// FLAME VARIETY: a share of the tongues (_BookShare, picked per tongue by its seed, so it never changes) is drawn from one of
-// four looping flame flipbooks (_Books: four books of 8 x 8 frames side by side, one grey heat channel) through the same
-// colour ramp, each with its own start frame, speed, mirror, width and a small lean; the other tongues are the drawn tongue
-// as before. The hot core of both is a little lower than it was (_CoreTrim, _BookCore), and every tongue fades softly
-// into the ground at its root.
+                                                                                                                               
+                                                                                                               
+                                                                                                                             
+                                                                                                                              
+                                                                                                          
+                                                                                            
+                                                                                                                     
+                                                                                                                                           
+                                                                                                                                                          
+                                                                                        
+                                                                                                                            
+                                                                                                                        
+                                                                            
+                                                                                                                             
+                                                                                                               
+                                                                                                                              
+                                                                                                                         
+                                                                                                                            
+                                                                                                                      
+                               
 Shader "OpenZ/PyroTongues"
 {
     Properties
@@ -36,24 +39,14 @@ Shader "OpenZ/PyroTongues"
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent+40" "RenderPipeline"="UniversalPipeline" "IgnoreProjector"="True" "PreviewType"="Plane" }
-        Pass
-        {
-            Name "PyroTongues"
-            Tags { "LightMode"="UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
-            ZWrite Off
-            ZTest LEqual
-            Cull Off
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex vert
-            #pragma fragment frag
-            #pragma multi_compile_fog
+        // 1.5 kit smoke_fog_r3: the program below is shared (HLSLINCLUDE) by the forward pass (render states and pragmas as before, after it)
+        // and the OzFxDist pass (this material's cover and eye depth for the fog pass: Shaders/OzFxDist.hlsl, View/OzSmokeFog.cs)
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _LegacyToUrpR, _LegacyToUrpG, _LegacyToUrpB;
+                float4 _Books_TexelSize;
                 float _Gain;
                 float _CoreGain;
                 float _Smear;
@@ -76,7 +69,7 @@ Shader "OpenZ/PyroTongues"
                 float2 uv : TEXCOORD0;
                 float4 v : TEXCOORD1;         // kind, life, seed, fade
                 float fog : TEXCOORD2;
-                float4 b : TEXCOORD3;         // flipbook: book (0 = the drawn tongue, 1..4), frame 0..64, mirror, 0
+                float4 b : TEXCOORD3;         // flipbook: book (0 = the drawn tongue, 1..4), frame 0..64, mirror, distant flame blend
             };
 
 
@@ -90,7 +83,7 @@ Shader "OpenZ/PyroTongues"
                 float2 pf = i.d1.zw;
                 float hs = i.d2.x, ss = i.d2.y;
                 float uTime = _OZPyroTime;
-                // uRight: the camera's right axis, flattened to the ground plane (onBeforeRender)
+                // uRight: the camera's right axis, flattened to the ground plane (napalm-ground.js onBeforeRender)
                 float3 uRight = UNITY_MATRIX_V[0].xyz; uRight.y = 0.0; uRight = normalize(uRight + float3(1e-5, 0.0, 0.0));
                 float life = frac(aSeed + uTime * aSpeed * 0.52);
                 float height = lerp(1.1, 3.6, frac(aSeed * 13.73)) * (0.66 + 0.34 * sin(life * 3.14159265)) * pf.y * hs;
@@ -128,6 +121,11 @@ Shader "OpenZ/PyroTongues"
                 o.uv = uv;
                 o.v = float4(aKind, life, aSeed, pf.x * thin);
                 o.b = float4(book, frac(aSeed * 0.731 + uTime * _BookFps * (0.8 + 0.4 * frac(aSeed * 9.1)) / 64.0) * 64.0, step(0.5, frac(aSeed * 5.13)), 0.0);
+                // Compare angular size, independent of resolution and of the smoke
+                // pass target. Preserve the detailed profile for close flame cards.
+                float span = wide0 * abs(UNITY_MATRIX_P[1][1]) / max(0.001, abs(o.positionCS.w));
+                o.b.w = book > 0.5 ? 1.0 - smoothstep(0.0833, 0.23, span)
+                                    : 1.0 - smoothstep(0.0333, 0.0944, span);
                 o.fog = ComputeFogFactor(o.positionCS.z);
                 return o;
             }
@@ -135,21 +133,51 @@ Shader "OpenZ/PyroTongues"
             float3 ToUrp(float3 c) { return max(0.0, float3(dot(_LegacyToUrpR.xyz, c), dot(_LegacyToUrpG.xyz, c), dot(_LegacyToUrpB.xyz, c))) * _Gain; }
 
             // one frame of one book: cells of 128 x 256 in a 4096 x 2048 picture, frame 0 at the top left of its book
-            float BookHeat(float bk, float frame, float2 cuv)
+            float BookHeat(float bk, float frame, float2 cuv, float lod)
             {
                 float row = floor(frame / 8.0), colm = frame - row * 8.0;
                 float2 uv = float2((bk * 8.0 + colm + cuv.x) / 32.0, 1.0 - (row + 1.0 - cuv.y) / 8.0);
-                return SAMPLE_TEXTURE2D(_Books, sampler_Books, uv).r;
+                return SAMPLE_TEXTURE2D_LOD(_Books, sampler_Books, uv, lod).r;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
                 float vKind = i.v.x, vLife = i.v.y, vSeed = i.v.z, vFade = i.v.w;
+                float2 du = ddx(i.uv), dv = ddy(i.uv);
                 if (vKind > 0.5)
                 {
                     float r = length(i.uv - 0.5), ea = (1.0 - smoothstep(0.12, 0.5, r)) * (1.0 - vLife) * vFade;
                     if (ea < 0.012) discard;
                     return half4(MixFog(ToUrp(float3(1.8, 0.35, 0.008)), i.fog), ea);
+                }
+                // Let both flame profiles die out before the card cuts them off. Round the
+                // foot and feather it over at least a couple of screen pixels at RTS scale.
+                float2 px = abs(du) + abs(dv);
+                float edge = min(i.uv.x, 1.0 - i.uv.x);
+                float side = smoothstep(0.0, clamp(2.0 * px.x, 0.14, 0.30), edge);
+                float radial = 2.0 * i.uv.x - 1.0;
+                float heel = 0.085 * radial * radial;
+                float rise = max(_RootSoft * (i.b.x > 0.5 ? 2.0 : 1.0), clamp(2.2 * px.y, 0.14, 0.30));
+                float cover = side * smoothstep(heel, heel + rise, i.uv.y);
+                // At a distance the broad bases of books 2 and 4 merge into straight,
+                // bright wedges. Bend the fire with a rising eddy inside the card,
+                // and round the luminous core separately from the outer card fade.
+                float farMix = saturate(i.b.w);
+                float yFlow = saturate(i.uv.y);
+                float u = i.uv.x, sy = i.uv.y, radius = abs(radial);
+                [branch] if (farMix > 0.0)
+                {
+                    float phase = _OZPyroTime * (4.4 + 2.2 * vSeed) + vSeed * 37.17;
+                    float wave = sin(phase - 7.8 * yFlow);
+                    float eddy = sin(1.57 * phase - 12.6 * yFlow + 18.6 * vSeed + wave * 0.72);
+                    float bend = farMix * (wave + 0.39 * eddy) * (0.035 + 0.125 * yFlow);
+                    u += bend * (i.b.x > 0.5 ? 0.60 : 1.0);
+                    sy += farMix * (0.030 * eddy + 0.014 * wave);
+                    radius = abs(2.0 * u - 1.0);
+                    float foot = 0.009 + 0.13 * radius * radius + 0.072 * radius + 0.11 * eddy * (u - 0.5);
+                    float taper = 1.0 - smoothstep(0.68 - 0.30 * yFlow, 1.08 - 0.14 * yFlow, radius);
+                    float arch = side * smoothstep(foot, foot + max(rise, 0.158), yFlow) * taper;
+                    cover = lerp(cover, arch, farMix);
                 }
                 float3 bottom = float3(1.35, 0.35, 0.015);
                 float3 middle = float3(1.1, 0.12, 0.004);
@@ -157,22 +185,41 @@ Shader "OpenZ/PyroTongues"
                 if (i.b.x > 0.5)
                 {   // a flipbook tongue: two neighbouring frames blended, the heat through the same colours as the drawn tongue
                     float yb = i.uv.y;
-                    float2 cuv = float2(clamp(i.b.z > 0.5 ? 1.0 - i.uv.x : i.uv.x, 0.008, 0.992), clamp(yb, 0.004, 0.996));
+                    // Derive LOD from unwrapped card UVs. Keep both trilinear footprints in
+                    // this frame, including when a neighbouring atlas cell is white-hot.
+                    float2 cell = max(1.0, _Books_TexelSize.zw / float2(32.0, 8.0));
+                    float2 gx = du * cell, gy = dv * cell;
+                    float rho = clamp(sqrt(max(dot(gx, gx), dot(gy, gy))), 1.0, max(1.0, min(cell.x, cell.y) * 0.25));
+                    // Keep the narrow tips from snapping to an opaque yellow
+                    // outline. Use existing trilinear mips, including their footprint
+                    // in the atlas guard. Still only two reads per animated tongue.
+                    rho = max(rho, cell.x * (0.026 + 0.070 * farMix));
+                    float lod = log2(rho);
+                    float2 pad = min(0.5, rho / cell);
+                    float2 cuv = clamp(float2(i.b.z > 0.5 ? 1.0 - u : u, sy), pad, 1.0 - pad);
                     float f0 = floor(i.b.y), f1 = f0 + 1.0; if (f1 > 63.5) f1 = 0.0;
-                    float h = lerp(BookHeat(i.b.x - 1.0, f0, cuv), BookHeat(i.b.x - 1.0, f1, cuv), i.b.y - f0);
-                    float ab = smoothstep(0.02, 0.20, h) * smoothstep(0.0, max(_RootSoft * 2.0, 1e-4), yb) * (0.80 + 0.20 * sin(vSeed * 93.0 + vLife * 22.0));
+                    float h = lerp(BookHeat(i.b.x - 1.0, f0, cuv, lod), BookHeat(i.b.x - 1.0, f1, cuv, lod), i.b.y - f0);
+                    // Retain the heat gradient through the silhouette. Anchor a soft
+                    // volume under the changing atlas detail, waning as we approach.
+                    float lobe = exp2(-3.2 * radius * radius * (1.0 + yFlow));
+                    float hearth = exp2(-10.0 * (yb - 0.235) * (yb - 0.235)) * lobe;
+                    float density = lerp(h * (1.95 - 0.95 * h), hearth, 0.22 * farMix);
+                    float ab = density * cover * (1.0 - smoothstep(0.86, 1.0, yb)) * (0.80 + 0.20 * sin(vSeed * 93.0 + vLife * 22.0));
                     ab *= smoothstep(0.0, 0.10, vLife) * (1.0 - smoothstep(0.86, 1.0, vLife)) * vFade * 0.80;
-                    if (ab < 0.012) discard;
+                    if (ab < 0.003) discard;
                     float3 cb = lerp(top, middle, smoothstep(0.02, 0.14, h));
                     cb = lerp(cb, bottom, smoothstep(0.10, 0.32, h));
-                    float coreB = smoothstep(0.30, 0.70, h) * (1.0 - smoothstep(0.30, 0.98, yb));
+                    float hot = h * (1.48 - 0.40 * h) * (0.36 + 0.75 * lobe);
+                    float coreB = side * lerp(0.73 * h + 0.27 * smoothstep(0.30, 0.75, h),
+                        0.80 * hot + 0.20 * hearth, farMix) * (1.0 - smoothstep(0.25, 0.87, yb));
                     cb += float3(12.0, 8.2, 0.48) * (coreB * _BookCore * (1.0 + (_CoreGain - 1.0) * smoothstep(0.02, 0.22, yb)));
                     return half4(MixFog(ToUrp(cb * 1.12), i.fog), min(ab, 0.78));
                 }
+                // upright world-Y quad, feathered earlier-project tongue and warm cluster bloom
                 float2 q = float2(i.uv.x, 1.0 - i.uv.y);
                 float y = 1.0 - q.y;
-                float dx = abs(q.x - 0.5 + 0.07 * sin(vSeed * 43.0 + vLife * 17.0 + y * 12.0) * y * y);
-                float width = lerp(0.46, 0.12, pow(y, 0.85));
+                float dx = abs(u - 0.5 + 0.07 * sin(vSeed * 43.0 + vLife * 17.0 + y * 12.0) * y * y);
+                float width = lerp(0.46, 0.12, pow(abs(y), 0.85));
                 float body = 1.0 - smoothstep(width * 0.22, width + 0.30, dx);
                 float vertical = smoothstep(0.0, 0.06, y) * (1.0 - smoothstep(0.70, 1.0, y));
                 float2 bq = float2(dx, (y - 0.10) * 1.6);
@@ -184,15 +231,49 @@ Shader "OpenZ/PyroTongues"
                     float w = max(_OZFxSmear.z, 1e-3);
                     alpha *= smoothstep(0.0, w, vLife) * (1.0 - smoothstep(1.0 - w, 1.0, vLife));
                 }
-                alpha = min(alpha, 0.78) * smoothstep(0.0, max(_RootSoft, 1e-4), y);          // soft where the tongue meets the ground
+                alpha = min(alpha, 0.78) * cover;          // soft where the tongue meets the ground
                 if (alpha < 0.012) discard;
                 float3 col = lerp(bottom, middle, smoothstep(0.06, 0.50, y));
                 col = lerp(col, top, smoothstep(0.45, 0.95, y));
-                float core = exp(-dx * dx * 26.0) * (1.0 - smoothstep(0.05, 0.72, y));
+                float focus = lerp(26.0, 22.0 + 20.0 * yFlow, farMix);
+                float core = exp(-dx * dx * focus) * (1.0 - smoothstep(0.05, 0.72 + 0.07 * farMix, y));
                 col += float3(12.0, 8.2, 0.48) * (core * _CoreTrim * (1.0 + (_CoreGain - 1.0) * smoothstep(0.02, 0.22, y)));
                 // unpremultiplied warm HDR: only the yellow inner core crosses the bloom threshold
                 return half4(MixFog(ToUrp(col * 1.12), i.fog), alpha);
             }
+            ENDHLSL
+
+        Pass
+        {
+            Name "PyroTongues"
+            Tags { "LightMode"="UniversalForward" }
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
+            ZTest LEqual
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_fog
+            ENDHLSL
+        }
+
+        Pass
+        {   // 1.5 kit smoke_fog_r3: cover + eye depth for the fog pass (no colour of the picture is written here)
+            Name "OzFxDist"
+            Tags { "LightMode"="OzFxDist" }
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest Always           // the scene depth test is in OzFxDistOut (the target has no depth buffer)
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment OzFxDistFrag
+            #include "Assets/OpenZ/Shaders/OzFxDist.hlsl"
+            half4 OzFxDistFrag(Varyings i) : SV_Target { half4 pix = frag(i); return OzFxDistOut(pix, i.positionCS, 0.0); }   // straight alpha: the rgb is a colour, not light
             ENDHLSL
         }
     }

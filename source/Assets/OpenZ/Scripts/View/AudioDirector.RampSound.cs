@@ -3,10 +3,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// part-way into its clip (with a short fade-in, no click), and a fade-out of a one-shot that is still playing (a ramp that has stopped
-    /// moving stops its hydraulic). Everything else of the voice is the event's own (bus, level, 3D, pool, sound log). Nothing else uses them.
-    /// </summary>
+                 
+                                                                                                                                          
+                                                                                                                                            
+                                                                                                                                               
+                  
     public partial class AudioDirector
     {
         /// <summary>A started one-shot: its pool slot, start time and event id (the slot may be reused later: checked before every use).</summary>
@@ -15,7 +16,7 @@ namespace OpenZ
         sealed class RampFade { public Voice v; public float start, target, speed; }
         readonly List<RampFade> rampFades = new List<RampFade>();
         int rampFadeFrame = -1;
-        /// <summary>Proof: one-shots started part-way in, fades out begun / finished.</summary>
+                                                                                                
         public static int RampSkips, RampFadeOuts, RampFadeDone;
 
         /// <summary>Fire, starting `skip` seconds into the clip (clip seconds) with a fade-in of `fadeIn` seconds.</summary>

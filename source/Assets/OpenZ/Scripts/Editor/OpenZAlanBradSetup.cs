@@ -7,20 +7,21 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-    /// <summary>
-    ///  - 1 Reimport models: the import settings below on both FBX + their textures.
-    ///  - 2 Build materials + prefabs: URP Lit materials (Models/ZodBoys/Materials), one Animator controller per robot (one state per
-    ///    clip, state name = clip name, default = the reference pose), and Resources/OpenZ/Zod/Boys/ZodAlan + ZodBrad: the rig, the
-    ///    MOUTH / EYES nodes under the Head bone, the rocket-fuel can FUEL_CAN in the left hand (HAND_L, off by default) and a second
-    ///    can FUEL_CAN_R in the right hand socket (HAND_R, off by default). ZodStage loads these prefabs (the grunts are the fallback).
-    ///  - 3 Check: prefabs, states, nodes, materials, heights, the jaw direction and Alan's mouth curves; PASS / FAIL per item.
-    ///  - Play: briefing line / victory outro / hold the front shot / save its frames / log status (Play mode).
-    /// Import settings (ZodBoysImport): scale 1 + convert units (the robots come in at 2.34 m and 2.92 m), Generic rig with its own
-    /// avatar, no materials from the FBX (the prefab assigns them), all transforms kept (MOUTH / EYES / HAND_* / FUEL_CAN), the takes as
-    /// clips (Loop Time on Idle / Talk / HandsClasped / ArmsCrossed / Nervous, Drink once), root motion baked into the pose.
-    /// Textures: BaseColor sRGB, Normal as a normal map, MetallicSmoothness linear (metallic RGB, smoothness A), 2048.
-    /// Brad only: the model is scaled to his 2.92 m (BradScale) and his base colour gets a gain at import (BradBaseColorGain).
-    /// </summary>
+                 
+                                                                                                                                     
+                                                                                     
+                                                                                                                                      
+                                                                                                                                    
+                                                                                                                                      
+                                                                                                                                        
+                                                                                                                                
+                                                                                                                
+                                                                                                                                    
+                                                                                                                                         
+                                                                                                                             
+                                                                                                                       
+                                                                                                                               
+                  
     public static class OpenZAlanBradSetup
     {
         public const string Dir = "Assets/OpenZ/Models/ZodBoys", TexDir = Dir + "/Textures", MatDir = Dir + "/Materials";
@@ -153,7 +154,7 @@ namespace OpenZ.EditorTools
                          $"{r.name}: {rd.name} materials {string.Join(", ", rd.sharedMaterials.Select(m => m ? m.name : "NULL"))}");
                 foreach (var c in ctrl ? ctrl.animationClips : new AnimationClip[0])
                     Line(c.isLooping == Looping.Contains(c.name), $"{r.name}: clip {c.name} {c.length:F2} s loop {c.isLooping}");
-                // height on the reference pose + the jaw direction (a point in front of the hinge must drop for +X)
+                                                                                                                    
                 var go = Object.Instantiate(p);
                 try
                 {
@@ -226,8 +227,8 @@ namespace OpenZ.EditorTools
         /// <summary>Brad's file is 2.879 m tall (the second head is squatter); he is imported at his 2.92 m so he stands as tall
         /// on screen as before and the eye line of the front shot still fits.</summary>
         const float BradScale = 2.92f / 2.879f;
-        /// <summary>Gain on Brad's base colour in linear light: his red plates measured darker than his reference under the stage
-        /// lights (and darker than Alan's texture); 1.2 brings their mean red to the reference. The file itself stays as delivered.</summary>
+                                                                                                                                  
+                                                                                                                                              
         const float BradBaseColorGain = 1.2f;
         public override uint GetVersion() => 2;                                                             // raise when a number above changes: the cached imports are redone
 

@@ -12,7 +12,15 @@ namespace OpenZ
         {
             float wait = VehicleDeathSync.Delay(game ? game : ZGame.I, e, v.Obj);
             if (wait <= 0.015f) return false;
-            StartCoroutine(VehicleDeathSync.After(wait, () => { if (r != null) CrewDies(r); }));
+            // Keep a rider in an open seat until the impact the player sees.
+            // Driver-exit and sniper kills still remove the rider immediately.
+            r.breakPending = r.visible && r.crew && !v.Obj.IsShuttle;
+            StartCoroutine(VehicleDeathSync.After(wait, () =>
+            {
+                if(r==null)return;
+                r.breakPending=false;
+                CrewDies(r);
+            }));
             return true;
         }
     }

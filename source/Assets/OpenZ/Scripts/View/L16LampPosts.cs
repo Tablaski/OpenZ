@@ -2,13 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// the 15 posts stand in the scene as lamp props (DEC_Service_lamp_L16_&lt;id&gt;, the service lamp of level 2), so the night
-    /// lights find them by name like every lamp prop: warm spot at dusk, out at dawn, knocked over by a vehicle or a blast with
-    /// their sounds. The one thing a prop does not get from the night lights is the small obstacle robots step round (only posts
-    /// added from the level's list get it): this component gives each of the level's posts that same obstacle, once, at the start.
-    /// View only. Play check: Registered.
-    /// </summary>
+                 
+                                                                                                                              
+                                                                                                                                  
+                                                                                                                                
+                                                                                                                                 
+                                                                                                                                   
+                                          
+                  
     public sealed class L16LampPosts : MonoBehaviour
     {
         public const string NamePart = "_L16_";

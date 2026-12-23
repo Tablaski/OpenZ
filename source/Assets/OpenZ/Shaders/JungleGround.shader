@@ -1,11 +1,11 @@
-// OpenZ/JungleGround: the level 16 ground. Not one painted picture: three weight maps say which ground kind owns a place
-// (8 points per metre), ten repeating layer pictures (160 points per metre, height in the fourth channel) are mixed for
-// every screen point. Where two kinds meet, the one that stands higher at that point wins (grass ends as single tufts over
-// rock, pebbles show through bank mud), so no border is a cross-fade band. Steep faces get the cliff rock laid on from the
-// side. Each layer is read twice (the second copy turned 37 degrees, chosen in patches) against a visible repeat.
-// Far away (a screen point covers more than _FarPx.y metres) the layers are replaced by the picture baked from them.
-// Keeps the ground's shared parts: crater cut and crater patch, rain wetness, the night include, fog, depth passes.
-// Everything is laid on by world position (x east, z north, y up), so any terrain mesh and the crater patches can use it.
+                                                                                                                         
+                                                                                                                        
+                                                                                                                           
+                                                                                                                           
+                                                                                                                  
+                                                                                                                     
+                                                                                                                    
+                                                                                                                          
 Shader "OpenZ/JungleGround"
 {
     Properties
@@ -113,6 +113,8 @@ Shader "OpenZ/JungleGround"
             TEXTURE2D(_SplatA); SAMPLER(sampler_SplatA);
             TEXTURE2D(_SplatB); TEXTURE2D(_SplatC);
             TEXTURE2D(_GroundNoise); SAMPLER(sampler_GroundNoise);
+            #define OZ_CLOUD_SAMPLER sampler_GroundNoise                               // cloud_shadows (1.5): the cloud picture is read with the noise picture's sampler (Repeat, trilinear): no new sampler slot
+            #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
             TEXTURE2D(_OzCraterDecal); SAMPLER(sampler_OzCraterDecal);
             TEXTURE2D(_RoadStuds); SAMPLER(sampler_point_clamp);
             TEXTURE2D(_CrackMask);                                                  // road wear (read with sampler_linear_clamp)
@@ -183,7 +185,7 @@ Shader "OpenZ/JungleGround"
                 float2 i = floor(p), f = frac(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
                 return lerp(lerp(OZJHash(i), OZJHash(i + float2(1, 0)), f.x), lerp(OZJHash(i + float2(0, 1)), OZJHash(i + float2(1, 1)), f.x), f.y);
             }
-            // the level light and the tone curve of the game shift the approved colours: this brings the stored colour back
+                                                                                                                            
             half3 OZJCal(half3 cs) { half l = dot(cs, half3(0.299, 0.587, 0.114)); return max(lerp((half3)l, cs, (half)_LookCal.a) * (half3)_LookCal.rgb, (half3)0); }
             half3 OZJMood(float2 xz)
             {
@@ -334,18 +336,19 @@ Shader "OpenZ/JungleGround"
                     if (k == 0) grass += b; else if (k == 1) grass += 0.5 * b;                 // the patches belong to the grass (half on the grassy verge)
                 }
                 float binv = 1.0 / max(bs, 1e-5); c *= (half)binv; hc *= (half)binv; veg *= binv;
-                // the gravel paths (level 16): from the doors to the road. A gravel picture of its own (pebbles of mixed sizes on pale
-                // earth, 160 points per metre like the layers, read twice like them: the second copy turned 37 degrees, chosen in
-                // patches) is laid over the grass and the verge only (never water, rock, mud or road) where the path picture says so:
-                // the earth at the path's strength (the grass shows through the rest), its edge moved by the ground's own height (leafy,
-                // not a line), a ragged brownish bare-earth margin along it; each pebble shows where the picture's pebble density is above its rank (they
-                // thin out one by one into the grass), with its contact shadow; the big stones only at the thin edge. No ruts, no
-                // specks. Fades out with distance like the road wear (the far picture has no paths). Globals from OzL16GravelTracks.cs;
-                // amount 0 = none (every other level). Where a path meets a road (the join picture, OzL16GravelJoins.cs; its amount 0 =
-                // none) the gravel and its pale earth spill over the road's edge in a ragged fan: on the asphalt of a mouth the join
-                // picture's R and G stand for the path picture (thick at the edge, thinner to its end where the road's own grain breaks
-                // it up, a few loose pebbles beyond it, never the big stones), the mouth is a little denser on both sides of the edge (no
-                // straight line there), and the road's studs are taken off across it (OZJStuds).
+                                                                                                                                       
+                                                                                                                                  
+                                                                                                                                      
+                                                                                                                                         
+                                                                                                                                                          
+                                                                                                                                  
+                                                                                                                                                     
+                                                                                                                                   
+                                                                                                                                        
+                                                                                                                                     
+                                                                                                                                        
+                                                                                                                                          
+                                                                                                 
                 [branch] if (_OzTrackRule.x > 0.001)
                 {
                     float tpx = max(length(dpx), length(dpy));                                  // ground metres per screen point
@@ -429,6 +432,18 @@ Shader "OpenZ/JungleGround"
                 half field = SAMPLE_TEXTURE2D_LOD(_LeafyMask, sampler_linear_clamp, guv, 0).r * (half)_CalmAmt.w;         // 1 = inside a grass field
                 half fld = field * (half)_FieldRule.x;
                 far *= (half)1 - (half)smoothstep(_FieldRule.y, _FieldRule.z, field) * (half)step(0.001, _FieldRule.x);   // the far picture has no fields: the layers at every distance there (no pop)
+                [branch] if (_OzTrackRule.x > 0.001 && far > 0.001)                          // 1.5 FAILS A7 (kit factory_path_zoom_r3): the far picture has no gravel paths either: the layers at every distance on a path, its margin and its mouth (level 16 only)
+                {
+                    float2 tuvF = float2(P.x / (2.0 * _MapTiles.x), 1.0 + P.z / (2.0 * _MapTiles.y));   // the path pictures' place, as in OZJLayers
+                    half3 tkF = SAMPLE_TEXTURE2D_LOD(_OzTrackMask, sampler_linear_clamp, tuvF, 0).rgb;   // R path, G pebbles, B margin
+                    half onF = max(tkF.r, max(tkF.g, tkF.b));
+                    [branch] if (_OzJoinRule.x > 0.001)
+                    {
+                        half4 jnF = SAMPLE_TEXTURE2D_LOD(_OzJoinMask, sampler_linear_clamp, tuvF, 0);   // a mouth: R spill, G pebbles, A its zone on the asphalt
+                        onF = max(onF, max(jnF.r, max(jnF.g, jnF.a)));
+                    }
+                    far *= (half)1 - (half)smoothstep(0.03, 0.25, onF);                    // the switch sits in the path's own faint outer fringe (no line)
+                }
                 half3 mood = OZJMood(P.xz);
                 float2 gdx = ddx(guv) * _CalmRule.w, gdy = ddy(guv) * _CalmRule.w;
                 [branch] if (_CalmAmt.z > 0.01)                                               // calm grass far away: the far picture read softer inside the grass
@@ -490,6 +505,7 @@ Shader "OpenZ/JungleGround"
                 inputData.shadowMask = half4(1, 1, 1, 1);
                 half4 c = UniversalFragmentPBR(inputData, s);
                 c.rgb = OZNightEnvFix(c.rgb, inputData, s, 0);                          // ground = environment class
+                c.rgb += OZCloudSunLit(P, inputData.shadowCoord, (half3)inputData.normalWS, albedo, (half)1);   // cloud_shadows (1.5): the cloud's share of the direct sun (OzCloudShadow.hlsl; 0 = no cloud)
                 if (_OzWetness > 0.001 || _OzLowPuddle.x > 0.001)                           // wet sheen, puddle reflections, drop ripples (the low grass's and the paths' puddles outlast the damp)
                     c.rgb += OZWetSheen(P, (half3)inputData.normalWS, (half3)inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV, inputData.shadowCoord, ozWetP, ozPxm);
                 c.rgb = MixFog(c.rgb, ComputeFogFactor(TransformWorldToHClip(P).z));         // fog factor per pixel

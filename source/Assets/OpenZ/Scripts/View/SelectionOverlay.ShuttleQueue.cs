@@ -4,34 +4,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// K410 (rule DV125, the shuttle flies the whole Shift queue): the route drawing of a selected shuttle with two points or more (on top of
-    /// K387's route from the ship in the sky, View/SelectionOverlay.ShuttleRoute.cs, which still draws every one-point route).
-    /// <list type="bullet">
-    /// <item>THE POINTS: the route the ship still has to fly (its middle points left, ZObject.ShuttleViaX / Y, then its goal) and, while Shift
-    /// is held, the Shift points after it (input.Pending: what the click will send, View/OzShuttleQueueInput.cs).</item>
-    /// <item>EVERY MIDDLE POINT IN THE AIR: drawn as a point up at the cruise height over its ground spot (the height the route leaves the
-    /// ship at while it cruises: ZWorld.ShuttleCruiseM - RouteGapM over the drawn ground there; held over what stands there with the ship's
-    /// clearance grid), with a small ring on the ground right under it and a faint drop of small dots between the two (so the player sees
-    /// the place that was clicked and that the ship passes over it up there).</item>
-    /// <item>THE LEGS: from the ship to the first middle point and between middle points LEVEL at the cruise height (a take-off or a climb:
-    /// first flat under the ship, then an eased climb to the cruise height, shrinking with the ship's own climb; held over trees, rocks and
-    /// buildings and never into the hull, as K387's legs); only the LAST leg comes down, smoothly, to the goal on the ground (K387's glide:
-    /// level out of the last middle point, sinking ever faster, into the goal at a gentle angle; it never rises on the way down).</item>
-    /// <item>THE LOOK: K387's dots (evenly spaced on screen, sized by distance, the b14 night dimming); the route still to fly in the path
-    /// look, the Shift points in the queued look; the goal's order ring (or the queued ring) on the last point only. The ship's landing mark
-    /// (K256g2 / K401) takes its landing look only in the final descent (it never comes down at a middle point).</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                                              
+                                                                                                                               
+                            
+                                                                                                                                               
+                                                                                                                         
+                                                                                                                                           
+                                                                                                                                            
+                                                                                                                                          
+                                                                                     
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                         
+                                                                                                                                           
+                                                                                                                                             
+                                                                                                                        
+               
+                  
     public partial class SelectionOverlay
     {
         /// <summary>The middle points' marks: the point in the air (r), the ring on the ground (r), the drop's dots (r) and their step (m), the
         /// drop's ends kept clear (m under the point, over the ground).</summary>
         public static float MidDotR = 0.26f, MidRingR = 0.45f, DropDotR = 0.05f, DropStepM = 0.9f, DropTopM = 0.6f, DropFootM = 0.5f;
 
-        /// <summary>Proof (K410): the last frame's middle points in the air, their ground spots (seated), the last point (seated + its dots'
-        /// lift); the largest step of a level leg off the straight line between its ends where nothing lifted it (m); frames drawn; the number
-        /// of route points and of middle points in the last frame; the drop dots drawn in the last frame.</summary>
+                                                                                                                                             
+                                                                                                                                               
+                                                                                                                    
         public static readonly List<Vector3> QueueAirPts = new List<Vector3>(), QueueGroundPts = new List<Vector3>();
         public static Vector3 QueueLastPt;
         public static float QueueLevelDevMaxM;
@@ -176,7 +176,7 @@ namespace OpenZ
             RoutePts.AddRange(legBuf); RouteLegEnds.Add(RoutePts.Count - 1); RouteLegsNow++;
         }
 
-        /// <summary>Proof (K410): the counters back to their start.</summary>
+                                                                              
         public static void ShuttleQueueReset() { QueueFrames = 0; QueueLevelDevMaxM = 0f; }
     }
 }

@@ -3,10 +3,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// The crane's rifle shots (sim DV31) leave the hatch driver's muzzle (BoardingView) and never jolt
-    /// the crane's hull (UnitView.OnFire).
-    /// </summary>
+                 
+                                                                                                                                   
+                                                                                                                                    
+                                           
+                  
     public partial class UnitView
     {
         bool CraneMuzzle(out Vector3 p)

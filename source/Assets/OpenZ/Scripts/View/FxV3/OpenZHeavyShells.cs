@@ -5,28 +5,33 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-    /// <summary>
-    /// VIEW ONLY: the sim's missile (damage, radius, the
-    /// explode time) is untouched; the shell flies the same ballistic arc over the same real time the old projectile used
-    /// (OpenZFxPlayer.RealFlight(delay, gameSpeed), g = OpenZFxCatalog.GravityOf(Cannon) = 9.8, v0 = (to - from) / T +
-    /// g T / 2 up: OpenZFxPlayer.Launch's formula), so it lands on the sim's blast frame.
-    /// <list type="bullet">
-    /// <item>Who: the howitzer cannon (LegacyMatch.Launch, type "howitzer"; before this it drew OpenZFxCatalog's Cannon shell at
-    /// bodyScale 1 = a 0.45 m FX_Shell) and the fort's big gun (FortGunView.LaunchShell: a 0.92 m capsule). Both impacts:
-    /// LegacyMatch.MissileBlast (the sim's MissileExploded, howitzer / DV7 fort gun) and FortGunView.Impact (cosmetic shells).</item>
-    /// <item><see cref="HowitzerLength"/><see cref="FortLength"/>
-    /// shell), dark gunmetal with a hot rim (FxLit), a white-hot base glow (FxAdditive flame mesh, HDR), a LEG halo, a small
-    /// orange point light that lights the ground under it, a heat-shimmer quad behind it (OpenZ/HeatDistort) and a thick
-    /// continuous smoke trail emitted by DISTANCE (overlapping puffs every .4 x their size, like the rocket trail).</item>
-    /// <item>Whistle: sd_shell_whistle_a / _b (1.33 s, Resources/OpenZ/Audio/Sfx) on a 3D source that rides the shell from the
-    /// apex, timed so the whistle ENDS on the impact (started part-way for short flights), pitch falling 1.05 -> .9.</item>
-    /// <item>Muzzle: OpenZFxPlayer muzzle + a big launch flash with ground light, a ring of bore smoke, a forward blast cloud,
-    /// pitch), camera shake by distance.</item>
-    /// <item>Impact (on top of the table blast, LegacyMatch.HowitzerShell unchanged): crater (ScorchDecals explosion + contact
-    /// mark), stone debris (FxManager.Breakup), dust ring + dark column, sparks, flash light + ground light, a deep thump
-    /// On water: a big splash instead of crater and dust.</item>
-    /// </list>
-    /// </summary>
+                 
+                                                                                                                           
+                                                                                                                             
+                                                                                                                        
+                                                                                                                             
+                                                                                                                          
+                                                                                                                       
+                                                                                          
+                            
+                                                                                                                                 
+                                                                                                                          
+                                                                                                                                      
+                                                                                                                                             
+                                                                                                                             
+                                                                                                                         
+                                                                                                                           
+                                                                                                                               
+                                                                                                                            
+                                                                                                                               
+                                                                                                                                     
+                                                
+                                                                                                                               
+                                                                                                                          
+                                                                                                                                         
+                                                                 
+               
+                  
     [DefaultExecutionOrder(60)]
     public sealed class OpenZHeavyShells : MonoBehaviour
     {
@@ -35,7 +40,7 @@ namespace OpenZ
 
         // shell look
         public static float HowitzerLength = 2.4f, FortLength = 2.2f;                 // m (FX_Shell is 0.45 m long, 0.19 m wide)
-        public static float GlowGain = 1.4f, HaloSize = 1.3f, LightIntensity = 3.2f, LightRange = 9f;
+        public static float GlowGain = 1.4f, HaloSize = 1.3f, LightIntensity = 3.2f, LightRange = 9f;                                                                                                          
         public static float ShimmerStrength = 0.012f, ShimmerSize = 3.2f;
         public static float SmokeSize = 1.65f, SmokeLife = 3.2f, SmokeAlpha = 0.6f, SmokeSpacing = 0.28f;   // wide, soft puffs that overlap into one column
         public static Color SmokeDark = new Color(0.26f, 0.255f, 0.25f), SmokeGrey = new Color(0.44f, 0.43f, 0.42f);   // trail puffs: dark to mid grey, never pale, still seen at night
@@ -44,29 +49,31 @@ namespace OpenZ
         public static float WhistleVolume = 0.9f, WhistleMinFlight = 0.45f;
         // muzzle
         public static float MuzzleFlashK = 2.4f, MuzzleGroundLight = 1.8f, MuzzleRingRadius = 9f, MuzzleRingSeconds = 0.38f, MuzzleShake = 0.3f;
+        public static float SoftRingInner = 0.76f, SoftRingOpacity = 0.33f;                             // the fort gun's soft ring: its band is the outer 24 % of the radius, peak opacity a third
+        static readonly Vector4 SoftRingTone = new Vector4(0.62f, 0.6f, 0.56f, 1f);                     // pale smoke
         // impact
         public static float CraterRadius = 3.4f, ImpactShake = 1.0f, ImpactShakeRange = 75f, ImpactLight = 26f;
 
         sealed class Shell
         {
-            public bool active, fort, whistled; public Vector3 p0, v0, pos, prev; public float g, T, age, smokeRem, emberT, whistleAt = -1f;
+            public bool active, fort, whistled, firstPerson; public Vector3 p0, v0, pos, prev; public float g, T, age, smokeRem, emberT, whistleAt = -1f;
             public Action<Vector3> onLand; public AudioSource src; public Light light;
         }
-        sealed class Ring { public bool active; public Vector3 c; public float age, life, r1; public Material mat; public GameObject go; }
+        sealed class Ring { public bool active, soft; public Vector3 c; public float age, life, r1; public Material mat; public GameObject go; public MeshFilter mf; }
 
         readonly List<Shell> shells = new List<Shell>();
         readonly List<Ring> rings = new List<Ring>();
         readonly List<AudioSource> whistles = new List<AudioSource>();
         readonly List<Light> lights = new List<Light>();
-        Mesh shellMesh, sphere, ringMesh, fortMesh, howitzerMesh; Vector3 nose = Vector3.forward; float shellLen = 0.45f;
+        Mesh shellMesh, sphere, ringMesh, softRingMesh, fortMesh, howitzerMesh; Vector3 nose = Vector3.forward; float shellLen = 0.45f;
         Material bodyMat, bandMat, baseMat, hotMat, shimmerMat, ringShaderMat; AudioClip[] whistleClips;
-        /// <summary>
-        /// and the howitzer, 4-6 variations each picked without repeats): recorded takes (Resources/OpenZ/Audio/Sfx, a crescendo that ends on
-        /// </summary>
+                                                                                                                                                 
+                                                                                                                                              
+                                                                                                                                       
         public static readonly string[] BankIncomingFort = { "oz_incoming_fort_a", "oz_incoming_fort_b", "oz_incoming_fort_c", "oz_incoming_fort_d", "oz_incoming_fort_e" };
         public static readonly string[] BankIncomingHowitzer = { "oz_incoming_howitzer_a", "oz_incoming_howitzer_b", "oz_incoming_howitzer_c", "oz_incoming_howitzer_d", "oz_incoming_howitzer_e" };
         AudioClip[] fortWhistles, howitzerWhistles; readonly List<int> fortBag = new List<int>(), howBag = new List<int>(); int fortLast = -1, howLast = -1;
-        /// <summary>Stats (Play proof): heavy whistles started per bank.</summary>
+                                                                                   
         public static int FortWhistles, HowitzerWhistles;
         static AudioClip[] LoadBank(string[] names)
         {
@@ -142,7 +149,7 @@ namespace OpenZ
             whistleClips = new[] { Resources.Load<AudioClip>("OpenZ/Audio/Sfx/sd_shell_whistle_a"), Resources.Load<AudioClip>("OpenZ/Audio/Sfx/sd_shell_whistle_b") };
             if (!whistleClips[0] && !whistleClips[1]) Debug.LogWarning("[OpenZ] heavy shells: sd_shell_whistle_a/_b missing in Resources/OpenZ/Audio/Sfx (no whistle)");
             fortWhistles = LoadBank(BankIncomingFort); howitzerWhistles = LoadBank(BankIncomingHowitzer);
-            ringMesh = FlatRing(64, 0.7f);
+            ringMesh = FlatRing(64, 0.7f); softRingMesh = SoftRing(64, 8, SoftRingInner);
         }
 
         void OnDestroy()
@@ -189,26 +196,27 @@ namespace OpenZ
         // ================================================================================================ API
         /// <summary>A howitzer shot through LegacyMatch.Launch (CombatView MissileFired): muzzle blast + the heavy shell on the
         /// sim's delay. Returns false when off (the caller then draws the old projectile).</summary>
-        public static bool Launch(Vector3 from, Vector3 to, float simDelay, bool fort)
+        public static bool Launch(Vector3 from, Vector3 to, float simDelay, bool fort,bool firstPerson=false)
         {
             if (!Enabled || !Ensure()) return false;
             float T = OpenZFxPlayer.RealFlight(simDelay, ZGame.I ? ZGame.I.gameSpeed : 1f);
             float g = OpenZFxCatalog.GravityOf(FxWeapon.Cannon);
-            g = ShotClearance.LiftGravity(from, to, T, g, 0.6f);
+            g = ShotClearance.LiftGravity(from, to, T, g, 0.6f);                                     // bundle_fort_cannon_feel (6) (7): over the bank / out of the tower over the fort
             g = OzAirShots.LobGravity(from, to, T, g);                                                // K337: a shell at the flying shuttle: its lob under the ceiling (View/OzAirShots.cs)
             var v0 = (to - from) / T; v0.y += g * T * 0.5f;
-            MuzzleBlast(from, v0, fort, true);
-            return Fly(from, v0, g, T, fort, null);
+            if(firstPerson) OzFpsView.Discharge(OpenZFxPlayer.I,from,v0,true);
+            else MuzzleBlast(from, v0, fort, true);
+            return Fly(from,v0,g,T,fort,null,firstPerson);
         }
 
         /// <summary>Flies a heavy shell p0 + v0 t - g t^2 / 2 for T real seconds (game-paused aware); onLand(p) at the end.</summary>
-        public static bool Fly(Vector3 from, Vector3 v0, float g, float T, bool fort, Action<Vector3> onLand)
+        public static bool Fly(Vector3 from, Vector3 v0, float g, float T, bool fort, Action<Vector3> onLand,bool firstPerson=false)
         {
             if (!Enabled || !Ensure() || I.shellMesh == null) return false;
             Shell s = null;
             foreach (var x in I.shells) if (!x.active) { s = x; break; }
             if (s == null) { if (I.shells.Count >= 12) return false; s = new Shell(); I.shells.Add(s); }
-            s.active = true; s.fort = fort; s.p0 = s.pos = s.prev = from; s.v0 = v0; s.g = g; s.T = Mathf.Max(0.05f, T); s.age = 0f;
+            s.firstPerson=firstPerson; s.active = true; s.fort = fort; s.p0 = s.pos = s.prev = from; s.v0 = v0; s.g = g; s.T = Mathf.Max(0.05f, T); s.age = 0f;
             s.smokeRem = 0f; s.emberT = 0f; s.whistled = false; s.whistleAt = -1f; s.onLand = onLand; s.src = null;
             s.light = I.TakeLight();
             return true;
@@ -225,26 +233,26 @@ namespace OpenZ
             {
                 if (flash) { z.Muzzle(muzzle, dir, FxWeapon.Cannon); z.LaunchFlash(muzzle + dir * 0.45f, dir, MuzzleFlashK, MuzzleGroundLight); }
                 var right = Vector3.Cross(Vector3.up, dir); right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
-                var up = Vector3.Cross(dir, right).normalized; var smoke = OpenZFxCatalog.M12Smoke.color;
+                var up = Vector3.Cross(dir, right).normalized; var smoke = OpenZFxCatalog.TrailColor;   // 1.5 pass 6a: forward blast cloud grey (was M12Smoke pale)
                 var c = muzzle + dir * 0.7f;
                 for (int i = 0; i < 18; i++)
                 {
                     float a = i * Mathf.PI * 2f / 18 + UnityEngine.Random.Range(-0.1f, 0.1f);
                     var radial = right * Mathf.Cos(a) + up * Mathf.Sin(a);
-                    z.EmitChannel("leg_smoke", c + radial * 0.3f, radial * UnityEngine.Random.Range(3.4f, 4.6f) + dir * UnityEngine.Random.Range(0.8f, 1.6f),
-                        UnityEngine.Random.Range(1.2f, 1.7f), UnityEngine.Random.Range(0.7f, 0.95f), smoke, 0.78f);
+                    z.EmitChannel("m12_smoke_ring", c + radial * 0.3f, radial * UnityEngine.Random.Range(3.4f, 4.6f) + dir * UnityEngine.Random.Range(0.8f, 1.6f),   // 1.5 pass 5: lit flipbook ring (was leg_smoke)
+                        UnityEngine.Random.Range(1.2f, 1.7f), UnityEngine.Random.Range(0.7f, 0.95f), OpenZFxCatalog.RingSmoke, 0.78f);
                 }
                 for (int j = 0; j < 6; j++)
-                    z.EmitChannel("m12_smoke", muzzle + dir * (0.9f + j * 0.6f), dir * UnityEngine.Random.Range(3f, 6f) + UnityEngine.Random.insideUnitSphere * 0.5f,
+                    z.EmitChannel(OpenZFxCatalog.TrailCh, muzzle + dir * (0.9f + j * 0.6f), dir * UnityEngine.Random.Range(3f, 6f) + UnityEngine.Random.insideUnitSphere * 0.5f,
                         UnityEngine.Random.Range(0.9f, 1.4f), UnityEngine.Random.Range(0.9f, 1.3f), smoke, OpenZFxCatalog.M12Smoke.alpha);
                 // shock ring + dust kick: on the ground under a field gun, on the roof plate under the fort gun
                 float gy = z.SurfaceY(muzzle);
                 float baseY = fort ? muzzle.y - 1.3f : gy;
                 bool nearGround = muzzle.y - gy < 4f;
-                I.AddRing(new Vector3(muzzle.x + dir.x * 1.2f, baseY + 0.25f, muzzle.z + dir.z * 1.2f), MuzzleRingRadius * (fort ? 1.2f : 1f), MuzzleRingSeconds);
+                I.AddRing(new Vector3(muzzle.x + dir.x * 1.2f, baseY + 0.25f, muzzle.z + dir.z * 1.2f), MuzzleRingRadius * (fort ? 1.2f : 1f), MuzzleRingSeconds, fort);
                 if (nearGround && !z.WetAt(muzzle))
                 {
-                    var dust = ZGame.I != null && ZGame.I.level == "L17" ? new Color(0.62f, 0.57f, 0.52f) : OpenZFxCatalog.M12Dust.color;
+                    var dust = OzCity.Here ? new Color(0.62f, 0.57f, 0.52f) : OzVolcanic.Dust(OpenZFxCatalog.M12Dust.color);
                     for (int k = 0; k < 16; k++)
                     {
                         float a = k * Mathf.PI * 2f / 16 + UnityEngine.Random.Range(-0.12f, 0.12f);
@@ -265,24 +273,24 @@ namespace OpenZ
         {
             if (!Enabled || !Ensure()) return;
             var z = OpenZFxPlayer.I; var fx = FxManager.I; var au = CombatAudio.I;
-            float k = fort ? FortImpactK : 1f;
+            float k = fort ? FortImpactK : 1f;                                                       // bundle_fort_cannon_feel (3): 1.15 -> 1.45 (bigger crater, dust, debris)
             int kick = 0;                                                                            // 1 = the landing kicked the camera, -1 = refused (not in view, the pause, the switches), 0 = no effect shake to ask
             float gy = z ? z.SurfaceY(at) : (ZGame.I ? ZGame.I.GroundY(at.x, at.z) : at.y);
             var ground = new Vector3(at.x, gy, at.z);
             bool wet = z && z.WetAt(ground);
             if (wet)
             {
-                z.Splash(ground, 1.8f * k); z.Ripple(ground, 1.4f * k);
+                if (OzLava.SurfaceAt(ground, out _) || !OzWaterBlast.Blast(z, ground, 2.0f * k, 0.1f)) { z.Splash(ground, 1.8f * k); z.Ripple(ground, 1.4f * k); }   // 1.5 kit water_blast_r6 (A16): the heavy shell's second, taller column and wider crests a beat after the table blast; no 6.5 / 8.4 m flat rings
             }
             else
             {
-                CraterField.OnBlast(ground, 1.65f * k, FxBlastKind.HeavyShell);
+                CraterField.OnBlast(ground, 1.65f * k, FxBlastKind.HeavyShell);                  // task_deformable_terrain (option, chance, filter inside)
                 ScorchDecals.Add(ground, CraterRadius * k, ScorchKind.Explosion);
                 ScorchDecals.Add(ground, CraterRadius * 0.45f * k, ScorchKind.Contact);
                 fx?.Breakup(ground + Vector3.up * 0.4f, "stone", 2.6f * k, 14, 1.15f);
                 if (z)
                 {
-                    var dust = ZGame.I != null && ZGame.I.level == "L17" ? new Color(0.62f, 0.57f, 0.52f) : OpenZFxCatalog.M12Dust.color;
+                    var dust = OzCity.Here ? new Color(0.62f, 0.57f, 0.52f) : OzVolcanic.Dust(OpenZFxCatalog.M12Dust.color);
                     for (int i = 0; i < 18; i++)
                     {
                         float a = i * Mathf.PI * 2f / 18 + UnityEngine.Random.Range(-0.1f, 0.1f);
@@ -307,10 +315,10 @@ namespace OpenZ
                 if (z.Shake != null) kick = z.Shake.Kick(ground, fort ? OpenZFxCatalog.ShakeFortImpactPx : OpenZFxCatalog.ShakeHowitzerImpactPx, fort ? "fort_impact" : "howitzer_impact") ? 1 : -1;   // one kick per landing, in view
             }
             au?.PlayPitched("heavy", ground, LegacyMatch.GainHeavy * 0.8f, 0.08f, -1, 0.72f, LegacyMatch.BankHeavy);
-            I.ShakeAt(ground, ImpactShake * (fort ? FortShakeK : HowitzerShakeK), kick);
+            I.ShakeAt(ground, ImpactShake * (fort ? FortShakeK : HowitzerShakeK), kick);            // bundle_fort_cannon_feel (3): heavier, the main cannon most
         }
-        /// <summary>
-        /// </summary>
+                                                                                                                                              
+                                                                                                                                  
         public static float FortImpactK = 1.45f, FortShakeK = 1.9f, HowitzerShakeK = 1.9f, OffScreenShake = 0.2f;
 
         static bool OnScreenNow(Vector3 p)
@@ -319,9 +327,9 @@ namespace OpenZ
             var v = c.WorldToViewportPoint(p);
             return v.z > 0f && v.x > 0f && v.x < 1f && v.y > 0f && v.y < 1f;
         }
-        /// <summary>The camera's own short jitter for a landing. kick 1 = the landing's kick went through: the jitter is part of it
-        /// (not asked a second time against the pause); -1 = the kick was refused: in view nothing, off screen the subtle one as
-        /// before; 0 = no effect shake was asked: the old rule (asked on its own).</summary>
+                                                                                                                                    
+                                                                                                                                 
+                                                                                             
         void ShakeAt(Vector3 p, float amount, int kick = 0)
         {
             if (OpenZFortShockwave.ShakeScale <= 0f) return;
@@ -331,8 +339,8 @@ namespace OpenZ
             float f = Mathf.Pow(Mathf.Clamp01(1f - d / ImpactShakeRange), 1.5f);
             if (f * amount <= 0.02f) return;
             if (kick > 0) { rts.Shake(amount * f, p, "heavy_shell", true, true); return; }           // the second part of the landing's kick
-            if ((kick < 0 || !rts.Shake(amount * f, p, "heavy_shell")) && !OnScreenNow(p))
-                rts.Shake(amount * f * OffScreenShake, p, "heavy_shell_far", false);
+            if ((kick < 0 || !rts.Shake(amount * f, p, "heavy_shell")) && !OnScreenNow(p))          // task_camera_shake_check: OzShakeGate (on screen + cooldown)
+                rts.Shake(amount * f * OffScreenShake, p, "heavy_shell_far", false);                 // bundle_fort_cannon_feel (3): subtle when it lands off screen
         }
 
         // ================================================================================================ frame
@@ -363,6 +371,12 @@ namespace OpenZ
                 if (k >= 1f) { r.active = false; r.go.SetActive(false); continue; }
                 float rad = r.r1 * (1f - (1f - k) * (1f - k));
                 r.go.transform.position = r.c; r.go.transform.localScale = new Vector3(rad * 1.05f, 1f, rad * 1.05f);
+                if (r.soft)
+                {   // the fort gun: a soft puff of air, its softness is all in the mesh, so the shader's band covers it whole
+                    r.mat.SetVector("_RingCenter", r.c); r.mat.SetFloat("_RingRadius", rad * 2f);
+                    r.mat.SetFloat("_RingAlpha", SoftRingOpacity * (1f - Mathf.SmoothStep(0.15f, 1f, k)));
+                    continue;
+                }
                 r.mat.SetVector("_RingCenter", r.c); r.mat.SetFloat("_RingRadius", rad);
                 r.mat.SetVector("_Color", new Vector4(1f, 0.8f, 0.55f, 1f) * (3.5f * (1f - k) * (1f - k)));
             }
@@ -370,7 +384,8 @@ namespace OpenZ
 
         void Draw(Shell s, Vector3 dir, Quaternion camRot)
         {
-            float len = s.fort ? FortLength : HowitzerLength, scale = len / shellLen;
+            float close=s.firstPerson ? OzFpsView.OrdnanceScale(s.p0,s.pos) : 1f;
+            float len = (s.fort ? FortLength : HowitzerLength)*close, scale = len / shellLen;
             var rot = Quaternion.FromToRotation(nose, dir);
             var model = Modelled ? (s.fort ? fortMesh : howitzerMesh) : null;
             if (model && bodyMat)
@@ -393,7 +408,7 @@ namespace OpenZ
                 z.DrawBlurTail(s.pos, bv, bw, OpenZFxCatalog.ShellBody.linear, 1f, false);
                 z.DrawBlurTail(tail, bv, bw * 0.8f, new Color(1f, 0.4f, 0.1f).linear, OzFxSmooth.TailTracerGain * 2f, true);
             }
-            if (shimmerMat && c)
+            if (shimmerMat && c && close>.62f)
             {
                 var sp = tail - dir * 1.2f;
                 Graphics.DrawMesh(OpenZFortShockwave.Quad(), Matrix4x4.TRS(sp, Quaternion.LookRotation(sp - c.transform.position, c.transform.up), Vector3.one * ShimmerSize), shimmerMat, 0, null, 0, null, ShadowCastingMode.Off, false);
@@ -401,15 +416,17 @@ namespace OpenZ
             if (s.light)
             {
                 s.light.transform.position = tail;
-                s.light.intensity = LightIntensity * (0.9f + 0.1f * Mathf.Sin(s.age * 40f));
+                s.light.intensity = close*LightIntensity * (0.9f + 0.1f * Mathf.Sin(s.age * 40f));
                 s.light.enabled = true;
             }
         }
 
         void Trail(Shell s, Vector3 dir, float dt, OpenZFxPlayer z)
         {
-            float len = s.fort ? FortLength : HowitzerLength;
-            float size = SmokeSize * (s.fort ? 1.1f : 1f);
+            float close=s.firstPerson ? OzFpsView.OrdnanceScale(s.p0,s.pos) : 1f;
+            if(close<.26f) return;
+            float len = (s.fort ? FortLength : HowitzerLength)*close;
+            float size = SmokeSize * (s.fort ? 1.1f : 1f)*close;
             float every = Mathf.Max(0.12f, size * SmokeSpacing);
             float seg = Vector3.Distance(s.prev, s.pos);
             s.smokeRem += seg;
@@ -440,7 +457,7 @@ namespace OpenZ
             if (s.whistleAt < 0f)
             {
                 if (vel.y > 0f && remaining > 0.5f * s.T) return;                               // still climbing: the whistle starts at the apex
-                var clip = NextWhistle(s.fort) ?? whistleClips[UnityEngine.Random.Range(0, 2)] ?? whistleClips[0] ?? whistleClips[1];
+                var clip = NextWhistle(s.fort) ?? whistleClips[UnityEngine.Random.Range(0, 2)] ?? whistleClips[0] ?? whistleClips[1];   // bundle_fort_cannon_feel (4)
                 if (!clip) { s.whistled = true; return; }
                 s.src = TakeWhistle(); if (!s.src) { s.whistled = true; return; }
                 s.src.clip = clip;
@@ -453,7 +470,7 @@ namespace OpenZ
             s.src.transform.position = s.pos;
             s.src.time = Mathf.Clamp(L - left, 0f, Mathf.Max(0f, L - 0.05f));
             s.src.pitch = 1.05f;
-            float take = CombatAudio.TakeGain.TryGetValue(s.src.clip.name, out var tg) ? tg : 1f;
+            float take = CombatAudio.TakeGain.TryGetValue(s.src.clip.name, out var tg) ? tg : 1f;           // bundle_fort_cannon_feel (4): takes evened
             s.src.volume = Mathf.Clamp01(WhistleVolume * ca.volume * CombatAudio.BusGain(CombatAudio.Bus.Weapons) * ca.ZoomGain * ca.DuckOf(CombatAudio.Bus.Weapons) * 2.6f * ca.LevelTrim(s.src.clip.name) * take);
             OzSoundLog.Add("CA", s.fort ? "fort_incoming" : "howitzer_incoming", s.src.clip.name, "PLAY whistle", s.src.volume, s.pos);
             s.src.Play();
@@ -503,7 +520,7 @@ namespace OpenZ
             return l2;
         }
 
-        void AddRing(Vector3 c, float r1, float life)
+        void AddRing(Vector3 c, float r1, float life, bool soft = false)
         {
             if (!ringShaderMat) return;
             Ring r = null;
@@ -515,11 +532,39 @@ namespace OpenZ
                 r.mat.SetFloat("_Shape", 4f); r.mat.SetFloat("_UseVertexColor", 0f); r.mat.SetFloat("_Opaqueness", 0f); r.mat.SetFloat("_Intensity", 1f);
                 r.mat.SetFloat("_BandInner", 0.82f); r.mat.SetFloat("_BandSides", 0f); r.mat.SetFloat("_BandProfile", 1f); r.mat.SetFloat("_RingAlpha", 1f);
                 r.go = new GameObject("HeavyShellRing"); r.go.transform.SetParent(transform, false);
-                r.go.AddComponent<MeshFilter>().sharedMesh = ringMesh;
+                r.mf = r.go.AddComponent<MeshFilter>();
                 var mr = r.go.AddComponent<MeshRenderer>(); mr.sharedMaterial = r.mat; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
                 rings.Add(r);
             }
-            r.active = true; r.c = c; r.age = 0f; r.life = life; r.r1 = r1; r.go.SetActive(true);
+            r.soft = soft; r.mf.sharedMesh = soft ? softRingMesh : ringMesh;
+            r.mat.SetFloat("_UseVertexColor", soft ? 1f : 0f); r.mat.SetFloat("_Opaqueness", soft ? 1f : 0f);
+            r.mat.SetFloat("_BandInner", soft ? 0f : 0.82f); r.mat.SetFloat("_BandProfile", soft ? 0f : 1f);
+            r.mat.SetFloat("_RingAlpha", 1f);
+            if (soft) r.mat.SetVector("_Color", SoftRingTone);
+            r.active = true; r.c = c; r.age = 0f; r.life = life; r.r1 = r1;
+            r.go.transform.position = c; r.go.transform.localScale = new Vector3(0.001f, 1f, 0.001f);           // its first frame is its age 0 (radius 0): a pooled ring kept its last full size, place and full opacity for one frame (a hard hoop at night)
+            r.mat.SetVector("_RingCenter", c); r.mat.SetFloat("_RingRadius", 0.002f); if (soft) r.mat.SetFloat("_RingAlpha", SoftRingOpacity);
+            r.go.SetActive(true);
+        }
+
+        /// <summary>The fort gun's ring: a bell of opacity across a thin band, nothing at either edge (vertex alpha).</summary>
+        static Mesh SoftRing(int seg, int rows, float inner)
+        {
+            var v = new List<Vector3>(); var col = new List<Color>(); var tri = new List<int>();
+            for (int r = 0; r <= rows; r++)
+            {
+                float x = (float)r / rows, rad = Mathf.Lerp(inner, 1f, x), bell = Mathf.Sin(x * Mathf.PI); bell *= bell;
+                for (int i = 0; i <= seg; i++)
+                {
+                    float a = i * Mathf.PI * 2f / seg;
+                    v.Add(new Vector3(Mathf.Cos(a) * rad, 0f, Mathf.Sin(a) * rad)); col.Add(new Color(1f, 1f, 1f, bell));
+                }
+            }
+            int row = seg + 1;
+            for (int r = 0; r < rows; r++)
+                for (int i = 0; i < seg; i++) { int a = r * row + i; tri.AddRange(new[] { a, a + row, a + 1, a + 1, a + row, a + row + 1 }); }
+            var m = new Mesh { name = "HeavyShellSoftRing" }; m.SetVertices(v); m.SetColors(col); m.SetTriangles(tri, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
         }
 
         /// <summary>Flat annulus (unit outer radius) in XZ, inner fraction `inner`.</summary>
@@ -536,7 +581,7 @@ namespace OpenZ
             return m;
         }
 
-        /// <summary>an editor script: OpenZ.OpenZHeavyShells.Test() fires a howitzer-style shell 40 m in front of the camera focus.</summary>
+        //                                                                                                                                         
         public static string Test(bool fort = false)
         {
             var r = FindFirstObjectByType<RtsCamera>(); var g = ZGame.I;

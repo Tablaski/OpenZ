@@ -6,7 +6,7 @@ namespace OpenZ
     /// <summary>
     /// The lower panels and the production window. While the production window of a fort or factory shows
     /// (OpenZProductionWindow.IsOpen), the panels along the bottom (command bar, unit panel with its EXIT CREW tab, the
-    /// under-attack tab, the factory list) and the minimap are not drawn and take no pointer; the top group (command strip,
+    /// under-attack tab, the factory list) are not drawn and take no pointer; the minimap and top group (command strip,
     /// territory tab, menu button, cannon plates, messages, the fort alarm) stays. They are back on the frame the window
     /// closes, whatever closed it.
     ///
@@ -18,7 +18,7 @@ namespace OpenZ
     /// panel comes back).
     ///
     /// Pointer: every HUD hit test goes through Contains, which answers false for a rectangle inside a hidden panel. A press
-    /// there is a press on the map, no button there can be hovered, the minimap takes no click and no order.
+    /// there is a press on the map, no button there can be hovered, the minimap keeps its usual controls.
     /// Keys: every shortcut of the hidden panels keeps working (next robot / vehicle / gun, the groups, exit crew, the last
     /// message). The factory list key closes the window and shows the list: the list is a lower panel and cannot show beside
     /// the window, so the key always ends with the list on screen.
@@ -38,7 +38,7 @@ namespace OpenZ
 
         /// <summary>The one state the lower panels follow: the production window of a fort or factory is showing.</summary>
         public bool BuildMenuShowing => Production && Production.IsOpen;
-        /// <summary>The lower panels and the minimap are switched off right now.</summary>
+        /// <summary>The lower action panels are switched off. The minimap is independent.</summary>
         public bool LowerPanelsHidden => lowerHidden;
         /// <summary>The panels that step aside (checks read their rectangles and canvases).</summary>
         public IReadOnlyList<RectTransform> LowerPanelRoots => lowerRoots;
@@ -62,7 +62,7 @@ namespace OpenZ
         void BuildLowerPanels()
         {
             AddLowerPanel(alertTab);                                                                       // under the unit panel, as built
-            AddLowerPanel(Minimap ? Minimap.Panel : null);
+            // The production window reserves the minimap zone. Keep its canvas and capture active.
             AddLowerPanel(unitPanel);                                                                      // with the EXIT CREW tab (its child)
             AddLowerPanel(cmdBar);
             AddLowerPanel(factoryPanel);

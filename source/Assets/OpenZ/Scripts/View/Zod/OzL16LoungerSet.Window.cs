@@ -1,15 +1,15 @@
-// OpenZ (GPL-3.0) - Level 16 briefing, the two robots' own script: the transmission window's camera.
-//  - Five window shots (the data file's "shots"): the two on their sunbeds, the bigger robot close, the smaller robot close, the two again
-//    while the smaller one sits up and points, and the CHASE (subjects "chase"): the crocodile chasing the blue robot, close, inside the
-//    window only. The chase shot's camera stands a few metres over the water at the pool's south end (set space like every shot) and aims at the
-//    chase as the stage moves it (between the fleeing robot's chest and the jaws); it is hand-held like a danger camera and makes a crash
-//    zoom on every clack of the jaws (no shutter sound) that turns in on the robot and the jaws together and never narrows past them, so
-//    both stay in the picture to the last frame.
-//  - Clean pictures for the smaller robot: every cut of the window clears the window camera's motion history (no smeared frame across a
-//    cut; the motion blur itself stays on); the window camera does not use the main view's baked occlusion and the two robots are never
-//    culled by it (a second view low on the ground); a briefing that begins keeps the lying loop that already runs (no pose jump in its
-//    first frame); the smaller robot's chin follows his jaw slowly (no nod on every syllable in his close-up).
-// Play checks read: WindowCuts, HistoryResets, ChaseZooms, ChaseAimOn, ChinNow.
+                                                                                                     
+                                                                                                                                           
+                                                                                                                                         
+                                                                                                                                                 
+                                                                                                                                          
+                                                                                                                                         
+                                                 
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                                                        
+                                                                                                               
+                                                                                
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
@@ -81,7 +81,7 @@ namespace OpenZ
             if (c > 0.001f) r.head.rotation = Quaternion.AngleAxis(-2f * c, r.head.right) * r.head.rotation;
         }
 
-        /// <summary>PlaceWindowCamera: the chase shot (subjects "chase"). False = not the chase shot.</summary>
+                                                                                                                
         bool ChaseWindow(OzLoungerShot s)
         {
             if (s == null || s.subjects != "chase") { ChaseAimOn = false; return false; }

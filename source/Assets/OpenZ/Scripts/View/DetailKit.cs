@@ -55,7 +55,7 @@ namespace OpenZ
             }
         }
 
-        /// <summary>Blender part names may carry a ".001" suffix (one kit scene): match the base name.</summary>
+                                                                                                                 
         public static string Base(string n) { int i = n.IndexOf('.'); return i < 0 ? n : n.Substring(0, i); }
 
         public static Transform Find(Transform root, string baseName)
@@ -114,17 +114,18 @@ namespace OpenZ
 
         public static void Cleanup() { foreach (var o in created) if (o) UnityEngine.Object.Destroy(o); created.Clear(); }
 
-        /// <summary>A run-time asset (mesh copy, material) destroyed with the level's other detail assets in <see cref="Cleanup"/>.</summary>
+                                                                                                                                              
         public static T Track<T>(T o) where T : UnityEngine.Object { if (o) created.Add(o); return o; }
 
         // ------------------------------------------------------------------ world
         /// <summary>Water surface of the level (the WAT_ renderers, as AmbientLife / ZoneMarkers), else level_terrain_data.</summary>
         public static float WaterY(string level)
         {
+            if(OzFrontier.SeaHere(level))return OzFrontier.Sea;
             float y = float.NegativeInfinity;
             foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy) y = Mathf.Max(y, r.bounds.min.y + 0.02f);
-            if (float.IsNegativeInfinity(y) || y > 0.2f || y < -3f) y = level == "L17" ? -0.8f : -0.35f;
+            if (float.IsNegativeInfinity(y) || y > 0.2f || y < -3f) y = OzCity.Is(level) ? -0.8f : -0.35f;
             return y;
         }
 
@@ -177,8 +178,8 @@ namespace OpenZ
             if (clips != null && clips.Length > 0 && CombatAudio.I) CombatAudio.I.Play(caKey, pos, vol, throttle, emitter, clips);
         }
 
-        /// <summary>A bible event if it exists (e.g. the snake rattle "amb_l02_hut_critters"), else a clip from any Resources
-        /// path through the local 3D pool (ambience clips are not in CombatAudio's folders).</summary>
+                                                                                                                              
+                                                                                                       
         public static void SoundRes(string id, string bibleFallback, Vector3 pos, float vol, float pitch, string resPath)
         {
             if (AudioEvent != null) { AudioEvent(id, pos, vol); return; }
@@ -218,25 +219,26 @@ namespace OpenZ
             }
         }
 
-        // ------------------------------------------------------------------ small tumbling debris (own physics, no Rigidbody)
-        /// <summary>Loose parts of a broken fixture / wreck: thrown, spin, fall, bounce on the ground or sink in the water with a
-        /// splash, then (REVIEW-FIX, "bounce, tumble, settle, fade") ease flat over <see cref="SettleTime"/> s onto the face nearest
-        /// pop-out). Fixed pool; the renderer list is taken once per throw, nothing is allocated per frame.</summary>
+                                                                                                                               
+                                                                                                                                  
+                                                                                                                                     
+                                                                                                                                               
+                                                                                                                      
         public sealed class Chunks
         {
             public const float SettleTime = 0.3f;
-            struct C { public Transform t; public Vector3 v, w; public float life, rest, sink, scale0; public bool water, landed, alive, settled; public Quaternion r0, r1; public Renderer[] rs; }
+            struct C { public Transform t; public Vector3 v, w; public float life, rest, sink, scale0; public bool water, landed, alive, settled; public Quaternion r0, r1; public Renderer[] rs; public string[] land; }
             readonly C[] cs = new C[48];
             public int Active { get; private set; }
 
-            public void Throw(Transform t, Vector3 vel, Vector3 spin, float life = 14f)
+            public void Throw(Transform t, Vector3 vel, Vector3 spin, float life = 14f, string[] land = null)
             {
                 if (!t) return;
                 for (int i = 0; i < cs.Length; i++)
                 {
                     if (cs[i].alive) continue;
                     t.SetParent(null, true);
-                    cs[i] = new C { t = t, v = vel, w = spin, life = life, alive = true, scale0 = t.localScale.x, rs = t.GetComponentsInChildren<Renderer>() };
+                    cs[i] = new C { t = t, v = vel, w = spin, life = life, alive = true, scale0 = t.localScale.x, rs = t.GetComponentsInChildren<Renderer>(), land = land };
                     return;
                 }
                 t.gameObject.SetActive(false);                                                   // pool full: just vanish
@@ -292,6 +294,7 @@ namespace OpenZ
                         if (wet && g < wyp - 0.05f && p.y <= wyp)
                         {
                             p.y = wyp; c.t.position = p; c.water = true;
+                            if (OzLavaMelt.Live && OzLavaMelt.Take(c.t, Mathf.Abs(c.v.y), OzMeltEnd.Off, "detail part")) c.alive = false;   // level 7, kit LV5: the melt has it now, its slot is free
                             OzWaterLanding.Splash(p, c.t, "detail part", Mathf.Abs(c.v.y));                 // b27: the shared water landing rule (splash, rings and one sound by its size; it then sinks as before)
                             continue;
                         }
@@ -301,7 +304,8 @@ namespace OpenZ
                             if (c.v.y < -2.2f)
                             {
                                 c.v = new Vector3(c.v.x * 0.45f, -c.v.y * 0.3f, c.v.z * 0.45f); c.w *= 0.5f;
-                                Sound("dtl_debris_land", p, 0.35f, "debris", 0.12f, -1, "final-metal-land-a", "final-metal-land-b", "final-metal-land-c");
+                                if (c.land != null) Sound("dtl_debris_land", p, 0.35f, "debris", 0.12f, -1, c.land);
+                                else Sound("dtl_debris_land", p, 0.35f, "debris", 0.12f, -1, "final-metal-land-a", "final-metal-land-b", "final-metal-land-c");
                             }
                             else { c.landed = true; c.rest = 0f; c.r0 = c.t.rotation; c.r1 = Flat(c.r0); c.settled = false; }
                         }
@@ -391,7 +395,7 @@ namespace OpenZ
                     batch[b.col][cnt[b.col]++] = Matrix4x4.TRS(b.p, b.r, new Vector3(s, s, s));
                 }
                 for (int i = 0; i < mats.Length; i++)
-                    if (cnt[i] > 0) Graphics.DrawMeshInstanced(mesh, 0, mats[i], batch[i], cnt[i], null, ShadowCastingMode.Off, false);
+                    if (cnt[i] > 0 && SystemInfo.supportsInstancing) Graphics.DrawMeshInstanced(mesh, 0, mats[i], batch[i], cnt[i], null, ShadowCastingMode.Off, false);
             }
         }
     }

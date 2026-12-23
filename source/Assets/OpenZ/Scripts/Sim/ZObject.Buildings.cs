@@ -17,18 +17,18 @@ namespace OpenZ.Sim
 
         // ---- production (zbuilding.h:78-87)
         public int Level;                                    // blevel 0..5
-        /// <summary>The level the build list is read at: blevel + the owner's difficulty bonus (ZWorld.TechBonus, 0 = Zod).</summary>
+                                                                                                                                      
         public int BuildLevel => System.Math.Min(5, Level + (World != null && (int)Owner >= 0 && (int)Owner < 3 ? World.TechBonus[(int)Owner] : 0));
         public bool Building;                                // BUILDING_BUILDING (else BUILDING_SELECT)
         public string CurUnit;                               // (bot, boid); null = none
         public double BInit, BFinal;
-        /// <summary>Robot squads and vehicles this building has built so far (the CPU's Laser mix reads it; stored cannons and
-        /// the Electrobot are not counted).</summary>
+                                                                                                                               
+                                                      
         public int BuiltCount;
         public double ZoneOwnage;                            // flags owned by our team / all flags
         public readonly List<string> Queue = new List<string>();          // <= 5, index 0 = next
-        /// <summary>
-        /// being built. Off: the factory goes idle once the queue is done. Only read while ZWorld.FifoQueueDeviation is on.</summary>
+                                                                                                                                         
+                                                                                                                                      
         public bool RepeatProduction = true;
         public readonly List<string> StoredCannons = new List<string>();  // <= 4
         public readonly List<ZWaypoint> RallyPoints = new List<ZWaypoint>();
@@ -52,7 +52,7 @@ namespace OpenZ.Sim
         /// <summary>The robot factory exit line (px from its left edge). Zod: 43, which is 11 px to the right of the middle of the door the
         /// model has, so every squad walked out through the right door post. DV66: the middle of the door (the same tile column).</summary>
         static int RobotDoorX => ZWorld.ExitLanesDeviation ? 32 : 43;
-        /// <summary>GetBuildingCreationPoint: where a new unit is created (centre).</summary>
+                                                                                              
         public bool GetCreationPoint(out int x, out int y)
         {
             x = y = 0;
@@ -65,7 +65,7 @@ namespace OpenZ.Sim
             }
             return false;
         }
-        /// <summary>GetBuildingCreationMovePoint: the exit the new unit force-moves to (also the fort gate for ENTER_FORT).</summary>
+                                                                                                                                      
         public bool GetCreationMovePoint(out int x, out int y)
         {
             x = y = 0;
@@ -120,13 +120,14 @@ namespace OpenZ.Sim
         public bool CanRepairUnit(Team team) => Type == "repair" && Owner != Team.Neutral && team == Owner && !Destroyed;   // brepair.cpp:473-480
 
         // ------------------------------------------------------------------ production (zbuilding.cpp)
-        /// <summary>zbuilding.cpp:633-667: T = base * (1 - 0.5 z) * (1 + 1.25 (1 - hp/max)), from the ORIGINAL start time.</summary>
+                                                                                                                                     
         public double BuildTimeModified(int baseSeconds)
         {
             double z = Math.Max(0, Math.Min(1, ZoneOwnage));
             double t = baseSeconds - baseSeconds * 0.5 * z;
             double hp = MaxHealth > 0 ? (double)Health / MaxHealth : 1;
             t += t * 1.25 * (1.0 - hp);
+            if (World != null && World.CpuBuildFaster(Owner)) t *= ZWorld.CpuBuildFasterScale;   // 1.4 DV175: on MAYHEM the computer's side builds in 90 % of the time (Sim/ZWorld.CpuBuild.cs); every other side: Zod's time, untouched
             return t;
         }
         public void RecalcBuildTime()
@@ -134,7 +135,7 @@ namespace OpenZ.Sim
             if (!IsProducer || CurUnit == null) return;
             BFinal = BInit + BuildTimeModified(World.S.Unit(CurUnit)?.build_time ?? 0);
         }
-        /// <summary>zbuilding.cpp:621-631: only when the fraction really changed.</summary>
+                                                                                            
         public void ResetBuildTime(double zoneOwnage)
         {
             if (zoneOwnage == ZoneOwnage) return;
@@ -142,24 +143,26 @@ namespace OpenZ.Sim
             RecalcBuildTime();
         }
 
-        /// <summary>zbuilding.cpp:115-144 SetBuildingProduction (no destroyed check, like Zod).</summary>
+                                                                                                                                               
         public bool SetBuildingProduction(string unit)
         {
             if (Owner == Team.Neutral || !IsProducer || unit == null) return false;
+            if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: no build clock on a ruin, so nothing comes out of it when it is rebuilt (Sim/ZWorld.RuinProduction.cs)
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10): no production after the win
             if (unit == CurUnit) return false;
-            if (!ZBuildLists.InList(Type, BuildLevel, unit)) return false;
+            if (!ZBuildLists.InList(this, unit)) return false;
             CurUnit = unit; Building = true; BInit = World.Time;
             RecalcBuildTime();
             if (Queue.Count == 0 && !ZWorld.FifoQueueDeviation) Queue.Add(unit);                           // the repeat copy (Zod; DV21 repeats by flag)
             return true;
         }
-        /// <summary>zbuilding.cpp:146-168: new entries go to the FRONT (built next, LIFO).</summary>
+                                                                                                     
         public bool AddBuildingQueue(string unit, bool pushToFront = true)
         {
             if (Owner == Team.Neutral || !IsProducer || Queue.Count >= MAX_QUEUE_ITEMS) return false;
+            if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: a ruin queues nothing either
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10)
-            if (!ZBuildLists.InList(Type, BuildLevel, unit)) return false;
+            if (!ZBuildLists.InList(this, unit)) return false;
             if (pushToFront && !ZWorld.FifoQueueDeviation) Queue.Insert(0, unit); else Queue.Add(unit);   // DV21: first in, first out
             return true;
         }
@@ -173,18 +176,19 @@ namespace OpenZ.Sim
             Building = false; CurUnit = null;
             if (clearQueue) Queue.Clear();
         }
-        /// <summary>zbuilding.cpp:100-113: an idle building starts build-list entry 0.</summary>
+                                                                                                 
         public bool SetBuildingDefaultProduction()
         {
             if (!IsProducer || Building || CurUnit != null) return false;
-            var list = ZBuildLists.For(Type, BuildLevel);
+            var list = ZBuildLists.For(this);
             return list.Count > 0 && SetBuildingProduction(list[0]);
         }
-        /// <summary>zbuilding.cpp:477-506: pop the front item and start it (it repeats when it was the last one).</summary>
+                                                                                                                            
         public void ResetProduction()
         {
             if (ZWorld.FifoQueueDeviation)
             {   // DV21: the next queued unit in order; an empty queue repeats the unit just built while REPEAT is on, else goes idle
+                if (RepeatQueueStep()) return;                                                 // DV169 REPEAT QUEUE: the finished unit goes back to the end of the queue, the list loops (Sim/ZObject.RepeatQueue.cs); off = the lines below as before
                 string next = Queue.Count > 0 ? Queue[0] : RepeatProduction ? CurUnit : null;
                 if (Queue.Count > 0) Queue.RemoveAt(0);
                 StopBuildingProduction(false);
@@ -202,14 +206,14 @@ namespace OpenZ.Sim
         public double ProductionProgress => !Building || BFinal <= BInit ? 0 : Math.Max(0, Math.Min(1, (World.Time - BInit) / (BFinal - BInit)));
         public double ProductionTimeLeft => Building ? Math.Max(0, BFinal - World.Time) : 0;
 
-        /// <summary>Building part of ProcessServer: BuildUnit (zbuilding.cpp:401-416) and RepairUnit (brepair.cpp:548-563).</summary>
+                                                                                                                                      
         void ProcessBuilding(double time)
         {
             BuildUnitType = null; RepairUnitReady = false;
             if (IsProducer && Building && CurUnit != null && Owner != Team.Neutral && time >= BFinal && !World.UnitLimitReached(Owner)
                 && !(World.GameOver && ZWorld.EndFreezeDeviation))                                   // endgame_ui_v1 (DV10): nothing is built after the win
                 BuildUnitType = CurUnit;
-            if (Type == "repair" && ZWorld.RepairInPlaceDeviation) RepairBayTick(time);
+            if (Type == "repair" && ZWorld.RepairInPlaceDeviation) RepairBayTick(time);                   // bundle_exe2_repair_station DV62: repaired on the pad (ZObject.RepairBay.cs)
             else if (Type == "repair" && RepairingUnit && time >= RepairTime) { RepairingUnit = false; RepairUnitReady = true; }
             if (IsFort) { ProcessFortGun(time); FortDefenderStep(time); }                                  // DV7 fort gun (OpenZ); fort_defender_v1 DV41 roof defender
         }
@@ -224,6 +228,7 @@ namespace OpenZ.Sim
             RepairWaypoints.Clear(); RepairWaypoints.AddRange(unit.Waypoints);
             StoreRepairPassengers(unit);                                                                   // apc_v1 DV15: the passengers ride along
             HeroSeatsStore(unit);                                                                          // DV108: and who of a hero squad sits where (Sim/ZHeroSquad.cs)
+            GunLossStore(unit);                                                                            // DV149: and a hand gun it lost stays lost (Sim/ZObject.MechGunLoss.cs)
             RepairingUnit = true; RepairTime = World.Time + 5;
             return true;
         }
@@ -269,9 +274,9 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>DV61: sim time the crane's mending of a damaged standing building ends (-1 = none).</summary>
+                                                                                                                  
         double craneFixUntil = -1;
-        /// <summary>DV61 proof counter: damaged-building mends started.</summary>
+                                                                                  
         public static int CraneFixes;
 
         /// <summary>zobject.cpp:2915-3091: path to the (nearest) crane entrance, drive to the centre, drive back out, repair.</summary>
@@ -284,7 +289,8 @@ namespace OpenZ.Sim
             {
                 cur.stage = Stage.GotoEntrance; craneFixUntil = -1;
                 if (!t.GetCraneEntrance(out int ex, out int ey, out int ex2, out int ey2)) { KillWP(); return; }
-                if (ex == ex2 && ey == ey2) SetTarget(ex, ey);
+                if (CraneLandEndOn(t) && CraneLandEndPick(t, out int lx, out int ly)) SetTarget(lx, ly);   // 1.5 DV206 (kit crane_deck_sound_r3): a bridge is repaired from its nearest reachable dry end (Sim/ZObject.CraneLandEnd.cs)
+                else if (ex == ex2 && ey == ey2) SetTarget(ex, ey);
                 else
                 {
                     double d1 = Math.Sqrt(Math.Pow(LocX - ex, 2) + Math.Pow(LocY - ey, 2)), d2 = Math.Sqrt(Math.Pow(LocX - ex2, 2) + Math.Pow(LocY - ey2, 2));
@@ -305,10 +311,11 @@ namespace OpenZ.Sim
             {
                 case Stage.GotoEntrance:
                     if (NextPathPoint()) break;
+                    if (CraneLandEndStart(t)) break;                                                       // 1.5 DV206 (kit crane_deck_sound_r3): a destroyed bridge: the work is done here at the land end, never the drive onto the span over the water
                     if (!t.Destroyed && ZWorld.CraneFixDeviation)
                     {   // DV61: a damaged building that still stands is mended from its entrance (the crane never drives into the walls)
                         cur.stage = Stage.ExitBuilding; SetTarget(CenterX, CenterY); SetVelocity();
-                        craneFixUntil = World.Time + ZWorld.CraneFixSeconds; CraneFixes++;
+                        craneFixUntil = World.Time + ZWorld.CraneFixSeconds; CraneFixes++; CraneWorkBegins();   // 1.5 kit crane_deck_sound_r3: the view reads when the mend began (no rule)
                         World.Emit(ZEventType.CraneAnim, this, t, 0, 0, 0, 0, true);
                         break;
                     }
@@ -342,6 +349,7 @@ namespace OpenZ.Sim
             {
                 cur.stage = Stage.GotoEntrance;
                 if (!t.GetRepairEntrance(out ex, out ey)) { KillWP(); return; }
+                repairLane = 0;
                 if (ZWorld.RepairInPlaceDeviation) RepairQueueSpot(t, this, out ex, out ey);              // DV62: wait clear of the doorstep
                 SetTarget(ex, ey);
                 StartPath();
@@ -353,6 +361,7 @@ namespace OpenZ.Sim
                 if (cur.stage == Stage.EnterBuilding)
                 {
                     if (!t.GetRepairEntrance(out ex, out ey)) { KillWP(); return; }
+                    if (repairLane != 0) { ex += repairLane; ey += 40; }
                     SetTarget(ex, ey); cur.stage = Stage.ExitBuilding; SetVelocity();
                 }
                 else { KillWP(); return; }
@@ -364,10 +373,12 @@ namespace OpenZ.Sim
                 if (cur.stage == Stage.EnterBuilding)
                 {
                     if (!t.GetRepairEntrance(out ex, out ey)) { KillWP(); return; }
+                    if (repairLane != 0) { ex += repairLane; ey += 40; }
                     SetTarget(ex, ey); cur.stage = Stage.ExitBuilding; SetVelocity();
                 }
                 else if (cur.stage == Stage.Wait) return;
             }
+            if (cur.stage == Stage.Wait && RepairWaitOffSpot(t)) return;                                // 1.2 item 67: pushed off its waiting spot while it waited: back to it first (ZObject.RepairSpot.cs)
             bool stoppable = !(cur.stage == Stage.EnterBuilding || cur.stage == Stage.ExitBuilding);
             if (!ProcessMoveOrKillWP(dt, stoppable)) return;
             if (!ReachedTarget()) return;
@@ -389,6 +400,7 @@ namespace OpenZ.Sim
                 case Stage.Wait:
                     if (!t.GetRepairCenter(out int cx, out int cy)) { KillWP(); return; }
                     if (ZWorld.RepairInPlaceDeviation) { if (t.RepairingUnit || t.BayTakenFor(this)) break; t.RepairOccupantId = Id; }   // DV62: claim the bay before driving in (no two in the bay)
+                    RepairApronPoint(t, ref cx, ref cy);                                                   // 1.6 kit repair16_station: a big tank stops on the apron at the door (Sim/ZObject.RepairApron.cs); switch off = the pad
                     cur.stage = Stage.EnterBuilding; SetTarget(cx, cy); SetVelocity();
                     break;
                 default: KillWP(); break;

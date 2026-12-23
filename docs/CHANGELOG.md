@@ -12,6 +12,7 @@ AI 2026 coordinates fort assaults, supports allies under pressure and weighs the
 - Solo + Multiplayer — AI 2026 better coordinates fort assaults, covers allies in danger and weighs enemy arrival times when assigning units to contested flags and equipment.
 - Solo + Multiplayer — When the corresponding AI production rules are enabled, the AI can replace or cancel a factory build before an imminent enemy capture.
 - Solo + Multiplayer — Match setup and diagnostics distinguish map-wide starting balance from adjustments for individual players.
+- Solo + Multiplayer — On SM08, Map Balancing repositions neutral equipment and a flag to account for the longer routes around the lava channels.
 - Map Generator — Map draws have a fallback layout when the generator cannot complete a slot.
 
 ## OpenZ-VK 1.6.50 (22 Dec 2026)

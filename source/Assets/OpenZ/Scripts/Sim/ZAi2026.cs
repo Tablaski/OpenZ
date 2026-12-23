@@ -170,8 +170,8 @@ namespace OpenZ.Sim
             if (world.UseAi2026ObservedApproaches && !EmergencyAtHome) PrepareForHostileApproaches();
             if (world.UseAi2026GrenadeTactics) ReviewGrenadeCrates();
             if (!InitialRush && world.UseAi2026TacticalGroups) PlanNearbyFormations();
-            if (!prioritizeArmor) ReviewSynchronizedAttacks();
             ReviewLocalCounterattacks();
+            if (!prioritizeArmor) ReviewSynchronizedAttacks();
             if (world.UseAi2026TacticalGroups)
             {
                 MaintainCraneScreens();

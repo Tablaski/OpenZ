@@ -287,6 +287,7 @@ namespace OpenZ.Sim
             foreach (var target in enemies)
             {
                 if (target == armorSupport.Target || !target.IsUnit || target.IsMinion || !target.CanAttack() ||
+                    CounterattackInProgress(target) ||
                     synchronizedAttacks.Exists(attack => attack.Target == target)) continue;
                 int nearby = 0;
                 foreach (var unit in units)
